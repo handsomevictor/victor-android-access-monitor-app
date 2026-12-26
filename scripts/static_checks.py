@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import ipaddress
+import os
 import re
 import shutil
 import subprocess
@@ -586,9 +587,15 @@ def judge_update_permissions(permissions: list[str], r: Result) -> None:
 
 
 def find_aapt2(root: Path) -> Path | None:
-    candidates = sorted((root / ".android-sdk/build-tools").glob("*/aapt2"))
-    if candidates:
-        return candidates[-1]
+    """先找仓库内的 SDK，再找系统的（CI 上 SDK 不在仓库里，位置在 ANDROID_HOME）。"""
+    sdks = [root / ".android-sdk"]
+    for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        if os.environ.get(name):
+            sdks.append(Path(os.environ[name]))
+    for sdk in sdks:
+        candidates = sorted((sdk / "build-tools").glob("*/aapt2"))
+        if candidates:
+            return candidates[-1]
     found = shutil.which("aapt2")
     return Path(found) if found else None
 
@@ -650,7 +657,7 @@ def check_manifest(root: Path, apk: Path | None) -> Result:
         return r
     aapt2 = find_aapt2(root)
     if aapt2 is None:
-        r.fail("找不到 aapt2（应在 .android-sdk/build-tools/ 里）")
+        r.fail("找不到 aapt2（应在仓库内的 .android-sdk/build-tools/ 或 ANDROID_HOME 的 build-tools/ 里）")
         return r
     perms_out = subprocess.run([str(aapt2), "dump", "permissions", str(apk)], capture_output=True, text=True, check=False)
     tree_out = subprocess.run(

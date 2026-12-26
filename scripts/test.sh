@@ -45,10 +45,22 @@ step() {
 
 # 跑 Gradle，并去掉 Robolectric 和 JDK 打印的无关日志（它们不是警告，也不是错误）。
 # 退出码仍然是 Gradle 自己的。
+# 下载依赖时被服务器限流（429）或服务器暂时出错（502、503、504）的话，等一会儿再试，最多三次。别的失败不重试。
 gw() {
-  "$GW" "$@" --console=plain -q 2>&1 \
-    | grep -v -E ' I HWUI  |^an unnamed module$|^WARNING: .*(sun\.misc\.Unsafe|terminally deprecated|Please consider reporting|will be removed in a future release|restricted method|Restricted methods will be blocked|java\.lang\.System::load|enable-native-access)'
-  return "${PIPESTATUS[0]}"
+  local log="$AM_ROOT/build/tmp/gw-last.log" attempt status=0
+  mkdir -p "$AM_ROOT/build/tmp"
+  for attempt in 1 2 3; do
+    "$GW" "$@" --console=plain -q 2>&1 \
+      | grep -v -E ' I HWUI  |^an unnamed module$|^WARNING: .*(sun\.misc\.Unsafe|terminally deprecated|Please consider reporting|will be removed in a future release|restricted method|Restricted methods will be blocked|java\.lang\.System::load|enable-native-access)' \
+      | tee "$log"
+    status="${PIPESTATUS[0]}"
+    [ "$status" -ne 0 ] || break
+    [ "$attempt" -lt 3 ] || break
+    grep -q -E 'Received status code (429|502|503|504) from server' "$log" || break
+    echo "下载依赖时服务器让等一等（第 ${attempt} 次）。$((attempt * 30)) 秒后重试。"
+    sleep $((attempt * 30))
+  done
+  return "$status"
 }
 
 finish() {
