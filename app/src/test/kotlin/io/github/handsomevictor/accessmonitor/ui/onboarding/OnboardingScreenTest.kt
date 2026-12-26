@@ -27,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /** 引导页每一步显示什么、按钮叫什么、点了以后通知谁。 */
 @RunWith(AndroidJUnit4::class)
@@ -77,7 +78,8 @@ class OnboardingScreenTest {
         present("It only looks.")
         present("Everything stays on this phone.")
         present("it says so instead of showing it as empty")
-        present("You can skip any of them")
+        present("checking for its own updates")
+        present("You can say no to all three and still use the app")
         button("Get started").performClick()
         assertEquals(listOf("next"), events)
     }
@@ -87,9 +89,11 @@ class OnboardingScreenTest {
         show(OnboardingStep.USAGE)
         present("Step 2 of 4")
         present("Not on yet")
-        present("If you skip this: data usage and screen time show as not authorised.")
+        present("It can't see anything inside your apps")
+        present("The app still works. Permissions and most alerts are unaffected. Only data usage and screen time are missing")
+        present("Settings → Permissions & setup → Usage access")
         button("Open system settings").performScrollTo().performClick()
-        button("Skip").performClick()
+        button("Not now").performClick()
         assertEquals(listOf("usage", "next"), events)
         absent("Next")
         absent("Restricted setting")
@@ -115,11 +119,13 @@ class OnboardingScreenTest {
     @Test
     fun `使用情况访问已打开 - 不再叫用户去设置，按钮变成下一步`() {
         show(OnboardingStep.USAGE, grants = all)
-        present("On")
+        composeRule.onNodeWithText("On").performScrollTo().assertIsDisplayed()
         absent("Not on yet")
         absent("Open system settings")
-        absent("If you skip this")
-        absent("Skip")
+        absent("How to turn it on")
+        absent("Not now")
+        // 授权有了以后，它让 App 看到什么、看不到什么还留着。
+        present("It can't see anything inside your apps")
         button("Next").performClick()
         assertEquals(listOf("next"), events)
     }
@@ -130,19 +136,22 @@ class OnboardingScreenTest {
         present("Step 3 of 4")
         present("Not granted yet")
         present(command)
-        present("It doesn't affect any other app.")
-        present("alerts such as “permission is off, yet access was recorded” don't work")
+        present("This step needs a computer. No computer?")
+        present("Times only.")
+        present("affects no other app")
+        present("The app still works. Permissions, data usage and most alerts are unaffected.")
+        present("the alert “permission is off, yet access was recorded”")
         button("Copy command").performScrollTo().performClick()
         button("Check").performScrollTo().performClick()
         assertEquals(listOf("copy:$command", "check"), events)
         absent("Not detected yet")
-        button("Skip").assertIsDisplayed()
+        button("Not now").assertIsDisplayed()
     }
 
     @Test
     fun `访问记录 - 点过检查还是没有，多一句提示`() {
         show(OnboardingStep.ACCESS, checkedWithoutGrant = true)
-        present("Not detected yet. Make sure the command ran without an error.")
+        present("Not detected yet. The command may not have run.")
     }
 
     @Test
@@ -159,7 +168,8 @@ class OnboardingScreenTest {
     fun `通知 - 写明只用来做什么、不是实时的；最后一步的按钮是完成`() {
         show(OnboardingStep.NOTIFICATIONS)
         present("Step 4 of 4")
-        present("Used for one thing only")
+        present("For one thing only")
+        present("still being built")
         present("Notifications are not instant.")
         present("every 6 hours")
         present("Not allowed yet")
@@ -167,7 +177,7 @@ class OnboardingScreenTest {
         button("Open notification settings").performScrollTo().performClick()
         button("Done").performClick()
         assertEquals(listOf("ask", "notify-settings", "next"), events)
-        absent("Skip")
+        absent("Not now")
     }
 
     @Test
@@ -216,16 +226,16 @@ class OnboardingScreenTest {
         // 第 3 步内容最长，一屏放不下。
         show(OnboardingStep.ACCESS, checkedWithoutGrant = true)
         val root = composeRule.onRoot().getUnclippedBoundsInRoot()
-        val before = button("Skip").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val before = button("Not now").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("按钮应该整个在屏幕里", before.bottom <= root.bottom)
 
         // 往下滑内容，按钮不动。
         composeRule.onNodeWithTag(TestTags.ONBOARDING).performTouchInput { swipeUp() }
         composeRule.waitForIdle()
-        val after = button("Skip").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val after = button("Not now").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertEquals(before.bottom, after.bottom)
 
-        button("Skip").performClick()
+        button("Not now").performClick()
         assertEquals(listOf("next"), events)
     }
 
@@ -238,8 +248,9 @@ class OnboardingScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "+h2000dp")
     fun `内容一屏放得下时，没有分隔线`() {
-        // 第 2 步已经授权: 只有两行。
+        // 屏幕足够高，第 2 步（已经授权）的内容一屏放得下。
         show(OnboardingStep.USAGE, grants = all)
         composeRule.waitForIdle()
         composeRule.onAllNodesWithTag(TestTags.ONBOARDING_DIVIDER).assertCountEquals(0)

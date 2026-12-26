@@ -69,7 +69,7 @@ class OnboardingPageTest {
     }
 
     /** 底下的按钮固定在屏幕底部，不在滚动的内容里: 不用（也不能）先滑过去。 */
-    private val pinned = setOf("Get started", "Skip", "Next", "Done")
+    private val pinned = setOf("Get started", "Not now", "Next", "Done")
 
     private fun tap(label: String) {
         val node = composeRule.onNode(hasText(label) and hasClickAction())
@@ -90,9 +90,9 @@ class OnboardingPageTest {
         onStep(1)
         tap("Get started")
         onStep(2)
-        tap("Skip")
+        tap("Not now")
         onStep(3)
-        tap("Skip")
+        tap("Not now")
         onStep(4)
         assertEquals(0, closed)
         tap("Done")
@@ -103,7 +103,7 @@ class OnboardingPageTest {
     fun `顶栏的返回 - 先退一步，退到打开时的那一步再按才关闭`() {
         show()
         tap("Get started")
-        tap("Skip")
+        tap("Not now")
         onStep(3)
         composeRule.onNodeWithContentDescription("Back").performClick()
         onStep(2)
@@ -118,7 +118,7 @@ class OnboardingPageTest {
     fun `系统的返回 - 走过几步以后先退一步，不直接退出引导`() {
         show()
         tap("Get started")
-        tap("Skip")
+        tap("Not now")
         onStep(3)
         systemBack()
         onStep(2)
@@ -131,7 +131,7 @@ class OnboardingPageTest {
     fun `从横幅或设置页进来 - 停在指定的那一步，在这一步上按返回就关闭`() {
         show(start = OnboardingStep.ACCESS)
         onStep(3)
-        tap("Skip")
+        tap("Not now")
         onStep(4)
         composeRule.onNodeWithContentDescription("Back").performClick()
         onStep(3)

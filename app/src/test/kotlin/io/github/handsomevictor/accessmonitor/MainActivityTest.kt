@@ -79,7 +79,7 @@ class MainActivityTest {
     }
 
     /** 引导页底下的按钮固定在屏幕底部，不在滚动的内容里: 不用（也不能）先滑过去。 */
-    private val pinned = setOf("Get started", "Skip", "Next", "Done")
+    private val pinned = setOf("Get started", "Not now", "Next", "Done")
 
     private fun tap(label: String) {
         val node = composeRule.onNode(hasText(label) and hasClickAction())
@@ -88,12 +88,12 @@ class MainActivityTest {
     }
 
     /**
-     * 往下走一步。这一步的授权没有时按钮叫"跳过"，有时叫"下一步"；这里用的是真的授权状态
+     * 往下走一步。这一步的授权没有时按钮叫"以后再说"，有时叫"下一步"；这里用的是真的授权状态
      * （假系统里有的默认是开的），所以两种都接受。
      */
     private fun advance() {
-        val skip = composeRule.onAllNodes(hasText("Skip") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
-        tap(if (skip) "Skip" else "Next")
+        val skip = composeRule.onAllNodes(hasText("Not now") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+        tap(if (skip) "Not now" else "Next")
     }
 
     /** 等"看过了"真的写进文件。 */
@@ -174,7 +174,7 @@ class MainActivityTest {
             composeRule.onNodeWithText("Step 3 of 4").assertIsDisplayed()
             composeRule.onNodeWithContentDescription("Back").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Permissions for Access Monitor").assertIsDisplayed()
+            composeRule.onNodeWithText("Permissions & setup").assertIsDisplayed()
         }
     }
 

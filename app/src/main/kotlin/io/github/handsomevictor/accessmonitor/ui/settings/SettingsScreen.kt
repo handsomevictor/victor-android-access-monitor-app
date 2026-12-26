@@ -43,6 +43,7 @@ import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
 import io.github.handsomevictor.accessmonitor.ui.components.ListRow
 import io.github.handsomevictor.accessmonitor.ui.components.PageScaffold
 import io.github.handsomevictor.accessmonitor.ui.components.SectionTitle
+import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingStep
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
@@ -89,17 +90,31 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, initialDial
                 .padding(padding),
         ) {
             SectionTitle(stringResource(R.string.settings_grants))
+            // 这一组排在最前面: 授权没给全时，用户要能一眼找到去哪里补、每一项是干什么的。
+            Text(
+                stringResource(R.string.settings_grants_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.pageWidth().padding(start = Spacing.l, bottom = Spacing.s),
+            )
             val grants = state.grants
             GrantRow(R.string.onboarding_usage_title, grants?.usageAccess, R.string.grant_on, R.string.grant_off, GroupPosition.FIRST) {
                 actions.onGrant(OnboardingStep.USAGE)
             }
-            GrantRow(R.string.onboarding_access_title, grants?.appOpsStats, R.string.grant_granted, R.string.grant_not_granted, GroupPosition.MIDDLE) {
+            // 这一项要用电脑才能给，很多人给不了: 没给不算出错，不用醒目的颜色。
+            GrantRow(R.string.onboarding_access_title, grants?.appOpsStats, R.string.grant_granted, R.string.grant_not_granted, GroupPosition.MIDDLE, required = false) {
                 actions.onGrant(OnboardingStep.ACCESS)
             }
             // 通知是可选的: 没允许不算缺东西，不用醒目的颜色。
-            GrantRow(R.string.onboarding_notify_title, grants?.notifications, R.string.grant_allowed, R.string.grant_not_allowed, GroupPosition.LAST, required = false) {
+            GrantRow(R.string.onboarding_notify_title, grants?.notifications, R.string.grant_allowed, R.string.grant_not_allowed, GroupPosition.MIDDLE, required = false) {
                 actions.onGrant(OnboardingStep.NOTIFICATIONS)
             }
+            // 从第一页重新走一遍引导。
+            LinkRow(
+                title = stringResource(R.string.settings_setup_guide),
+                summary = stringResource(R.string.settings_setup_guide_summary),
+                position = GroupPosition.LAST,
+            ) { actions.onGrant(OnboardingStep.INTRO) }
 
             SectionTitle(stringResource(R.string.settings_section_monitoring))
             SwitchRow(

@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -137,6 +138,10 @@ private fun OnboardingStepPage(state: OnboardingUiState, actions: OnboardingActi
     val step = state.step
     PageScaffold(title = stringResource(step.title), onBack = actions.onBack) { padding ->
         val scroll = rememberScrollState()
+        // 授权刚拿到时回到最上面: 状态那一行在上面，而用户这时多半停在下面的按钮旁边，
+        // 不回去的话点完"检查"看不到结果。
+        val granted = step.granted(state.grants)
+        LaunchedEffect(granted) { if (granted == true) scroll.animateScrollTo(0) }
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             Column(
                 modifier = Modifier
@@ -171,7 +176,7 @@ private fun OnboardingStepPage(state: OnboardingUiState, actions: OnboardingActi
             }
             // 按钮不跟着内容滚动: 内容再长，"下一步 / 跳过"也一直在屏幕底部。
             // 第 3 步内容长，三键导航的手机上"跳过"一开始在屏幕下面，要先往下滑才看得到。
-            Footer(step = step, granted = step.granted(state.grants), onNext = actions.onNext)
+            Footer(step = step, granted = granted, onNext = actions.onNext)
         }
     }
 }
@@ -190,33 +195,58 @@ private fun Intro() {
     Body(R.string.onboarding_intro_next)
 }
 
+// 三个授权页的写法一样: 一句话说是什么 → 现在的状态 → 给了能看到什么 → 它做不到什么 → 不给会怎样 → 怎么打开 → 以后怎么补。
+// 前面几条在授权有了以后也留着: 用户从设置里回来看时，要能看到这项授权到底让 App 看到了什么。
+
 @Composable
 private fun Usage(grants: Grants?, restrictedSettingsHint: Boolean, actions: OnboardingActions) {
     Body(R.string.onboarding_usage_body)
     Status(granted = grants?.usageAccess, yes = R.string.grant_on, no = R.string.grant_off)
+    Fact(R.string.onboarding_label_with, R.string.onboarding_usage_with)
+    Fact(R.string.onboarding_label_cannot, R.string.onboarding_usage_cannot)
+    Fact(R.string.onboarding_label_without, R.string.onboarding_usage_skip)
     if (grants?.usageAccess != true) {
+        Label(R.string.onboarding_label_how)
         Body(R.string.onboarding_usage_how)
         FilledTonalButton(onClick = actions.onOpenUsageSettings) {
             Icon(AppIcons.OpenExternal, contentDescription = null, modifier = Modifier.size(scaledIconSize(18.dp)))
             Text(stringResource(R.string.onboarding_usage_open), modifier = Modifier.padding(start = Spacing.s))
         }
         if (restrictedSettingsHint) {
-            Body(R.string.onboarding_usage_restricted, secondary = true)
+            Body(R.string.onboarding_usage_restricted)
             OutlinedButton(onClick = actions.onOpenAppInfo) {
                 Text(stringResource(R.string.onboarding_usage_app_info))
             }
         }
-        Consequence(R.string.onboarding_usage_skip)
     }
+    Fact(R.string.onboarding_label_later, R.string.onboarding_usage_later)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Access(state: OnboardingUiState, actions: OnboardingActions) {
     val granted = state.grants?.appOpsStats
+    if (granted != true) {
+        // 放在最前面: 没有电脑的人不用往下读就知道这一步可以不做。
+        Text(
+            stringResource(R.string.onboarding_access_notice),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .padding(Spacing.m),
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+    }
     Body(R.string.onboarding_access_body)
     Status(granted = granted, yes = R.string.grant_granted, no = R.string.grant_not_granted)
+    Fact(R.string.onboarding_label_with, R.string.onboarding_access_with)
+    Fact(R.string.onboarding_label_cannot, R.string.onboarding_access_cannot)
+    Fact(R.string.onboarding_label_without, R.string.onboarding_access_skip)
+    Fact(R.string.onboarding_label_why, R.string.onboarding_access_why)
     if (granted != true) {
+        Label(R.string.onboarding_label_how)
         Body(R.string.onboarding_access_1)
         Body(R.string.onboarding_access_2)
         // 命令可以长按选中；旁边也有复制按钮。
@@ -248,25 +278,26 @@ private fun Access(state: OnboardingUiState, actions: OnboardingActions) {
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        Body(R.string.onboarding_access_note, secondary = true)
-        Consequence(R.string.onboarding_access_skip)
     }
+    Fact(R.string.onboarding_label_later, R.string.onboarding_access_later)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Notifications(grants: Grants?, actions: OnboardingActions) {
     Body(R.string.onboarding_notify_body)
-    Body(R.string.onboarding_notify_delay)
     Status(granted = grants?.notifications, yes = R.string.grant_allowed, no = R.string.grant_not_allowed)
+    Body(R.string.onboarding_notify_soon)
+    Body(R.string.onboarding_notify_delay)
+    Fact(R.string.onboarding_label_without, R.string.onboarding_notify_skip)
     if (grants?.notifications != true) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             FilledTonalButton(onClick = actions.onRequestNotifications) { Text(stringResource(R.string.onboarding_notify_allow)) }
             // 用户拒绝过两次以后，系统不再弹出询问: 这时只能去系统设置里开。
             OutlinedButton(onClick = actions.onOpenNotificationSettings) { Text(stringResource(R.string.onboarding_notify_settings)) }
         }
-        Consequence(R.string.onboarding_notify_skip)
     }
+    Fact(R.string.onboarding_label_later, R.string.onboarding_notify_later)
 }
 
 /** 固定在屏幕底部的按钮: 这一步的授权有了（或者这一步不需要授权）就是"下一步"，没有就是"跳过"。最后一步是"完成"。 */
@@ -311,10 +342,24 @@ private fun Point(@StringRes text: Int) {
     }
 }
 
-/** 跳过这一步会怎样。 */
+/** 小标题: "给了以后"、"不给的话"这类。 */
 @Composable
-private fun Consequence(@StringRes text: Int) {
-    Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Label(@StringRes text: Int) {
+    Text(
+        stringResource(text),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.semantics { heading() },
+    )
+}
+
+/** 一个小标题加一段话。两行挨得近，和别的段落分得开。 */
+@Composable
+private fun Fact(@StringRes label: Int, @StringRes text: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Label(label)
+        Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
+    }
 }
 
 /** 这一步的授权现在有没有。带图标和文字，不只靠颜色。 */

@@ -6,6 +6,11 @@ What changed in each version of Access Monitor. Newest first.
 - The section for a version is what the release page and the in-app update screen show as release notes.
 - A section without a date has not been released yet.
 
+## 0.2.0
+
+- Setup: every setup page now says what the permission lets Access Monitor see, what it still can't do, what happens without it, and where to add it later. The access-records page says up front that it needs a computer and that the app works without it. The "Skip" button is now "Not now".
+- Settings: the first group is now "Permissions & setup". Each row opens the page that explains that permission, and a new "Setup guide" row shows the setup pages again from the start.
+
 ## 0.1.1 - 2026-12-26
 
 - Setup: on Android 15 and newer, the system does not let apps that were installed from a downloaded file turn on usage access until you choose "Allow restricted settings" on the app's info page. The usage access step now explains this and has a button that opens the app's info page.

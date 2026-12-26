@@ -271,7 +271,7 @@ class AppShellTest {
         composeRule.waitForIdle()
         assertEquals(Route.Settings, navigator.current)
         assertFalse(navigator.showsTabs)
-        composeRule.onNodeWithText("Permissions for Access Monitor").assertIsDisplayed()
+        composeRule.onNodeWithText("Permissions & setup").assertIsDisplayed()
         tab("Apps").assertDoesNotExist()
 
         composeRule.onNodeWithContentDescription("Back").performClick()
@@ -387,7 +387,7 @@ class AppShellTest {
     @Test
     fun `设置页 - 列出三项授权现在的状态`() {
         show(Navigator(listOf(Route.Overview, Route.Settings)), Grants(appOpsStats = false, usageAccess = true, notifications = false))
-        composeRule.onNodeWithText("Permissions for Access Monitor").assertIsDisplayed()
+        composeRule.onNodeWithText("Permissions & setup").assertIsDisplayed()
         row("Usage access", "On").assertIsDisplayed()
         row("Access records", "Not granted yet").assertIsDisplayed()
         row("Notifications (optional)", "Not allowed yet").assertIsDisplayed()

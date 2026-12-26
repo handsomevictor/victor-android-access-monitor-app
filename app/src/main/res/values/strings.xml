@@ -83,41 +83,56 @@
     <string name="onboarding_step">Step %1$d of %2$d</string>
     <string name="onboarding_intro_title">Welcome</string>
     <string name="onboarding_intro_headline">What Access Monitor does</string>
-    <string name="onboarding_intro_1">It lists every app on this phone with its permissions, its recent use of sensitive data, its data usage and its background behaviour.</string>
-    <string name="onboarding_intro_2">It only looks. It never uninstalls or disables an app, and never changes a system setting.</string>
-    <string name="onboarding_intro_3">Everything stays on this phone. Nothing is uploaded.</string>
+    <string name="onboarding_intro_1">It shows what every app on this phone is allowed to do, whether it recently used the camera, microphone or location, and how much data it used.</string>
+    <string name="onboarding_intro_2">It only looks. It can\'t uninstall or disable an app, and it never changes a system setting.</string>
+    <string name="onboarding_intro_3">Everything stays on this phone. Nothing is uploaded. It goes online for one thing only: checking for its own updates. If your phone lets you block an app\'s network access, you can block Access Monitor and everything else keeps working.</string>
     <string name="onboarding_intro_4">When something can\'t be read, it says so instead of showing it as empty.</string>
-    <string name="onboarding_intro_next">Next come three permissions for Access Monitor itself. You can skip any of them and set it up later in Settings.</string>
+    <string name="onboarding_intro_next">Next come three permissions for Access Monitor itself. Each page says what it lets the app see, what it still can\'t do, and what happens without it. You can say no to all three and still use the app, then add them later in Settings → Permissions &amp; setup.</string>
     <string name="onboarding_start">Get started</string>
     <string name="onboarding_next">Next</string>
-    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_skip">Not now</string>
     <string name="onboarding_done">Done</string>
+    <string name="onboarding_label_with">With it</string>
+    <string name="onboarding_label_cannot">It still can\'t</string>
+    <string name="onboarding_label_without">Without it</string>
+    <string name="onboarding_label_how">How to turn it on</string>
+    <string name="onboarding_label_why">Why a computer</string>
+    <string name="onboarding_label_later">Later</string>
     <string name="onboarding_usage_title">Usage access</string>
-    <string name="onboarding_usage_body">Needed to read each app\'s data usage and screen time.</string>
-    <string name="onboarding_usage_how">Tap the button below, find Access Monitor in the list, turn the switch on, then come back.</string>
-    <string name="onboarding_usage_skip">If you skip this: data usage and screen time show as not authorised.</string>
+    <string name="onboarding_usage_body">Lets Access Monitor see how much each app is used. Android calls this “Usage access”.</string>
+    <string name="onboarding_usage_with">How much data each app used, in the foreground and in the background, and how long you used it.</string>
+    <string name="onboarding_usage_cannot">It can\'t see anything inside your apps: no messages, photos or pages. It can\'t change anything.</string>
+    <string name="onboarding_usage_later">Settings → Permissions &amp; setup → Usage access. The same system page turns it off again.</string>
+    <string name="onboarding_usage_how">1. Tap “Open system settings”, turn on the switch for Access Monitor, then come back.</string>
+    <string name="onboarding_usage_skip">The app still works. Permissions and most alerts are unaffected. Only data usage and screen time are missing, and the few alerts that depend on them stay quiet.</string>
     <string name="onboarding_usage_open">Open system settings</string>
-    <string name="onboarding_usage_restricted">If the switch is greyed out or the system says \"Restricted setting\": Android blocks this switch for apps that were not installed from an app store. Open this app\'s info page, tap the three dots at the top right, choose \"Allow restricted settings\", then come back and try again.</string>
+    <string name="onboarding_usage_restricted">2. Switch greyed out, or a message about a “restricted setting”? Nothing is wrong: Android does this for every app that was not installed from an app store. Tap “Open app info”, then the three dots at the top right, then “Allow restricted settings”, and confirm with your fingerprint or PIN. Then do step 1 again.</string>
     <string name="onboarding_usage_app_info">Open app info</string>
     <string name="onboarding_access_title">Access records</string>
-    <string name="onboarding_access_body">Needed to read when each app last used the camera, microphone, location and other sensitive data. Android only lets a computer grant this.</string>
-    <string name="onboarding_access_1">1. Connect the phone to a computer over USB with USB debugging on.</string>
-    <string name="onboarding_access_2">2. Run this command on the computer:</string>
+    <string name="onboarding_access_body">Which app used your camera, microphone or location, and when.</string>
+    <string name="onboarding_access_notice">This step needs a computer. No computer? Tap “Not now”. The app still works.</string>
+    <string name="onboarding_access_with">The time each app last used the camera, microphone, location and similar data.</string>
+    <string name="onboarding_access_cannot">Times only. It can\'t see what was recorded or photographed, or where you were. The permission goes to Access Monitor alone and affects no other app.</string>
+    <string name="onboarding_access_why">Android doesn\'t let an app ask for this on the phone. It can only be granted from a computer. You do it once, and again after reinstalling Access Monitor.</string>
+    <string name="onboarding_access_later">Settings → Permissions &amp; setup → Access records shows these steps again.</string>
+    <string name="onboarding_access_1">1. On the phone, turn on USB debugging (in Developer options) and connect it to the computer with a USB cable.</string>
+    <string name="onboarding_access_2">2. Run this command on the computer. It needs Android\'s adb tool:</string>
     <!--
         显示给用户看、让用户在电脑上运行的命令。App 自己不执行它（代码里不允许执行任何外部命令，见检查 T-READONLY）。
         不翻译: 命令在哪种语言下都一样。%1$s 是这个 App 实际的包名。
     -->
     <string name="onboarding_access_command" translatable="false">adb shell pm grant %1$s android.permission.GET_APP_OPS_STATS</string>
     <string name="onboarding_access_3">3. Come back here and tap Check.</string>
-    <string name="onboarding_access_note">The command gives one read-only permission to Access Monitor alone. It doesn\'t affect any other app. You usually run it once; run it again after reinstalling Access Monitor.</string>
-    <string name="onboarding_access_skip">If you skip this: last-use times are missing, and alerts such as “permission is off, yet access was recorded” don\'t work.</string>
+    <string name="onboarding_access_skip">The app still works. Permissions, data usage and most alerts are unaffected. You lose last-use times and the alert “permission is off, yet access was recorded”.</string>
     <string name="onboarding_access_copy">Copy command</string>
     <string name="onboarding_access_check">Check</string>
-    <string name="onboarding_access_not_yet">Not detected yet. Make sure the command ran without an error.</string>
+    <string name="onboarding_access_not_yet">Not detected yet. The command may not have run. Try again, or tap “Not now” and carry on.</string>
     <string name="onboarding_notify_title">Notifications (optional)</string>
-    <string name="onboarding_notify_body">Used for one thing only: telling you when an app has newly gained a sensitive permission.</string>
+    <string name="onboarding_notify_body">For one thing only: a notification when an app newly gains a sensitive permission. No ads, nothing else.</string>
+    <string name="onboarding_notify_soon">This feature is still being built. Allowing it now doesn\'t send anything yet.</string>
+    <string name="onboarding_notify_later">Settings → Permissions &amp; setup → Notifications.</string>
     <string name="onboarding_notify_delay">Notifications are not instant. They can wait until the next scheduled check, which runs every 6 hours while the phone is idle. Opening the app checks right away.</string>
-    <string name="onboarding_notify_skip">If you don\'t allow this: nothing reminds you. You have to open the app to look.</string>
+    <string name="onboarding_notify_skip">Everything works. Nothing reminds you; you open the app to look.</string>
     <string name="onboarding_notify_allow">Allow notifications</string>
     <string name="onboarding_notify_settings">Open notification settings</string>
     <string name="grant_on">On</string>
@@ -131,7 +146,10 @@
     <string name="grant_banner_usage">Usage access is off: data usage and screen time can\'t be read.</string>
     <string name="grant_banner_access">The access-records permission is missing: recent access can\'t be read.</string>
     <string name="grant_set_up">Set up</string>
-    <string name="settings_grants">Permissions for Access Monitor</string>
+    <string name="settings_grants">Permissions &amp; setup</string>
+    <string name="settings_grants_hint">Tap a row to see what it is for and how to turn it on. Access Monitor works without them; it just shows less.</string>
+    <string name="settings_setup_guide">Setup guide</string>
+    <string name="settings_setup_guide_summary">The four setup pages, from the start</string>
 
     <!-- 应用详情页 -->
     <string name="detail_loading_missing">There is no record of this app.</string>
