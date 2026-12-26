@@ -1,0 +1,93 @@
+# 所有依赖的版本都在这里。都用稳定版，不用 alpha / beta。
+# 依赖越少越好: 加新的之前先想清楚是不是非它不可。
+
+[versions]
+agp = "9.5.3"
+kotlin = "2.5.0"
+composeBom = "2026.12.00"
+activity = "1.13.0"
+coreKtx = "1.20.0"
+lifecycle = "2.11.1"
+coroutines = "1.11.0"
+junit5 = "6.1.3"
+junit4 = "4.13.2"
+kotest = "6.2.7"
+robolectric = "4.18.1"
+roborazzi = "1.82.0"
+androidxTestExtJunit = "1.3.0"
+androidxTestRunner = "1.7.0"
+# 测试覆盖率（只在电脑上跑测试时用，不进 App）。
+kover = "0.9.11"
+# 数据库。
+room = "2.8.5"
+ksp = "2.3.16"
+# 导航。
+navigation3 = "1.2.2"
+# 图片加载，只用来加载 App 图标。没有引入它的联网模块。
+coil = "3.7.0"
+# 设置的存储。
+datastore = "1.3.0"
+# 性能基准（Macrobenchmark）和它操作界面用的 UI Automator。只进 :benchmark 这个测试模块，不进 App。
+# 只进 :benchmark 这个测试模块，不进 App。
+androidxBenchmark = "1.5.0"
+androidxUiautomator = "2.4.1"
+
+[libraries]
+# AndroidX
+androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "lifecycle" }
+
+# Compose（版本由 BOM 统一管）
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+compose-ui = { module = "androidx.compose.ui:ui" }
+compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
+compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
+compose-material3 = { module = "androidx.compose.material3:material3" }
+compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+
+# 导航
+androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "navigation3" }
+androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
+
+# App 图标加载。用不带全局单例的 core 版本，加载器由 AppContainer 创建。
+coil-compose-core = { module = "io.coil-kt.coil3:coil-compose-core", version.ref = "coil" }
+
+# 数据库
+androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+androidx-room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
+
+# 设置的存储
+androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
+
+# Kotlin
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+
+# 测试: :core 用 JUnit 5 系列（Jupiter）+ Kotest property
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit5" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+kotest-property = { module = "io.kotest:kotest-property", version.ref = "kotest" }
+
+# 测试: Android 模块用 JUnit 4 + Robolectric + Roborazzi
+junit4 = { module = "junit:junit", version.ref = "junit4" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
+roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
+androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExtJunit" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
+androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "androidxBenchmark" }
+androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "androidxUiautomator" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+android-test = { id = "com.android.test", version.ref = "agp" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
+kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+room = { id = "androidx.room", version.ref = "room" }

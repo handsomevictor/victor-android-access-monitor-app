@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# 管理仓库内的模拟器（一台虚拟手机，原生 Android 37，不带 Google 服务）。
+#
+# 用法:
+#   scripts/emu create   建虚拟手机（只需要一次；已经有了就什么都不做）
+#   scripts/emu start    启动（不开窗口），等它开机完成
+#   scripts/emu verify   确认连上的确实是本项目的模拟器（不是就报错）
+#   scripts/emu stop     关机
+#   scripts/emu reset    把虚拟手机恢复成全新的（清掉里面的全部数据）再开机。平时用不到
+#   scripts/emu status   看它现在开没开
+#
+# 模拟器的全部数据在仓库内的 .android-home/avd/ 。它是测试沙盒，不受真机的只读限制。
+#
+# 安全规则:
+#   电脑上可能有别的模拟器在运行。本脚本只操作"确认是自己的"那一台:
+#   - 用专用端口（见 scripts/env.sh），不用默认的 5554。
+#   - 每次操作前核对设备报告的虚拟手机名字。对不上就停下，绝不操作。
+#   - 关机时只结束本脚本自己启动的那个进程。
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+
+ADB="$AM_ROOT/scripts/adb"
+EMULATOR="$AM_ROOT/.android-sdk/emulator/emulator"
+AVDMANAGER="$AM_ROOT/.android-sdk/cmdline-tools/latest/bin/avdmanager"
+LOG="$AM_ROOT/.android-home/emulator.log"
+PID_FILE="$AM_ROOT/.android-home/emulator.pid"
+BOOT_TIMEOUT_SECONDS=300
+
+# 我们的 adb 现在能看到这个序列号吗（不管是不是我们的）。
+is_listed() {
+  "$ADB" devices 2>/dev/null | awk -v s="$AM_EMU_SERIAL" '$1 == s && $2 == "device" { found = 1 } END { exit !found }'
+}
+
+# 这个序列号后面的设备报告的虚拟手机名字。
+reported_avd_name() {
+  local name
+  name="$("$ADB" -s "$AM_EMU_SERIAL" shell getprop ro.boot.qemu.avd_name 2>/dev/null | tr -d '\r')"
+  if [ -z "$name" ]; then
+    name="$("$ADB" -s "$AM_EMU_SERIAL" shell getprop ro.kernel.qemu.avd_name 2>/dev/null | tr -d '\r')"
+  fi
+  printf '%s' "$name"
+}
+
+# 是不是本项目的模拟器。
+is_ours() {
+  is_listed && [ "$(reported_avd_name)" = "$AM_AVD_NAME" ]
+}
+
+# 本脚本启动的那个进程还活着吗。同时核对进程的命令行，防止进程号被别的程序重用。
+our_pid() {
+  [ -f "$PID_FILE" ] || return 1
+  local pid
+  pid="$(cat "$PID_FILE")"
+  ps -o command= -p "$pid" 2>/dev/null | grep -F -- "$AM_ROOT/.android-sdk/emulator" | grep -qF -- "$AM_AVD_NAME" || return 1
+  printf '%s' "$pid"
+}
+
+cmd_create() {
+  if [ -d "$ANDROID_AVD_HOME/$AM_AVD_NAME.avd" ]; then
+    return 0
+  fi
+  echo "创建虚拟手机 ${AM_AVD_NAME}（镜像: ${AM_AVD_IMAGE}）..."
+  echo "no" | AVDMANAGER_OPTS="-Duser.home=$HOME" "$AVDMANAGER" create avd \
+    --name "$AM_AVD_NAME" --package "$AM_AVD_IMAGE" --device "pixel_7" --force > /dev/null
+  echo "创建完成。"
+}
+
+cmd_verify() {
+  if ! is_listed; then
+    echo "本项目的模拟器没有在运行（${AM_EMU_SERIAL}）。" >&2
+    return 1
+  fi
+  local name
+  name="$(reported_avd_name)"
+  if [ "$name" != "$AM_AVD_NAME" ]; then
+    echo "停下: ${AM_EMU_SERIAL} 不是本项目的模拟器。" >&2
+    echo "  它报告的名字是 '${name}'，本项目的是 '${AM_AVD_NAME}'。" >&2
+    echo "  可能是别的程序占用了端口 ${AM_EMU_PORT}。不会对它做任何操作。" >&2
+    return 1
+  fi
+  echo "已确认: ${AM_EMU_SERIAL} 是本项目的模拟器（${AM_AVD_NAME}）。"
+}
+
+# cmd_start [模拟器的额外参数...]
+cmd_start() {
+  cmd_create
+  if is_listed; then
+    cmd_verify
+    echo "模拟器已经在运行。"
+    return 0
+  fi
+  echo "启动模拟器（不开窗口，端口 ${AM_EMU_PORT}）。日志: .android-home/emulator.log"
+  # -no-snapshot: 每次都从头开机，不用上次关机时存的快照（开机从约 12 秒变成约 20 秒）。
+  # 原因: 用快照开机时，流量统计全部记到存快照那一天的时间段里，"今天的流量"永远读不到。
+  # 推断是快照恢复后系统的"网络时间"停在存快照的那一天（只确认了现象）。冷启动后流量记在今天。
+  nohup "$EMULATOR" -avd "$AM_AVD_NAME" -port "$AM_EMU_PORT" \
+    -no-window -no-audio -no-boot-anim -no-metrics -no-snapshot "$@" \
+    > "$LOG" 2>&1 &
+  echo "$!" > "$PID_FILE"
+  echo "等待开机（最多 ${BOOT_TIMEOUT_SECONDS} 秒）..."
+  local waited=0
+  until [ "$("$ADB" -s "$AM_EMU_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
+    sleep 3
+    waited=$((waited + 3))
+    if ! our_pid > /dev/null; then
+      echo "模拟器进程已经退出。日志的最后几行:" >&2
+      tail -15 "$LOG" >&2
+      exit 1
+    fi
+    if [ "$waited" -ge "$BOOT_TIMEOUT_SECONDS" ]; then
+      echo "模拟器在 ${BOOT_TIMEOUT_SECONDS} 秒内没有开机完成。日志的最后几行:" >&2
+      tail -15 "$LOG" >&2
+      exit 1
+    fi
+  done
+  cmd_verify
+  echo "模拟器已开机（用了约 ${waited} 秒）。"
+}
+
+cmd_stop() {
+  local pid
+  if ! pid="$(our_pid)"; then
+    echo "本项目的模拟器没有在运行。"
+    rm -f "$PID_FILE"
+    return 0
+  fi
+  # 先请它正常关机（只在确认是自己的时候），再等进程退出。
+  if is_ours; then
+    # 关机是直接断电式的。先等几秒并让系统把缓存写进磁盘，否则刚做的改动会丢:
+    # 比如卸载 App 后马上关机，"它的定时任务已取消"没写进磁盘，下次开机任务登记还在。
+    sleep 6
+    "$ADB" -s "$AM_EMU_SERIAL" shell sync > /dev/null 2>&1 || true
+    "$ADB" -s "$AM_EMU_SERIAL" emu kill > /dev/null 2>&1 || true
+  fi
+  local waited=0
+  while our_pid > /dev/null && [ "$waited" -lt 30 ]; do
+    sleep 2
+    waited=$((waited + 2))
+  done
+  # 还没退出就结束进程。这里的进程号已经核对过命令行，一定是本脚本启动的那个。
+  if our_pid > /dev/null; then
+    kill "$pid" 2>/dev/null || true
+    sleep 3
+  fi
+  if our_pid > /dev/null; then
+    echo "模拟器进程 ${pid} 没有退出。" >&2
+    return 1
+  fi
+  rm -f "$PID_FILE"
+  echo "模拟器已关机。"
+}
+
+cmd_status() {
+  if our_pid > /dev/null && is_ours; then
+    echo "运行中: ${AM_EMU_SERIAL}（${AM_AVD_NAME}）"
+  elif our_pid > /dev/null; then
+    echo "进程在，但还没开机完成或者连不上。"
+  else
+    echo "没有运行"
+  fi
+}
+
+case "${1:-}" in
+  create) cmd_create ;;
+  start)  cmd_start ;;
+  verify) cmd_verify ;;
+  stop)   cmd_stop ;;
+  reset)  cmd_stop && cmd_start -wipe-data ;;
+  status) cmd_status ;;
+  *) echo "用法: scripts/emu create|start|verify|stop|reset|status" >&2; exit 2 ;;
+esac

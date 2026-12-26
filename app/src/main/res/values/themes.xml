@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        只管 Compose 画出第一帧之前的那一瞬间: 窗口的底色、无标题栏、系统的启动画面。真正的主题在 Compose 里。
+        启动画面是系统自带的（Android 12 起每个 App 都有，去不掉）。它的背景固定用深色:
+        白底会晃眼。
+    -->
+    <style name="Theme.AccessMonitor" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_background</item>
+    </style>
+</resources>

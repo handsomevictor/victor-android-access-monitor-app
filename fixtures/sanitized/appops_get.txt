@@ -1,0 +1,17 @@
+# 来源: 真机（Android 17）上运行 appops get com.android.settings 的输出，截取了一部分。
+# 模式和格式是原样的；"多久以前"和时长的数字是编的。
+# 每行是 操作名: 模式[; time=距今多久][; rejectTime=...][; duration=...]。第一行可能带 Uid mode: 前缀。
+Uid mode: READ_CALENDAR: ignore
+WRITE_CALENDAR: ignore
+READ_SMS: ignore
+RECEIVE_SMS: ignore
+RECEIVE_MMS: ignore
+RECEIVE_WAP_PUSH: ignore
+CAMERA: foreground
+RECORD_AUDIO: ignore
+COARSE_LOCATION: allow; time=+0d3h2m13s84ms ago
+VIBRATE: allow; time=+17d16h39m50s121ms ago; duration=+114ms
+READ_CONTACTS: allow; time=+11d18h53m4s195ms ago
+READ_CALL_LOG: allow; time=+8d7h30m41s232ms ago
+WRITE_SETTINGS: default; time=+5d20h7m18s269ms ago
+SYSTEM_ALERT_WINDOW: default; time=+2d9h44m55s306ms ago; duration=+59s310ms

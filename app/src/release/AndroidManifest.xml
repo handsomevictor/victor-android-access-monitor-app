@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        只有正式版有这两项权限: 只有正式版有应用内更新。
+        调试版和性能基准用的版本不合并这个文件，所以它们没有联网权限，永远联不了网。
+        这里只能出现 docs/ARCHITECTURE.md 权限表里的权限（检查 T-MANIFEST）。
+    -->
+
+    <!--
+        联网。只用于从 GitHub 检查和下载本应用自己的更新，能连的主机见 docs/RELEASE.md（检查 T-HOSTS）。
+        用户在系统里关掉本应用的联网权限以后（GrapheneOS 可以），除了更新以外的功能都照常。
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
+        把下载并校验过的更新交给系统安装。系统每次都会弹出确认框，由用户点。
+        只装本应用自己: 安装会话写明了包名，包名或签名不同的安装包系统会拒绝。
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+</manifest>

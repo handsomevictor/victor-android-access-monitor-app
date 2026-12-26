@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">访问监控探针</string>
+    <string name="probe_run_all">运行全部探针</string>
+    <string name="probe_running">正在运行…</string>
+    <string name="probe_hint">点上面的按钮。结果会显示在这里，并保存到本 App 自己的文件目录。</string>
+</resources>

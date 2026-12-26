@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        这里只能出现 docs/ARCHITECTURE.md 权限表里的权限（检查 T-MANIFEST）。
+        数据层用到的权限声明在 :data 的清单里，构建时合并进来。
+    -->
+
+    <!-- 通知是可选的: 只在用户在引导或设置里点了"允许通知"以后才会问。 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:name=".MonitorApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AccessMonitor">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            Room 库自带声明的服务，只有"多个进程共用一个数据库"时才用。
+            本 App 只有一个进程，不用它。从清单里去掉，保证清单里没有用不到的服务。
+            MissingClass: 这个类在 :data 的依赖里，这里只是点名把它去掉，不需要能引用到。
+        -->
+        <service
+            android:name="androidx.room.MultiInstanceInvalidationService"
+            tools:ignore="MissingClass"
+            tools:node="remove" />
+
+    </application>
+
+</manifest>

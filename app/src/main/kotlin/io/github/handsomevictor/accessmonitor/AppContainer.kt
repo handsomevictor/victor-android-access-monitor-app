@@ -1,0 +1,206 @@
+package io.github.handsomevictor.accessmonitor
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.database.SQLException
+import android.os.Build
+import coil3.ImageLoader
+import io.github.handsomevictor.accessmonitor.core.update.UpdateClient
+import io.github.handsomevictor.accessmonitor.core.update.UpdateDownloader
+import io.github.handsomevictor.accessmonitor.core.update.UpdateSource
+import io.github.handsomevictor.accessmonitor.data.db.MonitorDatabase
+import io.github.handsomevictor.accessmonitor.data.diag.SelfCheck
+import io.github.handsomevictor.accessmonitor.data.diag.SelfCheckReport
+import io.github.handsomevictor.accessmonitor.diagnostics.SelfCheckRunner
+import io.github.handsomevictor.accessmonitor.data.gateway.GrantGateway
+import io.github.handsomevictor.accessmonitor.data.gateway.SystemAppOpsGateway
+import io.github.handsomevictor.accessmonitor.data.gateway.SystemComponentGateway
+import io.github.handsomevictor.accessmonitor.data.gateway.SystemGrantGateway
+import io.github.handsomevictor.accessmonitor.data.gateway.SystemNetStatsGateway
+import io.github.handsomevictor.accessmonitor.data.gateway.SystemPackageGateway
+import io.github.handsomevictor.accessmonitor.data.gateway.SystemSpecialAccessGateway
+import io.github.handsomevictor.accessmonitor.data.gateway.SystemUsageGateway
+import io.github.handsomevictor.accessmonitor.data.job.SnapshotRunner
+import io.github.handsomevictor.accessmonitor.data.job.SnapshotSchedule
+import io.github.handsomevictor.accessmonitor.data.job.SnapshotWork
+import io.github.handsomevictor.accessmonitor.data.refresh.RefreshPipeline
+import io.github.handsomevictor.accessmonitor.data.refresh.RetentionCleaner
+import io.github.handsomevictor.accessmonitor.data.repo.MonitorRepository
+import io.github.handsomevictor.accessmonitor.data.settings.DataStoreSettings
+import io.github.handsomevictor.accessmonitor.data.settings.SettingsStore
+import io.github.handsomevictor.accessmonitor.data.settings.UserSettings
+import io.github.handsomevictor.accessmonitor.data.update.ApkInspector
+import io.github.handsomevictor.accessmonitor.data.update.DataStoreUpdateStore
+import io.github.handsomevictor.accessmonitor.data.update.KeystoreTokenCipher
+import io.github.handsomevictor.accessmonitor.data.update.SystemUpdateInstaller
+import io.github.handsomevictor.accessmonitor.data.update.UpdateStore
+import io.github.handsomevictor.accessmonitor.data.update.UrlConnectionTransport
+import io.github.handsomevictor.accessmonitor.ui.icons.appIconLoader
+import io.github.handsomevictor.accessmonitor.update.UpdateBackend
+import io.github.handsomevictor.accessmonitor.update.UpdateController
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 手写的依赖容器: 整个 App 共用的对象都在这里建，只建一次。
+ *
+ * 全部是 `lazy`: 第一次用到时才建。数据库第一次用到是在后台线程上（刷新和 Flow 都在后台线程跑），
+ * 所以打开数据库不会占主线程。
+ */
+class AppContainer(context: Context) {
+
+    private val appContext: Context = context.applicationContext
+
+    val database: MonitorDatabase by lazy { MonitorDatabase.open(appContext) }
+
+    val grants: GrantGateway by lazy { SystemGrantGateway(appContext) }
+
+    // 读系统数据的网关。刷新流程和诊断共用同一组。
+    private val packages by lazy { SystemPackageGateway(appContext) }
+    private val special by lazy { SystemSpecialAccessGateway(appContext) }
+    private val appOps by lazy { SystemAppOpsGateway(appContext) }
+    private val net by lazy { SystemNetStatsGateway(appContext) }
+    private val usage by lazy { SystemUsageGateway(appContext) }
+
+    val pipeline: RefreshPipeline by lazy { RefreshPipeline(database, packages, special, appOps, net, usage) }
+
+    val repository: MonitorRepository by lazy { MonitorRepository(database, pipeline, SystemComponentGateway(appContext)) }
+
+    /** 跟着整个 App 走的协程范围。只给界面触发的刷新用: 页面关了，已经开始的刷新照常跑完。 */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** 界面触发的刷新（进入前台、手动下拉）。 */
+    val refresher: Refresher by lazy { Refresher(repository, appScope) }
+
+    /** 用户的设置（存在 DataStore 里）。 */
+    val settings: SettingsStore by lazy { DataStoreSettings(appContext) }
+
+    /** 本 App 自己的授权现在有没有。新拿到读数据要用的授权时马上刷新一次。 */
+    val grantMonitor: GrantMonitor by lazy { GrantMonitor(grants, refresher, appScope) }
+
+    /**
+     * 用户现在的设置。null 是还没从文件里读出来（只有刚启动的一瞬间）。
+     *
+     * 第一次用到时就开始读并一直留着: 转屏重建界面时不用再等一次文件。
+     */
+    val userSettings: StateFlow<UserSettings?> by lazy {
+        settings.settings.map<UserSettings, UserSettings?> { it }.stateIn(appScope, SharingStarted.Eagerly, null)
+    }
+
+    /**
+     * 让定时快照任务跟着设置走: 开着就保证已经登记，用户关了就取消。App 启动时调一次，之后设置一变就照办。
+     *
+     * 登记和取消要问系统服务，在后台线程做。
+     */
+    fun keepSnapshotScheduleInStep() {
+        val _ = appScope.launch {
+            settings.settings.map { it.snapshotEnabled }.distinctUntilChanged().collect { enabled ->
+                val _ = SnapshotSchedule.apply(appContext, enabled)
+            }
+        }
+    }
+
+    private val cleaner by lazy { RetentionCleaner(database) }
+
+    /**
+     * 到时间了就清一次超出保留期的历史（一天最多一次；没到时间只是查一行）。App 进入前台时调用。
+     *
+     * 定时快照里也会清。这里再清一次是因为用户可以把定时快照关掉，那样历史记录就只有这里清了。
+     */
+    fun cleanHistoryIfDue() {
+        val _ = appScope.launch(Dispatchers.IO) {
+            try {
+                val _ = cleaner.cleanIfDue(settings.settings.first().retention)
+            } catch (_: SQLException) {
+                // 清不了（比如空间满了）: 下次再试，不让 App 崩。
+            }
+        }
+    }
+
+    /** 数据库现在占多少字节。在后台线程读。 */
+    suspend fun storageBytes(): Long = withContext(Dispatchers.IO) { MonitorDatabase.sizeBytes(appContext) }
+
+    /** 引导走完或跳过了: 记下来，下次打开不再出现。写不进去（比如空间满了）就下次再出现一次，不当成错误。 */
+    fun finishOnboarding() {
+        val _ = appScope.launch {
+            try {
+                settings.update { it.copy(onboardingDone = true) }
+            } catch (_: IOException) {
+                // 见上面的说明。
+            }
+        }
+    }
+
+    /** App 图标的加载器（带内存缓存）。整个 App 共用一个。 */
+    val iconLoader: ImageLoader by lazy { appIconLoader(appContext) }
+
+    /** 定时快照要做的事。保留期每次运行时从设置里现读。 */
+    val snapshotWork: SnapshotWork by lazy { SnapshotRunner(pipeline, cleaner, retention = { settings.settings.first().retention }) }
+
+    private val selfCheck by lazy {
+        SelfCheck(
+            packages, special, appOps, net, usage, grants, database,
+            job = { SnapshotSchedule.status(appContext) },
+            sdk = Build.VERSION.SDK_INT,
+            lastRefreshMs = { pipeline.lastDurationMs },
+        )
+    }
+
+    private val selfCheckRunner by lazy { SelfCheckRunner(refresher, check = { selfCheck.run() }, directory = { appContext.filesDir }) }
+
+    /** 跑一次诊断并把结果存成 `selfcheck.json`。排在界面触发的刷新后面，见 [SelfCheckRunner]。 */
+    suspend fun runSelfCheck(): SelfCheckReport = selfCheckRunner.run()
+
+    // ---- 应用内更新（docs/RELEASE.md）。只有正式版有。 ----
+
+    /** 加密后的 token 和上次检查更新的时间。 */
+    val updateStore: UpdateStore by lazy { DataStoreUpdateStore(appContext, KeystoreTokenCipher()) }
+
+    private val apkInspector by lazy { ApkInspector(appContext) }
+
+    /** App 里唯一会联网的东西。只有 [updates] 用它。 */
+    private val transport by lazy { UrlConnectionTransport() }
+
+    /** 下载的安装包放在缓存目录下的这个子目录里。用完就删。 */
+    private val updateDir: File get() = File(appContext.cacheDir, "update")
+
+    private fun downloader(token: String?) = UpdateDownloader(UpdateClient(transport, token = { token }), updateDir, apkInspector::archive)
+
+    /** 现在装的版本号。读不到是 null。 */
+    val versionName: String? by lazy {
+        try {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
+        } catch (_: PackageManager.NameNotFoundException) {
+            null
+        }
+    }
+
+    /** 更新的流程。调试版和性能基准用的版本（包名带后缀）没有这个功能: 它们永远不联网。 */
+    val updates: UpdateController by lazy {
+        UpdateController(
+            scope = appScope,
+            io = Dispatchers.IO,
+            supported = appContext.packageName == UpdateSource.RELEASE_PACKAGE,
+            store = updateStore,
+            backend = UpdateBackend(
+                installed = apkInspector::installed,
+                latest = { token -> UpdateClient(transport, token = { token }).latestRelease() },
+                fetch = { token, release, installed, keepGoing, onProgress -> downloader(token).fetch(release, installed, keepGoing, onProgress) },
+                clear = { downloader(null).clear() },
+            ),
+            installer = SystemUpdateInstaller(appContext),
+            autoCheck = { settings.settings.first().autoUpdateCheck },
+        )
+    }
+}

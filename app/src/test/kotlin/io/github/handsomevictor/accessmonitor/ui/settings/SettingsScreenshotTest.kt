@@ -1,0 +1,134 @@
+package io.github.handsomevictor.accessmonitor.ui.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import io.github.handsomevictor.accessmonitor.captureDialog
+import io.github.handsomevictor.accessmonitor.captureScreen
+import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
+import io.github.handsomevictor.accessmonitor.data.settings.ThemeMode
+import io.github.handsomevictor.accessmonitor.ui.theme.AccessMonitorTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** 设置页、信任列表页、关于页的截图。 */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = RobolectricDeviceQualifiers.Pixel7)
+class SettingsScreenshotTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    /** @param scrollTo 拍之前滚到写着这些字的地方（这几页都比一屏长）。 */
+    private fun capture(name: String, dark: Boolean, scrollTo: String? = null, content: @Composable () -> Unit) {
+        composeRule.setContent { AccessMonitorTheme(darkTheme = dark, dynamicColor = false, content = content) }
+        if (scrollTo != null) composeRule.onNode(hasText(scrollTo, substring = true)).performScrollTo()
+        composeRule.captureScreen(name)
+    }
+
+    private fun dialog(name: String, dark: Boolean, which: SettingsDialog, state: SettingsUiState = SettingsSamples.loaded) {
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = dark, dynamicColor = false) { SettingsScreen(state, SettingsActions(), initialDialog = which) }
+        }
+        composeRule.captureDialog(name)
+    }
+
+    private val changed = SettingsSamples.loaded.copy(
+        settings = SettingsSamples.loaded.settings!!.copy(
+            snapshotEnabled = false,
+            retention = RetentionPeriod.DAYS_365,
+            themeMode = ThemeMode.DARK,
+            dynamicColor = false,
+        ),
+        trustCount = 0,
+    )
+
+    // ---------------------------------------------------------------- 设置页
+
+    @Test
+    fun settings_light_en() = capture("settings_light_en", dark = false) { SettingsScreen(SettingsSamples.loaded, SettingsActions()) }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun settings_bottom_dark_zh() =
+        capture("settings_bottom_dark_zh", dark = true, scrollTo = "关于") { SettingsScreen(changed, SettingsActions()) }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun settings_dark_zh_font200() =
+        capture("settings_dark_zh_font200", dark = true) { SettingsScreen(SettingsSamples.loaded, SettingsActions()) }
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun settings_monitoring_light_en_font200() =
+        capture("settings_monitoring_light_en_font200", dark = false, scrollTo = "Storage used") { SettingsScreen(changed, SettingsActions()) }
+
+    @Test
+    fun settings_loading_dark_en() =
+        capture("settings_loading_dark_en", dark = true) { SettingsScreen(SettingsSamples.loading, SettingsActions()) }
+
+    @Test
+    fun settings_retention_dialog_light_en() = dialog("settings_retention_dialog_light_en", dark = false, SettingsDialog.RETENTION)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun settings_retention_dialog_dark_zh_font200() =
+        dialog("settings_retention_dialog_dark_zh_font200", dark = true, SettingsDialog.RETENTION, changed)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun settings_theme_dialog_dark_zh() = dialog("settings_theme_dialog_dark_zh", dark = true, SettingsDialog.THEME)
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun settings_language_dialog_light_en_font200() =
+        dialog("settings_language_dialog_light_en_font200", dark = false, SettingsDialog.LANGUAGE)
+
+    // ---------------------------------------------------------------- 信任列表
+
+    private fun trust(name: String, dark: Boolean, empty: Boolean = false) = capture(name, dark) {
+        TrustListScreen(items = if (empty) emptyList() else SettingsSamples.trusted, onBack = {}, onRemove = { _, _ -> }, onOpenApp = {})
+    }
+
+    @Test
+    fun trust_light_en() = trust("trust_light_en", dark = false)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun trust_dark_zh_font200() = trust("trust_dark_zh_font200", dark = true)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun trust_empty_light_zh() = trust("trust_empty_light_zh", dark = false, empty = true)
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun trust_dark_en_font200() = trust("trust_dark_en_font200", dark = true)
+
+    // ---------------------------------------------------------------- 关于
+
+    private fun about(name: String, dark: Boolean, scrollTo: String? = null) =
+        capture(name, dark, scrollTo) { AboutScreen(version = "1.2.3", onBack = {}, onOpenSource = {}) }
+
+    @Test
+    fun about_light_en() = about("about_light_en", dark = false)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun about_libraries_dark_zh() = about("about_libraries_dark_zh", dark = true, scrollTo = "JSpecify")
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun about_dark_zh_font200() = about("about_dark_zh_font200", dark = true)
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun about_dark_en_font200() = about("about_dark_en_font200", dark = true)
+}

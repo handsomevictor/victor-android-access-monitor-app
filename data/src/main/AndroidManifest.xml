@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        这里只能出现 docs/ARCHITECTURE.md 权限表里的权限（检查 T-MANIFEST）。
+        数据层用到哪个系统接口，才加它需要的权限。
+    -->
+
+    <!--
+        读全部已装的 App（数据源 S1）。普通权限，安装时自动授予，不弹窗。
+        没有它时系统只返回一小部分 App，监控就不完整。
+        Lint 的 QueryAllPackagesPermission 提醒的是应用商店的上架政策；本 App 不上架商店。
+    -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <!--
+        流量和使用情况（数据源 S5、S6）。声明了它，本 App 才会出现在系统设置的"使用情况访问"列表里。
+        声明本身不给任何权限: 要用户自己在系统设置里打开。
+        Lint 的 ProtectedPermissions 提醒的是"普通 App 拿不到这个权限"；这里走的正是系统给普通 App 留的那条路。
+    -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!--
+        读每个 App 对敏感数据的访问记录（数据源 S3）。声明了它，才能用 ADB 授予:
+        adb shell pm grant <本 App 包名> android.permission.GET_APP_OPS_STATS
+        声明本身不给任何权限。只用来读，不改任何 App 的任何模式。
+    -->
+    <uses-permission
+        android:name="android.permission.GET_APP_OPS_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!--
+        让定时快照任务在手机重启后仍然有效（JobScheduler 的 setPersisted 需要它）。
+        本 App 不注册开机广播的接收器，开机时不会被启动。
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application>
+        <!--
+            定时快照任务。只有系统的 JobScheduler 能启动它（BIND_JOB_SERVICE），别的 App 调不了。
+            不是前台服务，不常驻: 任务跑完就结束。
+        -->
+        <service
+            android:name=".job.SnapshotJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
+
+</manifest>

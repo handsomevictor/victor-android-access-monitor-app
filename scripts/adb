@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# adb 的唯一入口。用法和 adb 完全一样: scripts/adb devices
+#
+# - 用仓库内的 adb（.android-sdk/platform-tools/adb）。
+# - 用单独的端口 5038，不影响电脑上别的 adb 服务。
+# - 配对密钥放在仓库内的 .android-home/home/.android/，不用 ~/.android/adbkey。
+#   所以第一次连手机时，手机会弹出一次"允许 USB 调试"，点允许即可。
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+
+ADB="$AM_ROOT/.android-sdk/platform-tools/adb"
+if [ ! -x "$ADB" ]; then
+  echo "找不到仓库内的 adb: $ADB" >&2
+  echo "请先把 Android SDK（含 platform-tools）装到仓库内的 .android-sdk/。" >&2
+  exit 1
+fi
+exec "$ADB" "$@"

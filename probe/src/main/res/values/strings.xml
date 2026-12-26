@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Access Monitor Probe</string>
+    <string name="probe_run_all">Run all probes</string>
+    <string name="probe_running">Running…</string>
+    <string name="probe_hint">Tap the button. Results appear here and are saved to the app\'s own files directory.</string>
+</resources>

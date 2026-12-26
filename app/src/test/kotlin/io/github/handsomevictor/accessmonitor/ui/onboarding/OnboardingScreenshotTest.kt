@@ -1,0 +1,92 @@
+package io.github.handsomevictor.accessmonitor.ui.onboarding
+
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import io.github.handsomevictor.accessmonitor.captureScreen
+import io.github.handsomevictor.accessmonitor.data.gateway.Grants
+import io.github.handsomevictor.accessmonitor.ui.theme.AccessMonitorTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** 引导页的截图。命令里的包名是编的。 */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = RobolectricDeviceQualifiers.Pixel7)
+class OnboardingScreenshotTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val none = Grants(appOpsStats = false, usageAccess = false, notifications = false)
+    private val all = Grants(appOpsStats = true, usageAccess = true, notifications = true)
+    private val command = "adb shell pm grant com.example.monitor android.permission.GET_APP_OPS_STATS"
+
+    /** @param scrollTo 拍之前滚到写着这些字的地方（大字号时一屏放不下）。 */
+    private fun capture(
+        name: String,
+        dark: Boolean,
+        step: OnboardingStep,
+        grants: Grants? = none,
+        checkedWithoutGrant: Boolean = false,
+        scrollTo: String? = null,
+    ) {
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = dark, dynamicColor = false) {
+                OnboardingScreen(OnboardingUiState(step, grants, command, checkedWithoutGrant), OnboardingActions())
+            }
+        }
+        if (scrollTo != null) composeRule.onNode(hasText(scrollTo, substring = true)).performScrollTo()
+        composeRule.captureScreen(name)
+    }
+
+    @Test
+    fun intro_light_en() = capture("onboarding_intro_light_en", dark = false, OnboardingStep.INTRO)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun intro_dark_zh() = capture("onboarding_intro_dark_zh", dark = true, OnboardingStep.INTRO)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun intro_light_zh_font200() = capture("onboarding_intro_light_zh_font200", dark = false, OnboardingStep.INTRO)
+
+    @Test
+    fun usage_dark_en() = capture("onboarding_usage_dark_en", dark = true, OnboardingStep.USAGE)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun usage_granted_light_zh() = capture("onboarding_usage_granted_light_zh", dark = false, OnboardingStep.USAGE, grants = all)
+
+    @Test
+    fun access_light_en() = capture("onboarding_access_light_en", dark = false, OnboardingStep.ACCESS)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun access_checked_dark_zh() =
+        capture("onboarding_access_checked_dark_zh", dark = true, OnboardingStep.ACCESS, checkedWithoutGrant = true)
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun access_light_en_font200() = capture("onboarding_access_light_en_font200", dark = false, OnboardingStep.ACCESS, scrollTo = "Copy command")
+
+    @Test
+    fun access_granted_dark_en() = capture("onboarding_access_granted_dark_en", dark = true, OnboardingStep.ACCESS, grants = all)
+
+    @Test
+    fun notifications_light_en() = capture("onboarding_notifications_light_en", dark = false, OnboardingStep.NOTIFICATIONS)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun notifications_dark_zh() = capture("onboarding_notifications_dark_zh", dark = true, OnboardingStep.NOTIFICATIONS)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun notifications_dark_zh_font200() =
+        capture("onboarding_notifications_dark_zh_font200", dark = true, OnboardingStep.NOTIFICATIONS, scrollTo = "打开通知设置")
+}

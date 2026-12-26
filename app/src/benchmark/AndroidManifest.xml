@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只进性能基准用的两种构建（benchmark、profile），不进发布版。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 允许电脑上的 shell 采集这个进程的性能数据。Macrobenchmark 需要它，因为被测的 App 不是调试版。 -->
+        <profileable android:shell="true" />
+    </application>
+</manifest>

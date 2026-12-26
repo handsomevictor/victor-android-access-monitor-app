@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Gradle 的唯一入口。不要直接运行 ./gradlew。
+# 用法: scripts/gw <任务> [参数...]     例: scripts/gw :core:test
+#
+# 它先把缓存和配置目录指到仓库内（见 scripts/env.sh），再调用 ./gradlew。
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+
+exec "$AM_ROOT/gradlew" -p "$AM_ROOT" \
+  "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8 -Duser.home=$HOME" \
+  "$@"

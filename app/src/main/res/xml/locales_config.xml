@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 本 App 有哪几种语言。有了它，系统设置的"应用语言"里也能单独给本 App 选语言，和设置页里的"语言"是同一个开关。 -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="zh-CN" />
+</locale-config>

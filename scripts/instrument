@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# 在一台指定的设备上跑仪器测试（装在设备上运行的测试）。
+#
+# 用法:
+#   scripts/instrument emulator          在本项目的模拟器上跑（先用 scripts/emu start 开机）
+#   scripts/instrument device <序列号>   在指定的真机上跑。调试版原来就装着的话，跑完留着（只卸载测试包）
+#
+# 为什么不用构建工具自带的 connectedDebugAndroidTest:
+#   - 它自己找设备、自己调 adb，不走本项目的 adb 服务，可能把 App 装到别的模拟器上。
+#   - 它连不上设备时一个测试都没跑，却仍然报"通过"。
+# 所以这里自己做: 只对明确指定、并且核对过身份的那一台设备操作；至少跑到 1 个测试才算通过。
+#
+# 对设备做的事（只涉及本 App 自己）:
+#   1. 安装调试版（包名带 .debug）和它的测试包。
+#   2. 运行测试。
+#   3. 卸载测试包，不管测试成败。调试版: 模拟器上总是卸载；真机上原来就装着的话留着
+#      （卸载会丢掉授权和已经记下的历史），是这次才装的就卸载。
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+
+ADB="$AM_ROOT/scripts/adb"
+GW="$AM_ROOT/scripts/gw"
+APP_ID="io.github.handsomevictor.accessmonitor.debug"
+TEST_ID="${APP_ID}.test"
+RUNNER="androidx.test.runner.AndroidJUnitRunner"
+APP_APK="$AM_ROOT/app/build/outputs/apk/debug/app-debug.apk"
+TEST_APK="$AM_ROOT/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+OUT_DIR="$AM_ROOT/build/reports/instrument"
+
+MODE="${1:-}"
+case "$MODE" in
+  emulator)
+    SERIAL="$AM_EMU_SERIAL"
+    "$AM_ROOT/scripts/emu" verify
+    ;;
+  device)
+    SERIAL="${2:-}"
+    if [ -z "$SERIAL" ]; then
+      echo "用法: scripts/instrument device <序列号>" >&2
+      exit 2
+    fi
+    case "$SERIAL" in
+      emulator-*) echo "停下: ${SERIAL} 是模拟器，不是真机。" >&2; exit 1 ;;  # 模拟器的序列号不是个人数据
+    esac
+    if [ "$("$ADB" -s "$SERIAL" get-state 2>/dev/null | tr -d '\r')" != "device" ]; then
+      echo "停下: 找不到已授权的设备（序列号后 4 位 ${SERIAL: -4}）。" >&2
+      exit 1
+    fi
+    if [ "$("$ADB" -s "$SERIAL" shell getprop ro.kernel.qemu 2>/dev/null | tr -d '\r')" = "1" ]; then
+      echo "停下: 这台设备（序列号后 4 位 ${SERIAL: -4}）报告自己是模拟器。" >&2
+      exit 1
+    fi
+    ;;
+  *)
+    echo "用法: scripts/instrument emulator | device <序列号>" >&2
+    exit 2
+    ;;
+esac
+
+echo "构建调试版和测试包..."
+"$GW" :app:assembleDebug :app:assembleDebugAndroidTest --console=plain -q
+for apk in "$APP_APK" "$TEST_APK"; do
+  if [ ! -f "$apk" ]; then
+    echo "找不到构建产物: ${apk}" >&2
+    exit 1
+  fi
+done
+
+# 真机上调试版可能是留着的（带着用户给的授权和已经记下的历史）。那样的话只覆盖安装，跑完不卸载它:
+# 卸载会把授权和历史一起丢掉。测试本身只读（看包名和申请的权限），不动 App 的数据。
+KEEP_APP=0
+if [ "$MODE" = "device" ]; then
+  installed="$("$ADB" -s "$SERIAL" shell pm list packages "$APP_ID" 2>/dev/null | tr -d '\r')"
+  case $'\n'"$installed"$'\n' in
+    *$'\n'"package:${APP_ID}"$'\n'*) KEEP_APP=1 ;;
+  esac
+fi
+
+cleanup() {
+  # 只卸载本 App 自己的包。没装上时卸载会报错，忽略。
+  "$ADB" -s "$SERIAL" uninstall "$TEST_ID" > /dev/null 2>&1 || true
+  if [ "$KEEP_APP" -eq 0 ]; then
+    "$ADB" -s "$SERIAL" uninstall "$APP_ID" > /dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT
+
+if [ "$KEEP_APP" -eq 1 ]; then
+  echo "调试版已经装在手机上: 覆盖安装，跑完留着（只卸载测试包）。"
+fi
+# 序列号只打印后 4 位: 输出可能被贴进文档。
+echo "安装到 ${SERIAL: -4}（序列号后 4 位）: ${APP_ID} 和 ${TEST_ID}"
+# --user 0: 只装给主用户。不写的话 adb 会装给手机上所有的用户空间（工作资料、分身、私密空间），
+# 手机上有几个用户空间，调试版就会被装进几个。
+"$ADB" -s "$SERIAL" install --user 0 -r -t "$APP_APK" > /dev/null
+"$ADB" -s "$SERIAL" install --user 0 -r -t "$TEST_APK" > /dev/null
+
+mkdir -p "$OUT_DIR"
+OUT="$OUT_DIR/$MODE.txt"
+echo "运行测试..."
+# am instrument 的退出码不可靠，所以下面按输出内容来判断。
+"$ADB" -s "$SERIAL" shell am instrument -w "$TEST_ID/$RUNNER" > "$OUT" 2>&1 || true
+tr -d '\r' < "$OUT" | grep -v '^$' || true
+
+ran="$(tr -d '\r' < "$OUT" | sed -n 's/^OK (\([0-9][0-9]*\) tests*)$/\1/p' | tail -1)"
+if grep -q -E 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed|shortMsg=' "$OUT"; then
+  echo "结果: 失败。完整输出: build/reports/instrument/${MODE}.txt" >&2
+  exit 1
+fi
+if [ -z "$ran" ] || [ "$ran" -lt 1 ]; then
+  echo "结果: 失败 — 没有跑到任何测试（没有测试也算失败）。完整输出: build/reports/instrument/${MODE}.txt" >&2
+  exit 1
+fi
+echo "结果: 通过，跑了 ${ran} 个测试。"

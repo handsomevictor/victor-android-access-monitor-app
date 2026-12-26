@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# 每次 git commit 之前自动跑隐私检查（T-PRIVATE）。不通过就不让提交。
+#
+# 启用方法（每个克隆只要做一次，只改本仓库自己的 git 配置）:
+#   git config core.hooksPath scripts/githooks
+#
+# 为什么要有它:
+#   手动跑检查再提交时，命令写成"检查 | tail && git commit"，管道把检查的失败吞掉了，
+#   检查报了 FAIL 提交照样进行。放进钩子以后，检查不过就一定提交不了。
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+
+# 提交用的邮箱必须是 GitHub 的 noreply 地址: 真实邮箱不进提交记录。
+# 新克隆的仓库要设一次: git config user.email "<数字>+<用户名>@users.noreply.github.com"
+for ident in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  email="$(git var "$ident" | sed -E 's/^.*<([^>]*)>.*$/\1/')"
+  case "$email" in
+    *@users.noreply.github.com) ;;
+    *)
+      echo "提交已取消: 提交用的邮箱不是 GitHub 的 noreply 地址（${ident}）。" >&2
+      echo "在本仓库里设一次: git config user.email \"<数字>+<用户名>@users.noreply.github.com\"" >&2
+      exit 1
+      ;;
+  esac
+done
+if ! "$root/scripts/check-no-private-data.sh"; then
+  echo "提交已取消: 隐私检查没有通过（见上面的 FAIL）。" >&2
+  exit 1
+fi

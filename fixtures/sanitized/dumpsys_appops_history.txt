@@ -1,0 +1,19 @@
+# 来源: 真机（Android 17）上运行 dumpsys appops --history 的输出，截取了开头。
+# 包名换成了 com.example.*，UID、时间、次数、时长都是编的（时间只保留了先后顺序；次数和时长只保留了是不是 0），数据库大小和条数清零。
+AppOps Historical Service State:
+
+History:  mode=HISTORICAL_MODE_ENABLED_ACTIVE
+SHORT_INTERVAL(Aggregation Bucket)=1 Minute, LONG_INTERVAL(Aggregation Bucket)=15 Minutes
+Database size(bytes): SHORT_INTERVAL=0, LONG_INTERVAL=0
+Database Total records: SHORT_INTERVAL=0, LONG_INTERVAL=0
+------------Aggregated App Ops-------------
+
+UID|PACKAGE_NAME|DEVICE_ID|OP_NAME|ATTRIBUTION_TAG|ACCESS_TIME|ACCESS_COUNTS|REJECT_COUNTS|DURATION|UID_STATE|OP_FLAGS|ATTRIBUTION_CHAIN_ID|ATTRIBUTION_FLAGS
+10101|com.example.app1|default:0|SYSTEM_ALERT_WINDOW|null|2024-01-01 12:05:05.035|0|3|0|bg|s|-1|0
+10102|com.example.app2|default:0|SYSTEM_ALERT_WINDOW|null|2024-01-01 12:04:04.028|0|5|0|cch|s|-1|0
+10103|com.example.app3|default:0|VIBRATE|null|2024-01-01 12:03:03.021|3|0|0|top|s|-1|0
+10103|com.example.app3|default:0|VIBRATE|null|2024-01-01 12:03:03.021|0|0|6801|top|s|-1|0
+10104|com.example.app4|default:0|GET_USAGE_STATS|null|2024-01-01 12:02:02.014|0|4|0|bg|s|-1|0
+10105|com.example.app5|default:0|START_FOREGROUND|null|2024-01-01 12:01:01.007|5|0|0|cch|s|-1|0
+10106|com.example.app6|default:0|WAKE_LOCK|null|2024-01-01 12:00:00.000|1|0|0|bg|s|-1|0
+10106|com.example.app6|default:0|WAKE_LOCK|null|2024-01-01 12:00:00.000|0|0|4601|bg|s|-1|0

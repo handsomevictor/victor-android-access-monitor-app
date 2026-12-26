@@ -1,0 +1,38 @@
+# 个人数据：真机导出的原始数据，绝不提交
+fixtures/raw/
+
+# 密钥：任何密钥文件都不进仓库
+keystore.properties
+keystores/
+*.jks
+*.keystore
+*.p12
+
+# 本机配置
+local.properties
+
+# 仓库内的工具链和缓存（SDK、模拟器、JDK 都装在仓库内，删掉文件夹就全部干净）
+.android-sdk/
+.jdk/
+.gradle-home/
+.android-home/
+.gradle/
+.kotlin/
+build/
+**/build/
+
+# Python 的缓存（里面会带电脑上的绝对路径）
+__pycache__/
+*.pyc
+
+# 参考代码
+.reference/
+
+# 导出用的工作目录
+.public/
+
+# IDE 和系统
+.idea/
+*.iml
+.DS_Store
+captures/

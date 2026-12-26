@@ -1,0 +1,482 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Access Monitor</string>
+    <string name="tab_overview">Overview</string>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_feed">Activity</string>
+    <string name="tab_capture">Capture</string>
+    <string name="action_back">Back</string>
+    <string name="severity_high">High</string>
+    <string name="severity_medium">Medium</string>
+    <string name="severity_low">Low</string>
+    <string name="severity_info">Info</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_retry">Try again</string>
+    <string name="loading">Loading</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_diag_summary">Check whether each data source can be read</string>
+    <string name="overview_later">The overview arrives in a later version. For now, the Apps tab shows what each app is allowed to do.</string>
+    <string name="feed_later">Installs, updates and permission changes will be listed here in a later version. They are already being recorded.</string>
+    <string name="capture_later">Seeing which servers each app connects to arrives in a later version.</string>
+
+    <!-- 应用页 -->
+    <string name="apps_search_hint">Search apps</string>
+    <string name="apps_search_clear">Clear search</string>
+    <string name="apps_sort">Sort</string>
+    <string name="sort_severity">Alert level</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_background">Background data</string>
+    <string name="sort_last_access">Last access</string>
+    <string name="sort_installed">Install date</string>
+    <string name="filter_user">User apps</string>
+    <string name="filter_system">System apps</string>
+    <string name="filter_alerts">With alerts</string>
+    <string name="filter_no_launcher">No home-screen icon</string>
+    <string name="filter_permission">Permission</string>
+    <string name="filter_accessed">Accessed in 24 h</string>
+    <string name="filter_clear">Clear filters</string>
+    <string name="filter_one">%1$s: %2$s</string>
+    <string name="filter_many">%1$s · %2$d</string>
+    <plurals name="apps_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <plurals name="apps_count_filtered">
+        <item quantity="one">%1$d of %2$d app</item>
+        <item quantity="other">%1$d of %2$d apps</item>
+    </plurals>
+    <string name="apps_none">No apps on record yet.</string>
+    <string name="apps_no_match">No apps match.</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="refresh_failed">Couldn\'t refresh.</string>
+    <string name="apps_summary_more">+%1$d</string>
+    <string name="apps_summary_traffic">%1$s in the background over 7 days</string>
+    <string name="apps_summary_traffic_shared">%1$s in the background over 7 days (together with apps sharing its ID)</string>
+    <string name="apps_summary_last_access">Last access: %1$s</string>
+    <string name="apps_summary_no_access">No access on record</string>
+    <string name="apps_summary_access_unreadable">Last access: can\'t read</string>
+    <string name="apps_summary_installed">Installed %1$s</string>
+    <string name="unreadable_apps">Can\'t read the list of apps: %1$s</string>
+    <string name="unreadable_access">Can\'t read recent access: %1$s</string>
+    <string name="unreadable_traffic">Can\'t read data usage: %1$s</string>
+
+    <!-- 数据的类别 -->
+    <string name="category_location">Location</string>
+    <string name="category_camera">Camera</string>
+    <string name="category_microphone">Microphone</string>
+    <string name="category_contacts">Contacts</string>
+    <string name="category_call_log">Call log</string>
+    <string name="category_sms">SMS</string>
+    <string name="category_calendar">Calendar</string>
+    <string name="category_accounts">Accounts</string>
+    <string name="category_device_id">Device ID</string>
+    <string name="category_storage">Files and media</string>
+    <string name="category_sensors">Body sensors</string>
+    <string name="category_nearby">Nearby devices</string>
+    <string name="category_clipboard">Clipboard</string>
+    <string name="category_usage_stats">App usage</string>
+    <string name="category_screen_capture">Screen capture</string>
+    <string name="category_overlay">Display over apps</string>
+    <string name="category_notifications">Notification content</string>
+
+    <!-- 首次引导和授权状态 -->
+    <string name="onboarding_step">Step %1$d of %2$d</string>
+    <string name="onboarding_intro_title">Welcome</string>
+    <string name="onboarding_intro_headline">What Access Monitor does</string>
+    <string name="onboarding_intro_1">It lists every app on this phone with its permissions, its recent use of sensitive data, its data usage and its background behaviour.</string>
+    <string name="onboarding_intro_2">It only looks. It never uninstalls or disables an app, and never changes a system setting.</string>
+    <string name="onboarding_intro_3">Everything stays on this phone. Nothing is uploaded.</string>
+    <string name="onboarding_intro_4">When something can\'t be read, it says so instead of showing it as empty.</string>
+    <string name="onboarding_intro_next">Next come three permissions for Access Monitor itself. You can skip any of them and set it up later in Settings.</string>
+    <string name="onboarding_start">Get started</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_done">Done</string>
+    <string name="onboarding_usage_title">Usage access</string>
+    <string name="onboarding_usage_body">Needed to read each app\'s data usage and screen time.</string>
+    <string name="onboarding_usage_how">Tap the button below, find Access Monitor in the list, turn the switch on, then come back.</string>
+    <string name="onboarding_usage_skip">If you skip this: data usage and screen time show as not authorised.</string>
+    <string name="onboarding_usage_open">Open system settings</string>
+    <string name="onboarding_access_title">Access records</string>
+    <string name="onboarding_access_body">Needed to read when each app last used the camera, microphone, location and other sensitive data. Android only lets a computer grant this.</string>
+    <string name="onboarding_access_1">1. Connect the phone to a computer over USB with USB debugging on.</string>
+    <string name="onboarding_access_2">2. Run this command on the computer:</string>
+    <!--
+        显示给用户看、让用户在电脑上运行的命令。App 自己不执行它（代码里不允许执行任何外部命令，见检查 T-READONLY）。
+        不翻译: 命令在哪种语言下都一样。%1$s 是这个 App 实际的包名。
+    -->
+    <string name="onboarding_access_command" translatable="false">adb shell pm grant %1$s android.permission.GET_APP_OPS_STATS</string>
+    <string name="onboarding_access_3">3. Come back here and tap Check.</string>
+    <string name="onboarding_access_note">The command gives one read-only permission to Access Monitor alone. It doesn\'t affect any other app. You usually run it once; run it again after reinstalling Access Monitor.</string>
+    <string name="onboarding_access_skip">If you skip this: last-use times are missing, and alerts such as “permission is off, yet access was recorded” don\'t work.</string>
+    <string name="onboarding_access_copy">Copy command</string>
+    <string name="onboarding_access_check">Check</string>
+    <string name="onboarding_access_not_yet">Not detected yet. Make sure the command ran without an error.</string>
+    <string name="onboarding_notify_title">Notifications (optional)</string>
+    <string name="onboarding_notify_body">Used for one thing only: telling you when an app has newly gained a sensitive permission.</string>
+    <string name="onboarding_notify_delay">Notifications are not instant. They can wait until the next scheduled check, which runs every 6 hours while the phone is idle. Opening the app checks right away.</string>
+    <string name="onboarding_notify_skip">If you don\'t allow this: nothing reminds you. You have to open the app to look.</string>
+    <string name="onboarding_notify_allow">Allow notifications</string>
+    <string name="onboarding_notify_settings">Open notification settings</string>
+    <string name="grant_on">On</string>
+    <string name="grant_off">Not on yet</string>
+    <string name="grant_granted">Granted</string>
+    <string name="grant_not_granted">Not granted yet</string>
+    <string name="grant_allowed">Allowed</string>
+    <string name="grant_not_allowed">Not allowed yet</string>
+    <string name="grant_unknown">Checking…</string>
+    <string name="grant_banner_both">Two permissions are missing: recent access, data usage and screen time can\'t be read.</string>
+    <string name="grant_banner_usage">Usage access is off: data usage and screen time can\'t be read.</string>
+    <string name="grant_banner_access">The access-records permission is missing: recent access can\'t be read.</string>
+    <string name="grant_set_up">Set up</string>
+    <string name="settings_grants">Permissions for Access Monitor</string>
+
+    <!-- 应用详情页 -->
+    <string name="detail_loading_missing">There is no record of this app.</string>
+    <string name="detail_copy_package">Copy package name</string>
+    <string name="detail_tag_system">System app</string>
+    <string name="detail_tag_user">User app</string>
+    <string name="detail_tag_no_launcher">No home-screen icon</string>
+    <string name="detail_tag_removed">Uninstalled %1$s</string>
+    <string name="detail_version">Version</string>
+    <string name="detail_version_value">%1$s (%2$d)</string>
+    <string name="detail_installer">Installed from</string>
+    <string name="detail_installer_unknown">Not recorded by the system (usually installed from a computer or a file)</string>
+    <string name="detail_installer_system">Not recorded by the system (normal for preinstalled apps)</string>
+    <string name="detail_first_install">First installed</string>
+    <string name="detail_last_update">Last updated</string>
+    <string name="detail_first_seen">First seen by Access Monitor</string>
+    <string name="detail_summary_no_alerts">No alerts</string>
+    <plurals name="detail_summary_alerts">
+        <item quantity="one">%1$d alert</item>
+        <item quantity="other">%1$d alerts</item>
+    </plurals>
+    <string name="detail_summary_top">Most serious: %1$s</string>
+    <string name="detail_summary_access_unreadable">Recent access can\'t be read, so alerts that rely on it can\'t appear.</string>
+    <plurals name="detail_summary_trusted">
+        <item quantity="one">%1$d alert you trust is not counted</item>
+        <item quantity="other">%1$d alerts you trust are not counted</item>
+    </plurals>
+    <string name="detail_summary_granted">Can access: %1$s</string>
+    <string name="detail_summary_granted_none">No access to sensitive data granted</string>
+    <string name="detail_section_info">App info</string>
+    <string name="detail_section_findings">Alerts</string>
+    <string name="detail_findings_none">No alerts for this app.</string>
+    <string name="detail_finding_trusted">%1$s (trusted)</string>
+    <string name="detail_finding_since">First noticed %1$s</string>
+    <string name="detail_finding_downgraded">Lowered because this is a preinstalled system component</string>
+    <string name="detail_finding_trust">I trust this, don\'t alert me</string>
+    <string name="detail_state_collapsed">Collapsed</string>
+    <string name="detail_state_expanded">Expanded</string>
+    <string name="detail_section_permissions">Permissions</string>
+    <string name="detail_permissions_none">This app requests no permissions.</string>
+    <string name="detail_other_dangerous">Other permissions that need your consent</string>
+    <string name="detail_rest">Other permissions (%1$d)</string>
+    <string name="detail_granted">Granted</string>
+    <string name="detail_granted_foreground">Granted · only while in use</string>
+    <string name="detail_denied">Not granted</string>
+    <string name="detail_denied_since">Not granted (seen off since %1$s)</string>
+    <string name="detail_access_foreground">Last use in the foreground: %1$s</string>
+    <string name="detail_access_background">Last use in the background: %1$s</string>
+    <string name="detail_access_reject">Last blocked by the system: %1$s</string>
+    <string name="detail_access_running">In use right now</string>
+    <string name="detail_access_none">No use on record</string>
+    <string name="detail_access_only">Access without a matching permission</string>
+    <string name="detail_op_label">%1$s · %2$s</string>
+    <string name="detail_special">Special access</string>
+    <string name="detail_special_on">On</string>
+    <string name="detail_special_none">No special access is on.</string>
+    <string name="detail_special_unreadable">Can\'t read \"%1$s\": %2$s</string>
+    <string name="detail_section_technical">Technical details</string>
+    <string name="detail_uid">UID</string>
+    <string name="detail_target_sdk">Target SDK</string>
+    <string name="detail_shared_uid">Shared user ID</string>
+    <string name="detail_none">None</string>
+    <string name="detail_persistent">Always running (persistent)</string>
+    <string name="detail_yes">Yes</string>
+    <string name="detail_no">No</string>
+    <string name="detail_signers">Signing certificate SHA-256</string>
+    <string name="detail_signers_unread">Not read yet</string>
+    <string name="detail_services">Declared services (%1$d)</string>
+    <string name="detail_boot_receivers">Receivers that start at boot (%1$d)</string>
+    <string name="detail_components_loading">Reading…</string>
+    <string name="detail_components_unreadable">Can\'t read declared components: %1$s</string>
+    <string name="detail_open_settings">Open in system settings</string>
+    <string name="detail_removed_note">This app has been uninstalled. Its permissions are no longer known; past records are kept until they expire.</string>
+    <string name="evidence_known_collector">%1$s (source: %2$s)</string>
+    <string name="evidence_no_launcher">It has no home-screen icon</string>
+    <string name="evidence_granted">Granted: %1$s</string>
+    <string name="evidence_granted_seen">Granted: %1$s (noticed %2$s)</string>
+    <string name="evidence_denied">%1$s is not granted (seen off since %2$s)</string>
+    <string name="evidence_access_foreground">%1$s in the foreground, %2$s</string>
+    <string name="evidence_access_background">%1$s in the background, %2$s</string>
+    <string name="evidence_special">On: %1$s</string>
+    <plurals name="evidence_traffic">
+        <item quantity="one">%1$s of data in the last day</item>
+        <item quantity="other">%1$s of data in the last %2$d days</item>
+    </plurals>
+    <plurals name="evidence_traffic_background">
+        <item quantity="one">%1$s of background data in the last day</item>
+        <item quantity="other">%1$s of background data in the last %2$d days</item>
+    </plurals>
+    <plurals name="evidence_regular_upload">
+        <item quantity="one">Uploaded in the background on %1$d of the last %2$d day, %3$s in total</item>
+        <item quantity="other">Uploaded in the background on %1$d of the last %2$d days, %3$s in total</item>
+    </plurals>
+    <plurals name="evidence_not_used">
+        <item quantity="one">Not opened in the last day</item>
+        <item quantity="other">Not opened in the last %1$d days</item>
+    </plurals>
+    <plurals name="evidence_not_used_since">
+        <item quantity="one">Not opened in the last day (last opened %2$s)</item>
+        <item quantity="other">Not opened in the last %1$d days (last opened %2$s)</item>
+    </plurals>
+    <string name="evidence_signature">Signature changed from %1$s to %2$s (noticed %3$s)</string>
+    <string name="evidence_installer">Installed by %1$s</string>
+    <string name="evidence_installer_unknown">The system has no record of what installed it</string>
+    <string name="evidence_persistent_uid">Shares the system ID %1$s and always runs</string>
+
+    <!-- 规则的标题 -->
+    <string name="rule_r01">On the list of known data collectors</string>
+    <string name="rule_r02">No home-screen icon, yet holds sensitive permissions and uses data</string>
+    <string name="rule_r03">Used location, camera or microphone in the background in the last 24 hours</string>
+    <string name="rule_r04">Its signature changed</string>
+    <string name="rule_r05">Runs an accessibility service</string>
+    <string name="rule_r06">Can read your notifications</string>
+    <string name="rule_r07">Is a device admin</string>
+    <string name="rule_r08">May use location in the background</string>
+    <string name="rule_r09">Can access all files</string>
+    <string name="rule_r10">Third-party keyboard with network access</string>
+    <string name="rule_r11">Got a sensitive permission in the last 7 days</string>
+    <string name="rule_r12">Not opened for a long time, yet uses data in the background</string>
+    <string name="rule_r13">Read the clipboard in the background</string>
+    <string name="rule_r14">Can display over other apps</string>
+    <string name="rule_r15">Can see the list of installed apps</string>
+    <string name="rule_r16">Can see how you use other apps</string>
+    <string name="rule_r17">Not installed from an app store</string>
+    <string name="rule_r18">Always-running app on a shared system ID</string>
+    <string name="rule_r19">Permission is off, yet access was recorded</string>
+    <string name="rule_r20">Sent SMS without being the default SMS app</string>
+    <string name="rule_r21">Not opened for a week, yet uploads in the background almost daily</string>
+
+    <!-- 特殊权限 -->
+    <string name="special_accessibility">Accessibility service</string>
+    <string name="special_notification_listener">Notification access</string>
+    <string name="special_device_admin">Device admin</string>
+    <string name="special_input_method">Enabled keyboard</string>
+    <string name="special_overlay">Display over other apps</string>
+    <string name="special_all_files">All files access</string>
+    <string name="special_usage_access">Usage access</string>
+    <string name="special_install_unknown_apps">Install unknown apps</string>
+    <string name="special_write_settings">Modify system settings</string>
+    <string name="special_default_sms">Default SMS app</string>
+    <string name="special_default_dialer">Default phone app</string>
+    <string name="special_default_browser">Default browser</string>
+    <string name="special_default_home">Default home app</string>
+
+    <!-- 权限的名称 -->
+    <string name="perm_fine_location">Precise location</string>
+    <string name="perm_coarse_location">Approximate location</string>
+    <string name="perm_background_location">Location in the background</string>
+    <string name="perm_camera">Camera</string>
+    <string name="perm_record_audio">Microphone</string>
+    <string name="perm_read_contacts">Read contacts</string>
+    <string name="perm_write_contacts">Edit contacts</string>
+    <string name="perm_read_call_log">Read call log</string>
+    <string name="perm_write_call_log">Edit call log</string>
+    <string name="perm_process_outgoing_calls">See outgoing calls</string>
+    <string name="perm_read_sms">Read SMS</string>
+    <string name="perm_receive_sms">Receive SMS</string>
+    <string name="perm_receive_mms">Receive MMS</string>
+    <string name="perm_receive_wap_push">Receive WAP push messages</string>
+    <string name="perm_send_sms">Send SMS</string>
+    <string name="perm_read_calendar">Read calendar</string>
+    <string name="perm_write_calendar">Edit calendar</string>
+    <string name="perm_get_accounts">List accounts on the device</string>
+    <string name="perm_read_phone_state">Phone state and identity</string>
+    <string name="perm_read_phone_numbers">Read this phone\'s numbers</string>
+    <string name="perm_read_privileged_phone_state">Device identifiers (privileged)</string>
+    <string name="perm_read_external_storage">Read shared storage</string>
+    <string name="perm_write_external_storage">Write to shared storage</string>
+    <string name="perm_read_media_images">Photos</string>
+    <string name="perm_read_media_video">Videos</string>
+    <string name="perm_read_media_audio">Music and audio</string>
+    <string name="perm_read_media_selected">Selected photos and videos</string>
+    <string name="perm_access_media_location">Location stored in photos</string>
+    <string name="perm_body_sensors">Body sensors</string>
+    <string name="perm_body_sensors_background">Body sensors in the background</string>
+    <string name="perm_activity_recognition">Physical activity</string>
+    <string name="perm_health_heart_rate">Heart rate</string>
+    <string name="perm_health_oxygen">Blood oxygen</string>
+    <string name="perm_health_skin_temperature">Skin temperature</string>
+    <string name="perm_bluetooth_scan">Find Bluetooth devices</string>
+    <string name="perm_bluetooth_connect">Connect to Bluetooth devices</string>
+    <string name="perm_bluetooth_advertise">Advertise over Bluetooth</string>
+    <string name="perm_nearby_wifi_devices">Nearby Wi-Fi devices</string>
+    <string name="perm_uwb_ranging">Ultra-wideband ranging</string>
+    <string name="detail_title">App details</string>
+
+    <!-- 诊断页 -->
+    <string name="diag_title">Diagnostics</string>
+    <string name="diag_intro">One real call to each data source. Only counts and timings are shown and saved, never the names of your apps.</string>
+    <string name="diag_running">Checking…</string>
+    <string name="diag_section_grants">Authorisations</string>
+    <string name="diag_section_sources">Data sources</string>
+    <string name="diag_section_job">Background snapshot</string>
+    <string name="diag_section_store">Stored on this phone</string>
+    <string name="diag_grant_appops">Access records (one-time ADB command)</string>
+    <string name="diag_grant_usage">Usage access</string>
+    <string name="diag_grant_notifications">Notifications</string>
+    <string name="diag_granted">Granted</string>
+    <string name="diag_not_granted">Not granted</string>
+    <string name="diag_yes">Yes</string>
+    <string name="diag_no">No</string>
+    <string name="diag_ok">Readable · count %1$d · %2$d ms</string>
+    <string name="diag_unreadable">Can\'t read: %1$s</string>
+    <string name="diag_reason_not_granted">not authorised</string>
+    <string name="diag_reason_unsupported">not supported on this system</string>
+    <string name="diag_reason_failed">the call failed</string>
+    <string name="diag_source_packages">Installed apps and their permissions</string>
+    <string name="diag_source_appops">Recent access to sensitive data</string>
+    <string name="diag_source_net">Network traffic</string>
+    <string name="diag_source_usage">App usage</string>
+    <string name="diag_special_accessibility">Accessibility services</string>
+    <string name="diag_special_notification_listener">Notification access</string>
+    <string name="diag_special_device_admin">Device admin apps</string>
+    <string name="diag_special_input_method">Enabled keyboards</string>
+    <string name="diag_special_overlay">Display over other apps</string>
+    <string name="diag_special_all_files">All files access</string>
+    <string name="diag_special_usage_access">Usage access holders</string>
+    <string name="diag_special_install_unknown">Install unknown apps</string>
+    <string name="diag_special_write_settings">Modify system settings</string>
+    <string name="diag_special_default_sms">Default SMS app</string>
+    <string name="diag_special_default_dialer">Default phone app</string>
+    <string name="diag_special_default_browser">Default browser</string>
+    <string name="diag_special_default_home">Default home app</string>
+    <string name="diag_job">Snapshot job</string>
+    <string name="diag_job_none">Not registered</string>
+    <string name="diag_job_period">Runs about every</string>
+    <string name="diag_hours">%1$d h</string>
+    <string name="diag_job_idle">Only while the phone is idle</string>
+    <string name="diag_job_battery">Only while the battery is not low</string>
+    <string name="diag_job_charging">Needs charging</string>
+    <string name="diag_job_persisted">Survives a restart</string>
+    <string name="diag_store_apps">Installed apps on record</string>
+    <string name="diag_store_snapshots">Refreshes on record</string>
+    <string name="diag_store_last_refresh">Last refresh took</string>
+    <string name="diag_millis">%1$d ms</string>
+    <string name="diag_store_findings">Alerts</string>
+
+    <!-- 设置页（第 8 步） -->
+    <string name="settings_section_monitoring">Monitoring</string>
+    <string name="settings_snapshot">Scheduled snapshot</string>
+    <string name="settings_snapshot_on">About every 6 hours, only while the phone is idle and the battery isn\'t low</string>
+    <string name="settings_snapshot_off">Off. Data is refreshed only when you open the app.</string>
+    <string name="settings_retention">Keep history for</string>
+    <plurals name="settings_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="settings_retention_note">Older history is deleted about once a day, so a shorter period takes effect within a day. Current permissions, alerts and trusted alerts are never deleted this way.</string>
+    <string name="settings_trust">Trusted alerts</string>
+    <string name="settings_trust_none">None</string>
+    <plurals name="settings_trust_count">
+        <item quantity="one">%d alert</item>
+        <item quantity="other">%d alerts</item>
+    </plurals>
+    <string name="settings_storage">Storage used</string>
+    <string name="settings_storage_note">%1$s for the monitoring database</string>
+    <string name="settings_loading">Checking…</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_language">Language</string>
+    <string name="language_system">Follow system</string>
+    <!-- 语言的名字用它自己的语言写，不翻译: 看不懂当前界面语言的人也能找到自己的语言。 -->
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_chinese" translatable="false">简体中文</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">Follow system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_dynamic_color">Use wallpaper colours</string>
+    <string name="settings_dynamic_color_summary">The app\'s colours follow your wallpaper. Severity colours stay the same.</string>
+    <string name="settings_section_more">More</string>
+    <string name="settings_about">About</string>
+    <string name="settings_about_summary">Version, source code, licence and privacy</string>
+    <string name="action_cancel">Cancel</string>
+
+    <!-- 信任列表 -->
+    <string name="trust_title">Trusted alerts</string>
+    <string name="trust_intro">Alerts you marked as trusted aren\'t counted in the app list. They stay visible on each app\'s page.</string>
+    <string name="trust_empty">Nothing here yet. You can mark an alert as trusted on an app\'s page.</string>
+    <string name="trust_remove">Remove</string>
+    <string name="trust_remove_description">Stop trusting %1$s: %2$s</string>
+
+    <!-- 关于 -->
+    <string name="about_title">About</string>
+    <string name="about_version">Version</string>
+    <string name="about_version_unknown">Unknown</string>
+    <string name="about_source">Source code</string>
+    <string name="about_source_url" translatable="false">https://github.com/handsomevictor/victor-android-access-monitor-app</string>
+    <string name="about_license">Licence</string>
+    <string name="about_license_summary">MIT License. You may use, change and share this app freely.</string>
+    <string name="about_privacy">Privacy</string>
+    <string name="about_privacy_local">Everything the app records stays on this phone, in the app\'s own private storage. Uninstalling the app deletes all of it.</string>
+    <string name="about_privacy_readonly">The app only reads. It never changes other apps or system settings.</string>
+    <string name="about_privacy_no_tracking">No analytics, no crash reporting, no ads.</string>
+    <string name="about_privacy_network">The app goes online for one thing only: checking for and downloading its own updates from GitHub. Nothing it has recorded about your apps is sent anywhere. You can turn the automatic check off in Settings.</string>
+    <string name="about_libraries">Open-source libraries</string>
+    <string name="about_libraries_license">Apache License 2.0</string>
+    <string name="about_lib_androidx" translatable="false">AndroidX and Jetpack Compose (Google)</string>
+    <string name="about_lib_compose_mp" translatable="false">Compose Multiplatform runtime libraries (JetBrains)</string>
+    <string name="about_lib_kotlin" translatable="false">Kotlin, kotlinx.coroutines, atomicfu, annotations (JetBrains)</string>
+    <string name="about_lib_coil" translatable="false">Coil (Coil Contributors)</string>
+    <string name="about_lib_okio" translatable="false">Okio (Square)</string>
+    <string name="about_lib_accompanist" translatable="false">Accompanist (Google)</string>
+    <string name="about_lib_guava" translatable="false">Guava ListenableFuture (Google)</string>
+    <string name="about_lib_jspecify" translatable="false">JSpecify (The JSpecify Authors)</string>
+    <!-- 更新 -->
+    <string name="update_title">Updates</string>
+    <string name="update_row_current">Version %1$s</string>
+    <string name="update_row_available">Version %1$s is available</string>
+    <string name="update_installed">Installed version</string>
+    <string name="update_idle">Not checked yet.</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_latest">You have the latest version.</string>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_notes">What\'s new</string>
+    <string name="update_notes_none">No release notes.</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_download">Download and install (%1$s)</string>
+    <string name="update_downloading">Downloading… %1$s of %2$s</string>
+    <string name="update_installing">Downloaded and verified. Confirm the update in the system dialog. The app closes while it is being replaced.</string>
+    <string name="update_open_releases">Open the release page in a browser</string>
+    <string name="update_auto">Check when the app is opened</string>
+    <string name="update_auto_summary">At most once every 24 hours. When this is off, the app only goes online when you tap \"Check for updates\".</string>
+    <string name="update_network_note">Access Monitor goes online only to check for and download its own updates, and only connects to GitHub. Nothing it has recorded is sent anywhere.</string>
+    <string name="update_token_section">Access token for a private repository</string>
+    <string name="update_token_intro">Only needed while the source repository is private. On GitHub, create a fine-grained token that can only read this one repository (Contents: Read-only) and paste it here. It is stored encrypted on this phone and is only ever sent to api.github.com.</string>
+    <string name="update_token_field">Paste the token</string>
+    <string name="update_token_save">Save</string>
+    <string name="update_token_invalid">That doesn\'t look like a token, or it couldn\'t be saved. A token can\'t contain spaces or line breaks.</string>
+    <string name="update_token">Token</string>
+    <string name="update_token_set">Set</string>
+    <string name="update_token_clear">Clear</string>
+    <string name="update_banner">Version %1$s of Access Monitor is available.</string>
+    <string name="update_banner_action">View</string>
+    <string name="update_fail_no_network">Can\'t check right now. The phone is offline, or this app isn\'t allowed to use the network.</string>
+    <string name="update_fail_token_needed">GitHub didn\'t find a release. Either the repository is still private (add an access token below), or nothing has been released yet.</string>
+    <string name="update_fail_token_rejected">GitHub didn\'t accept the access token. It may have expired or been revoked, it may not be allowed to read this repository, or nothing has been released yet.</string>
+    <string name="update_fail_rate_limited">GitHub is limiting requests from this network for now. Try again in about an hour.</string>
+    <string name="update_fail_server">GitHub returned an error. Try again later.</string>
+    <string name="update_fail_bad_response">The release information couldn\'t be read, or the release doesn\'t contain one install file and its checksum.</string>
+    <string name="update_fail_host">The request was redirected to an address this app doesn\'t allow, so it was stopped.</string>
+    <string name="update_fail_size">The downloaded file isn\'t the size the release says. It was deleted.</string>
+    <string name="update_fail_storage">Couldn\'t save the download. The phone may be out of storage.</string>
+    <string name="update_fail_checksum">The downloaded file doesn\'t match its SHA-256 checksum. It was deleted.</string>
+    <string name="update_fail_unreadable">The downloaded file isn\'t a valid install file. It was deleted.</string>
+    <string name="update_fail_package">The downloaded file is a different app. It was deleted.</string>
+    <string name="update_fail_not_newer">The downloaded file isn\'t the newer version the release announced. It was deleted.</string>
+    <string name="update_fail_signer">The downloaded file is signed with a different certificate than the installed app. It was deleted.</string>
+    <string name="update_fail_install">The system didn\'t install the update.</string>
+    <string name="update_fail_cancelled">Cancelled.</string>
+</resources>

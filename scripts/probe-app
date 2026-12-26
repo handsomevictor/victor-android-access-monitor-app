@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# 探针（第二部分）: 探针 App。装到一台指定的设备上，运行探针，把结果取回电脑。
+#
+# 用法（在仓库根目录运行）:
+#   scripts/probe-app emulator all                 模拟器上一次做完: 装、跑、授权、再跑、卸载
+#   scripts/probe-app <目标> install               构建并安装探针 App
+#   scripts/probe-app <目标> run <名字>            运行全部探针，结果取回到 fixtures/raw/
+#   scripts/probe-app <目标> grant                 运行两条 pm grant（只给探针 App 自己）
+#   scripts/probe-app <目标> uninstall             卸载探针 App
+#   scripts/probe-app emulator grant-usage         模拟器专用: 打开探针 App 的"使用情况访问"
+#   scripts/probe-app emulator nodebug             模拟器专用: 用"不可调试"的构建再跑一遍（见 probe/build.gradle.kts）
+#
+#   <目标> 是 emulator，或者 device <序列号>。
+#
+# 真机上不提供 all: 安装和 pm grant 之前都要先告诉手机的主人并得到同意，所以每一步分开运行。
+# 真机上的"使用情况访问"由用户在系统设置里手动打开，脚本不代劳。
+#
+# 对设备做的事只涉及探针 App 自己（docs/DATA_SOURCES.md 的白名单）:
+#   安装、卸载、两条 pm grant、am force-stop、am start、用 run-as 读它自己写的结果文件。
+#   卸载后用只读的 pm list packages 核对它确实不在了，结果记在 uninstall-check.txt。
+# 结果文件里有设备上的 App 列表，所以存到 fixtures/raw/（不提交）。
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+
+ADB="$AM_ROOT/scripts/adb"
+GW="$AM_ROOT/scripts/gw"
+PROBE_ID="io.github.handsomevictor.accessmonitor.probe"
+PROBE_APK="$AM_ROOT/probe/build/outputs/apk/debug/probe-debug.apk"
+WAIT_SECONDS=120
+
+usage() {
+  echo "用法: scripts/probe-app emulator all|nodebug|install|run <名字>|grant|grant-usage|uninstall" >&2
+  echo "      scripts/probe-app device <序列号> install|run <名字>|grant|uninstall" >&2
+  exit 2
+}
+
+TARGET="${1:-}"
+case "$TARGET" in
+  emulator)
+    SERIAL="$AM_EMU_SERIAL"
+    shift
+    "$AM_ROOT/scripts/emu" verify
+    DONE_USB="USB: 本次没用到手机"
+    ;;
+  device)
+    SERIAL="${2:-}"
+    [ -n "$SERIAL" ] || usage
+    shift 2
+    case "$SERIAL" in
+      emulator-*) echo "停下: ${SERIAL} 是模拟器，不是真机。" >&2; exit 1 ;;
+    esac
+    if [ "$("$ADB" -s "$SERIAL" get-state 2>/dev/null | tr -d '\r')" != "device" ]; then
+      echo "停下: 找不到已授权的设备（序列号后 4 位 ${SERIAL: -4}）。" >&2
+      exit 1
+    fi
+    if [ "$("$ADB" -s "$SERIAL" shell getprop ro.kernel.qemu 2>/dev/null | tr -d '\r')" = "1" ]; then
+      echo "停下: 这台设备（序列号后 4 位 ${SERIAL: -4}）报告自己是模拟器。" >&2
+      exit 1
+    fi
+    DONE_USB="USB: 先别拔 — 探针 App 还在手机上，卸载后才可以拔"
+    ;;
+  *) usage ;;
+esac
+
+ACTION="${1:-}"
+OUT_DIR="$AM_ROOT/fixtures/raw/${TARGET}-probe-app"
+
+do_install() {
+  echo "构建探针 App..."
+  "$GW" :probe:assembleDebug --console=plain -q
+  [ -f "$PROBE_APK" ] || { echo "找不到构建产物: ${PROBE_APK}" >&2; exit 1; }
+  echo "安装到 ${SERIAL: -4}（序列号后 4 位）: ${PROBE_ID}"
+  "$ADB" -s "$SERIAL" install --user 0 -r -t "$PROBE_APK" > /dev/null
+}
+
+do_run() {
+  local name="$1"
+  # 每次运行用一个新的文件名，这样不需要删除设备上的旧文件。
+  local label
+  label="${name}-$(date +%H%M%S)"
+  local remote="files/probe-${label}.json"
+  mkdir -p "$OUT_DIR"
+  local local_file="$OUT_DIR/${label}.json"
+
+  # 先停掉再启动，保证是一次全新的运行。
+  "$ADB" -s "$SERIAL" shell am force-stop "$PROBE_ID"
+  "$ADB" -s "$SERIAL" shell am start -n "$PROBE_ID/.ProbeActivity" --ez autorun true --es label "$label" > /dev/null
+  echo "探针正在运行（名字: ${label}）..."
+  local waited=0
+  while [ "$waited" -lt "$WAIT_SECONDS" ]; do
+    # 文件还没写好时，cat 的报错文字也会从标准输出回来，所以要看内容是不是一份完整的 JSON（以 { 开头、以 } 结尾）。
+    "$ADB" -s "$SERIAL" exec-out run-as "$PROBE_ID" cat "$remote" > "$local_file" 2>/dev/null || true
+    if [ "$(head -c 1 "$local_file")" = "{" ] && [ "$(tail -c 2 "$local_file" | tr -d '\n')" = "}" ]; then
+      echo "结果已取回: fixtures/raw/${TARGET}-probe-app/${label}.json"
+      return 0
+    fi
+    sleep 2
+    waited=$((waited + 2))
+  done
+  rm -f "$local_file"
+  echo "停下: ${WAIT_SECONDS} 秒内没有等到结果文件。" >&2
+  return 1
+}
+
+do_grant() {
+  for permission in android.permission.GET_APP_OPS_STATS android.permission.GET_HISTORICAL_APP_OPS_STATS; do
+    # 一条失败不影响另一条: 失败本身就是探针要记录的结果（P2、P7）。
+    if out="$("$ADB" -s "$SERIAL" shell pm grant "$PROBE_ID" "$permission" 2>&1)" && [ -z "$out" ]; then
+      echo "pm grant ${permission}: 成功"
+    else
+      echo "pm grant ${permission}: 失败 — ${out}"
+    fi
+  done
+}
+
+do_uninstall() {
+  "$ADB" -s "$SERIAL" uninstall "$PROBE_ID" > /dev/null 2>&1 || true
+  # 用只读命令核对设备上确实没有探针 App 了，并把结果存成文件，事后可以独立核对。
+  local list left
+  if ! list="$("$ADB" -s "$SERIAL" shell pm list packages 2>/dev/null | tr -d '\r')" \
+      || ! grep -q '^package:' <<< "$list"; then
+    echo "停下: 卸载后没法核对（读不到设备上的包列表）。" >&2
+    return 1
+  fi
+  left="$(grep -c "^package:${PROBE_ID}\$" <<< "$list" || true)"
+  mkdir -p "$OUT_DIR"
+  {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') 卸载后 pm list packages 里名为 ${PROBE_ID} 的包: ${left} 个"
+    echo "设备: 序列号后 4 位 ${SERIAL: -4}；包列表共 $(grep -c '^package:' <<< "$list") 行"
+  } > "$OUT_DIR/uninstall-check.txt"
+  if [ "$left" != "0" ]; then
+    echo "停下: 探针 App 还在设备上。" >&2
+    return 1
+  fi
+  echo "已卸载 ${PROBE_ID}，并核对过设备上没有它了（记在 ${OUT_DIR#"$AM_ROOT"/}/uninstall-check.txt）。"
+}
+
+case "$ACTION" in
+  install) do_install ;;
+  run)
+    [ -n "${2:-}" ] || usage
+    do_run "$2"
+    ;;
+  grant) do_grant ;;
+  grant-usage)
+    [ "$TARGET" = "emulator" ] || { echo "停下: grant-usage 只能用在模拟器上。真机上请在系统设置里手动打开。" >&2; exit 1; }
+    "$ADB" -s "$SERIAL" shell appops set "$PROBE_ID" GET_USAGE_STATS allow
+    echo "已打开探针 App 的使用情况访问（模拟器）。"
+    ;;
+  uninstall)
+    do_uninstall || exit 1
+    [ "$TARGET" = "device" ] && DONE_USB="USB: 可以拔"
+    ;;
+  all)
+    [ "$TARGET" = "emulator" ] || { echo "停下: 真机上不能用 all，每一步要分开运行，并且每一步都先得到手机主人的同意。" >&2; exit 1; }
+    trap do_uninstall EXIT
+    do_install
+    do_run before-grant
+    do_grant | tee "$OUT_DIR/pm-grant.txt"
+    do_run after-grant
+    "$ADB" -s "$SERIAL" shell appops set "$PROBE_ID" GET_USAGE_STATS allow
+    do_run after-usage-access
+    ;;
+  nodebug)
+    [ "$TARGET" = "emulator" ] || { echo "停下: nodebug 只能用在模拟器上（要用模拟器的 root 权限取结果）。" >&2; exit 1; }
+    trap do_uninstall EXIT
+    echo "构建不可调试的探针 App..."
+    "$GW" :probe:assembleNodebug --console=plain -q
+    NODEBUG_APK="$AM_ROOT/probe/build/outputs/apk/nodebug/probe-nodebug.apk"
+    [ -f "$NODEBUG_APK" ] || { echo "找不到构建产物: ${NODEBUG_APK}" >&2; exit 1; }
+    do_uninstall > /dev/null
+    "$ADB" -s "$SERIAL" install --user 0 -r -t "$NODEBUG_APK" > /dev/null
+    do_grant
+    "$ADB" -s "$SERIAL" shell appops set "$PROBE_ID" GET_USAGE_STATS allow
+    label="nodebug-$(date +%H%M%S)"
+    "$ADB" -s "$SERIAL" shell am force-stop "$PROBE_ID"
+    "$ADB" -s "$SERIAL" shell am start -n "$PROBE_ID/.ProbeActivity" --ez autorun true --es label "$label" > /dev/null
+    echo "探针正在运行（名字: ${label}）..."
+    mkdir -p "$OUT_DIR"
+    # 不可调试的 App 不能用 run-as。模拟器是测试沙盒，用它的 root 权限直接读结果文件。
+    "$ADB" -s "$SERIAL" root > /dev/null
+    "$ADB" -s "$SERIAL" wait-for-device
+    waited=0
+    got=""
+    while [ "$waited" -lt "$WAIT_SECONDS" ]; do
+      "$ADB" -s "$SERIAL" exec-out cat "/data/data/$PROBE_ID/files/probe-${label}.json" > "$OUT_DIR/${label}.json" 2>/dev/null || true
+      if [ "$(head -c 1 "$OUT_DIR/${label}.json")" = "{" ] && [ "$(tail -c 2 "$OUT_DIR/${label}.json" | tr -d '\n')" = "}" ]; then
+        got="yes"
+        break
+      fi
+      sleep 2
+      waited=$((waited + 2))
+    done
+    "$ADB" -s "$SERIAL" unroot > /dev/null || true
+    "$ADB" -s "$SERIAL" wait-for-device
+    [ -n "$got" ] || { rm -f "$OUT_DIR/${label}.json"; echo "停下: 没有等到结果文件。" >&2; exit 1; }
+    echo "结果已取回: fixtures/raw/${TARGET}-probe-app/${label}.json"
+    ;;
+  *) usage ;;
+esac
+
+echo "$DONE_USB"

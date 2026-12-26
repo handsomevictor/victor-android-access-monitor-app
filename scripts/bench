@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# 在一台指定的设备上跑性能基准，或者生成 Baseline Profile。
+#
+# 用法:
+#   scripts/bench run emulator [轮数] [baseline|none]            在本项目的模拟器上跑基准（只用来确认流程通，数字不算数）
+#   scripts/bench run device <序列号> [轮数] [baseline|none]     在真机上跑基准（PF-01 到 PF-04）。不再用，见下面的 DEVICE_BENCH_ALLOWED
+#   scripts/bench profile emulator                               在模拟器上生成 Baseline Profile
+#   scripts/bench profile device <序列号>                        在真机上生成 Baseline Profile。不再用，同上
+#
+#   轮数默认 5（至少 5 轮结果才稳定）。baseline（默认）= 按 Baseline Profile 预编译，和用户装上以后一样；none = 完全不预编译，用来对比。
+#
+# 为什么不用构建工具自带的设备任务: 同 scripts/instrument（它自己找设备，可能装到别的模拟器上）。
+#
+# 对设备做的事（只涉及本 App 自己的两个包）:
+#   1. 安装被测的 App（包名带 .benchmark 或 .profile，和正式版、调试版互不影响）和基准 App（包名带 .macrobenchmark）。
+#   2. 给被测的 App 一次性的 pm grant（读访问记录用的那一项，和引导第 3 步让用户运行的是同一条）。
+#      模拟器上另外打开它的"使用情况访问"（模拟器是测试沙盒）。真机上不动系统设置: 这一项要用户自己在手机上打开，不开也能跑。
+#   3. 运行基准。基准会启动、操作、强制停止被测的 App，并让系统重新编译它（只是这一个包）。
+#   4. 取回结果（只有数字，没有任何 App 的名字），删掉设备上的结果文件，卸载这两个包。不管成败都会卸载。
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+
+ADB="$AM_ROOT/scripts/adb"
+GW="$AM_ROOT/scripts/gw"
+BASE_ID="io.github.handsomevictor.accessmonitor"
+TEST_ID="${BASE_ID}.macrobenchmark"
+RUNNER="androidx.test.runner.AndroidJUnitRunner"
+OUT_DIR="$AM_ROOT/build/reports/bench"
+PROFILE_FILE="$AM_ROOT/app/src/main/baseline-prof.txt"
+
+# 真机上默认不用这个库。
+# Macrobenchmark 在运行中有几件作用于整台手机的事: 清内存里的文件缓存、取消系统正在做的后台应用优化、
+# 录一段系统跟踪并在包以外留下文件、可能暂停别的无障碍服务、熄屏时点亮屏幕（见 docs/DATA_SOURCES.md 的"性能基准用"）。
+# 这个项目的原则是不影响手机上别的 App，所以真机上默认关着。模拟器是沙盒，继续用。
+# 改成 1 之前先想清楚上面这几件事能不能接受。不要为了跑一次临时改它。
+DEVICE_BENCH_ALLOWED=0
+
+usage() {
+  sed -n '3,11p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+ACTION="${1:-}"
+MODE="${2:-}"
+case "$ACTION" in run|profile) ;; *) usage ;; esac
+shift 2 || usage
+
+case "$MODE" in
+  emulator)
+    SERIAL="$AM_EMU_SERIAL"
+    "$AM_ROOT/scripts/emu" verify
+    ;;
+  device)
+    SERIAL="${1:-}"
+    [ -n "$SERIAL" ] || usage
+    shift
+    case "$SERIAL" in
+      emulator-*) echo "停下: ${SERIAL} 是模拟器，不是真机。" >&2; exit 1 ;;
+    esac
+    # 在对手机运行任何命令之前拦住。
+    if [ "$DEVICE_BENCH_ALLOWED" != "1" ]; then
+      echo "停下: 真机上不再跑性能基准，没有对手机做任何事。" >&2
+      echo "原因: 基准库有几件作用于整台手机的事（还会在手机上留下文件），所以真机上默认不用它。见 docs/DATA_SOURCES.md 的\"性能基准用\"。" >&2
+      exit 1
+    fi
+    if [ "$("$ADB" -s "$SERIAL" get-state 2>/dev/null | tr -d '\r')" != "device" ]; then
+      echo "停下: 找不到已授权的设备（序列号后 4 位 ${SERIAL: -4}）。" >&2
+      exit 1
+    fi
+    if [ "$("$ADB" -s "$SERIAL" shell getprop ro.kernel.qemu 2>/dev/null | tr -d '\r')" = "1" ]; then
+      echo "停下: 这台设备（序列号后 4 位 ${SERIAL: -4}）报告自己是模拟器。" >&2
+      exit 1
+    fi
+    ;;
+  *) usage ;;
+esac
+
+ITERATIONS="${1:-5}"
+COMPILATION="${2:-baseline}"
+case "$ITERATIONS" in ''|*[!0-9]*) echo "轮数要是数字: ${ITERATIONS}" >&2; exit 2 ;; esac
+case "$COMPILATION" in baseline|none) ;; *) echo "编译方式只能是 baseline 或 none: ${COMPILATION}" >&2; exit 2 ;; esac
+
+if [ "$ACTION" = "run" ]; then
+  VARIANT="benchmark"
+  TASK_SUFFIX="Benchmark"
+  CLASSES="${TEST_ID}.StartupBenchmark,${TEST_ID}.ScrollBenchmark"
+else
+  VARIANT="profile"
+  TASK_SUFFIX="Profile"
+  CLASSES="${TEST_ID}.BaselineProfileGenerator"
+fi
+APP_ID="${BASE_ID}.${VARIANT}"
+APP_APK="$AM_ROOT/app/build/outputs/apk/${VARIANT}/app-${VARIANT}.apk"
+TEST_APK="$AM_ROOT/benchmark/build/outputs/apk/${VARIANT}/benchmark-${VARIANT}.apk"
+# 基准把结果写在自己的媒体目录里（只有它自己的文件）。
+REMOTE_DIR="/sdcard/Android/media/${TEST_ID}"
+
+if [ "$ACTION" = "run" ] && [ "$COMPILATION" = "baseline" ] && [ ! -s "$PROFILE_FILE" ]; then
+  echo "停下: 还没有 Baseline Profile（app/src/main/baseline-prof.txt）。先运行 scripts/bench profile，或者用 none 方式跑。" >&2
+  exit 1
+fi
+
+# 真机上: 屏幕必须亮着、已解锁。基准从外面操作界面，锁屏时它看到的是锁屏界面，会报"找不到应用标签"
+# （比如手机放了一会儿自己熄屏了）。只读地看一眼，不去点亮或解锁: 那是改手机的状态。
+require_awake() {
+  [ "$MODE" = "device" ] || return 0
+  # 先整段读进变量再找: 接在管道后面用 grep -q 的话，它一找到就退出，前面的命令被打断，
+  # 开着 pipefail 时整条管道算失败，屏幕亮着反而被当成熄的。
+  local power
+  power="$("$ADB" -s "$SERIAL" shell dumpsys power 2>/dev/null || true)"
+  if [[ "$power" != *"mWakefulness=Awake"* ]]; then
+    echo "停下: 手机的屏幕是熄的。请解锁手机、停在桌面上，再运行一次。跑的时候不要碰手机。" >&2
+    exit 1
+  fi
+}
+require_awake
+
+echo "构建被测的 App（${VARIANT}）和基准 App..."
+"$GW" ":app:assemble${TASK_SUFFIX}" ":benchmark:assemble${TASK_SUFFIX}" --console=plain -q
+for apk in "$APP_APK" "$TEST_APK"; do
+  if [ ! -f "$apk" ]; then
+    echo "找不到构建产物: ${apk}" >&2
+    exit 1
+  fi
+done
+
+# 构建要几分钟，这期间屏幕可能又熄了。
+require_awake
+
+cleanup() {
+  # 只动本 App 自己的东西。没装上时卸载会报错，忽略。
+  "$ADB" -s "$SERIAL" shell rm -rf "$REMOTE_DIR" > /dev/null 2>&1 || true
+  "$ADB" -s "$SERIAL" uninstall "$TEST_ID" > /dev/null 2>&1 || true
+  "$ADB" -s "$SERIAL" uninstall "$APP_ID" > /dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+echo "安装到 ${SERIAL: -4}: ${APP_ID} 和 ${TEST_ID}"
+cleanup
+"$ADB" -s "$SERIAL" install --user 0 -r -t "$APP_APK" > /dev/null
+"$ADB" -s "$SERIAL" install --user 0 -r -t "$TEST_APK" > /dev/null
+"$ADB" -s "$SERIAL" shell pm grant "$APP_ID" android.permission.GET_APP_OPS_STATS
+
+EXTRA_ARGS=()
+if [ "$MODE" = "emulator" ]; then
+  "$ADB" -s "$SERIAL" shell appops set "$APP_ID" GET_USAGE_STATS allow
+  # 模拟器上的数字不算数，但要让基准别因为"这是模拟器"直接拒绝运行。
+  EXTRA_ARGS+=(-e androidx.benchmark.suppressErrors EMULATOR)
+fi
+
+mkdir -p "$OUT_DIR"
+LOG="$OUT_DIR/${ACTION}-${MODE}.txt"
+echo "运行（${ACTION}，${ITERATIONS} 轮，${COMPILATION}）。真机上大约 5 到 10 分钟，模拟器上要久得多..."
+# am instrument 的退出码不可靠，所以下面按输出内容来判断。
+"$ADB" -s "$SERIAL" shell am instrument -w \
+  -e class "$CLASSES" \
+  -e targetAppId "$APP_ID" \
+  -e iterations "$ITERATIONS" \
+  -e compilation "$COMPILATION" \
+  ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} \
+  "$TEST_ID/$RUNNER" > "$LOG" 2>&1 || true
+
+ran="$(tr -d '\r' < "$LOG" | sed -n 's/^OK (\([0-9][0-9]*\) tests*)$/\1/p' | tail -1)"
+if grep -q -E 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed|shortMsg=' "$LOG"; then
+  tr -d '\r' < "$LOG" | grep -v '^$' | tail -30 >&2
+  echo "结果: 失败。完整输出: build/reports/bench/${ACTION}-${MODE}.txt" >&2
+  exit 1
+fi
+if [ -z "$ran" ] || [ "$ran" -lt 1 ]; then
+  tr -d '\r' < "$LOG" | grep -v '^$' | tail -30 >&2
+  echo "结果: 失败 — 没有跑到任何基准。完整输出: build/reports/bench/${ACTION}-${MODE}.txt" >&2
+  exit 1
+fi
+
+PULLED="$OUT_DIR/${ACTION}-${MODE}-files"
+rm -rf "$PULLED"
+mkdir -p "$PULLED"
+"$ADB" -s "$SERIAL" pull "$REMOTE_DIR/." "$PULLED" > /dev/null 2>&1
+
+if [ "$ACTION" = "profile" ]; then
+  generated="$(find "$PULLED" -name '*-baseline-prof.txt' | head -1)"
+  if [ -z "$generated" ] || [ ! -s "$generated" ]; then
+    echo "结果: 失败 — 没有取回 Baseline Profile。" >&2
+    exit 1
+  fi
+  # 排序以后再存: 同样的内容每次生成的顺序可能不一样，排好了提交记录里才看得出真的变了什么。
+  LC_ALL=C sort -u "$generated" > "$PROFILE_FILE"
+  echo "结果: Baseline Profile 已更新（$(wc -l < "$PROFILE_FILE" | tr -d ' ') 行）: app/src/main/baseline-prof.txt"
+  echo "看一眼改动，没问题就提交。"
+  exit 0
+fi
+
+json="$(find "$PULLED" -name '*benchmarkData.json' | head -1)"
+if [ -z "$json" ]; then
+  echo "结果: 失败 — 没有取回基准数据。" >&2
+  exit 1
+fi
+cp "$json" "$OUT_DIR/${MODE}-${COMPILATION}.json"
+python3 "$AM_ROOT/scripts/bench_report.py" "$OUT_DIR/${MODE}-${COMPILATION}.json" "$MODE"

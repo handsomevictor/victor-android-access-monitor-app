@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# 在本项目的模拟器上确认: 一个换过签名密钥的 App，系统交给本 App 的签名集合里有没有轮换历史里的旧签名者。
+#
+# 用法:
+#   scripts/signer-rotation-check      （先用 scripts/emu start 开机）
+#
+# 为什么要查: 规则 R04（换了签名）只在"前后两次没有一个相同的签名者"时才报。
+# 正常的密钥轮换（开发者按系统的办法换密钥）靠"旧签名者还在集合里"才不会被误报。
+# 模拟器的系统镜像里没有换过密钥的 App，所以这里自己造一个: 用本 App 的调试版，先用旧密钥签，再用新密钥加轮换记录签。
+#
+# 关于密钥:
+#   - 两把密钥是一次性的测试密钥，当场生成，和发布密钥无关。
+#   - 放在仓库内的 build/tmp/rotation/（不提交），脚本结束时不管成败都删掉。
+#     脚本被强行杀掉时来不及删，那两个文件会留到下次运行开头才删；口令不在任何文件里，所以它们打不开。
+#   - 口令在运行时随机生成，只存在于这个进程的内存里: 不写进任何文件，不打印。
+#
+# 对模拟器做的事: 卸载、安装本 App 调试版的两个签法，启动它，强制跑两次定时快照，最后卸载。
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+
+ADB="$AM_ROOT/scripts/adb"
+GW="$AM_ROOT/scripts/gw"
+APP_ID="io.github.handsomevictor.accessmonitor.debug"
+APP_APK="$AM_ROOT/app/build/outputs/apk/debug/app-debug.apk"
+WORK="$AM_ROOT/build/tmp/rotation"
+KEYTOOL="$JAVA_HOME/bin/keytool"
+SIGNER_JAR="$(ls "$AM_ROOT"/.android-sdk/build-tools/*/lib/apksigner.jar | sort | tail -1)"
+SERIAL="$AM_EMU_SERIAL"
+
+# --enable-native-access: 不加的话新版 JDK 每次调用都打印几行和本检查无关的警告。
+signer() { "$JAVA_HOME/bin/java" --enable-native-access=ALL-UNNAMED -jar "$SIGNER_JAR" "$@"; }
+
+"$AM_ROOT/scripts/emu" verify
+echo "构建调试版..."
+"$GW" :app:assembleDebug --console=plain -q
+
+cleanup() {
+  "$ADB" -s "$SERIAL" uninstall "$APP_ID" > /dev/null 2>&1 || true
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+rm -rf "$WORK"
+mkdir -p "$WORK"
+
+AM_ROTATION_PASS="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+export AM_ROTATION_PASS
+
+echo "生成两把一次性的测试密钥..."
+for name in old new; do
+  "$KEYTOOL" -genkeypair -keystore "$WORK/$name.p12" -storetype PKCS12 -alias "$name" \
+    -keyalg RSA -keysize 2048 -validity 2 -dname "CN=rotation test $name" \
+    -storepass:env AM_ROTATION_PASS > /dev/null 2>&1
+done
+
+echo "签两个版本: 旧密钥；新密钥加轮换记录..."
+signer sign --ks "$WORK/old.p12" --ks-pass env:AM_ROTATION_PASS --out "$WORK/v1.apk" "$APP_APK"
+signer rotate --out "$WORK/lineage" \
+  --old-signer --ks "$WORK/old.p12" --ks-pass env:AM_ROTATION_PASS \
+  --new-signer --ks "$WORK/new.p12" --ks-pass env:AM_ROTATION_PASS
+signer sign --ks "$WORK/old.p12" --ks-pass env:AM_ROTATION_PASS \
+  --next-signer --ks "$WORK/new.p12" --ks-pass env:AM_ROTATION_PASS \
+  --lineage "$WORK/lineage" --out "$WORK/v2.apk" "$APP_APK"
+
+# 两个签名证书的 SHA-256，从轮换记录里读（旧的在前）。
+digests="$(signer lineage --in "$WORK/lineage" --print-certs | sed -n 's/.*certificate SHA-256 digest: \([0-9a-f]*\)$/\1/p')"
+OLD="$(printf '%s\n' "$digests" | sed -n 1p)"
+NEW="$(printf '%s\n' "$digests" | sed -n 2p)"
+if [ "${#OLD}" != 64 ] || [ "${#NEW}" != 64 ] || [ "$OLD" = "$NEW" ]; then
+  echo "失败: 没能从轮换记录里读出两个不同的证书摘要。" >&2
+  exit 1
+fi
+echo "旧签名者: ${OLD}"
+echo "新签名者: ${NEW}"
+
+"$ADB" -s "$SERIAL" uninstall "$APP_ID" > /dev/null 2>&1 || true
+echo "安装旧密钥签的版本，刷新一次..."
+"$ADB" -s "$SERIAL" install -t "$WORK/v1.apk" > /dev/null
+python3 "$AM_ROOT/scripts/smoke.py" signers --adb "$ADB" --serial "$SERIAL" --package "$APP_ID" --out "$WORK/before.json"
+
+echo "升级到新密钥签的版本（保留数据），再刷新一次..."
+"$ADB" -s "$SERIAL" install -r -t "$WORK/v2.apk" > /dev/null
+python3 "$AM_ROOT/scripts/smoke.py" signers --adb "$ADB" --serial "$SERIAL" --package "$APP_ID" --out "$WORK/after.json"
+
+echo "系统自己记的签名情况（dumpsys package）:"
+"$ADB" -s "$SERIAL" shell dumpsys package "$APP_ID" | tr -d '\r' | grep -E "signatures=|apkSigningVersion|past signatures|pastSigs" | head -6 || true
+
+python3 "$AM_ROOT/scripts/smoke.py" rotation --old "$OLD" --new "$NEW" --before "$WORK/before.json" --after "$WORK/after.json"

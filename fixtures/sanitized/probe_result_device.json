@@ -1,0 +1,565 @@
+{
+ "label": "after-usage-access",
+ "probeVersion": 2,
+ "device": {
+  "sdkInt": 37,
+  "release": "17",
+  "type": "user",
+  "probeIsDebuggable": true,
+  "probeTargetSdk": 37
+ },
+ "grants": {
+  "QUERY_ALL_PACKAGES": true,
+  "GET_APP_OPS_STATS": true,
+  "GET_HISTORICAL_APP_OPS_STATS": false,
+  "PACKAGE_USAGE_STATS": false,
+  "usageAccessMode": "allowed"
+ },
+ "probes": [
+  {
+   "id": "P1",
+   "title": "getInstalledPackages(GET_PERMISSIONS) 的耗时和数量",
+   "detail": {
+    "millisPerRun": [
+     111,
+     95
+    ],
+    "packages": 579,
+    "systemPackages": 501,
+    "packagesWithLauncherIcon": 124,
+    "requestedPermissionsTotal": 10691,
+    "grantedPermissionsTotal": 8546
+   },
+   "ok": true,
+   "millis": 254
+  },
+  {
+   "id": "P3",
+   "title": "AppOpsManager 的隐藏接口能不能用反射拿到",
+   "detail": {
+    "visibleMethods": [
+     "public java.util.List<android.app.AppOpsManager$PackageOps> android.app.AppOpsManager.getOpsForPackage(int,java.lang.String,int[])",
+     "public java.util.List<android.app.AppOpsManager$PackageOps> android.app.AppOpsManager.getOpsForPackage(int,java.lang.String,java.lang.String...)",
+     "public java.util.List<android.app.AppOpsManager$PackageOps> android.app.AppOpsManager.getPackagesForOps(int[])",
+     "public java.util.List<android.app.AppOpsManager$PackageOps> android.app.AppOpsManager.getPackagesForOps(java.lang.String[])",
+     "public java.util.List<android.app.AppOpsManager$PackageOps> android.app.AppOpsManager.getPackagesForOps(java.lang.String[],java.lang.String)",
+     "public void android.app.AppOpsManager.getHistoricalOps(android.app.AppOpsManager$HistoricalOpsRequest,java.util.concurrent.Executor,java.util.function.Consumer<android.app.AppOpsManager$HistoricalOps>)"
+    ],
+    "classes": {
+     "AppOpsManager$PackageOps": "5 个方法可见",
+     "AppOpsManager$OpEntry": "27 个方法可见",
+     "AppOpsManager$HistoricalOps": "10 个方法可见",
+     "AppOpsManager$HistoricalOpsRequest$Builder": "7 个方法可见"
+    },
+    "getPackagesForOps(String[])": "public java.util.List<android.app.AppOpsManager$PackageOps> android.app.AppOpsManager.getPackagesForOps(java.lang.String[])",
+    "getPackagesForOps(int[])": "public java.util.List<android.app.AppOpsManager$PackageOps> android.app.AppOpsManager.getPackagesForOps(int[])",
+    "getOpsForPackage(int,String,String[])": "public java.util.List<android.app.AppOpsManager$PackageOps> android.app.AppOpsManager.getOpsForPackage(int,java.lang.String,java.lang.String...)"
+   },
+   "ok": true,
+   "millis": 7
+  },
+  {
+   "id": "P4",
+   "title": "getPackagesForOps 返回的是全部 App 还是只有自己",
+   "detail": {
+    "allOps": {
+     "packages": 1750,
+     "distinctUids": 1638,
+     "packagesOtherThanSelf": 1747,
+     "opEntries": 1592,
+     "opEntriesWithAccessTime": 754,
+     "opEntriesWithRejectTime": 482,
+     "packagesPerOpWithAccess": {
+      "android:wake_lock": 135,
+      "android:vibrate": 61,
+      "android:start_foreground": 39,
+      "android:control_audio": 38,
+      "android:control_audio_partial": 34,
+      "android:read_clipboard": 32,
+      "android:take_audio_focus": 26,
+      "android:bluetooth_connect": 23,
+      "android:access_local_network": 19,
+      "android:read_contacts": 19,
+      "android:fine_location": 18,
+      "android:use_biometric": 18,
+      "android:write_clipboard": 17,
+      "android:monitor_location": 13,
+      "android:bind_accessibility_service": 13,
+      "android:coarse_location": 13,
+      "android:camera": 11,
+      "android:record_audio": 10,
+      "android:read_call_log": 10,
+      "android:read_phone_state": 9,
+      "android:bluetooth_scan": 9,
+      "android:audio_media_volume": 8,
+      "android:monitor_location_high_power": 8,
+      "android:gps": 8,
+      "android:read_media_visual_user_selected": 8,
+      "android:read_sms": 7,
+      "android:wifi_scan": 7,
+      "android:toast_window": 7,
+      "android:change_wifi_state": 7,
+      "android:get_usage_stats": 6,
+      "android:read_media_images": 6,
+      "android:read_media_video": 5,
+      "android:write_contacts": 5,
+      "android:system_alert_window": 5,
+      "android:write_call_log": 5,
+      "android:activity_recognition": 5,
+      "android:request_install_packages": 5,
+      "android:access_media_location": 5,
+      "android:nearby_wifi_devices": 5,
+      "android:read_media_audio": 5,
+      "android:read_restricted_messages": 4,
+      "android:use_icc_auth_with_device_identifier": 4,
+      "android:get_accounts": 4,
+      "android:fine_location_source": 4,
+      "android:manage_external_storage": 3,
+      "android:bluetooth_advertise": 3,
+      "android:read_calendar": 3,
+      "android:receive_sensitive_notifications": 3,
+      "android:media_routing_control": 3,
+      "android:activity_recognition_source": 3,
+      "android:access_notifications": 3,
+      "android:audio_voice_volume": 3,
+      "android:read_cell_info": 3,
+      "android:send_sms": 2,
+      "android:activate_vpn": 2,
+      "android:audio_ring_volume": 2,
+      "android:audio_alarm_volume": 2,
+      "android:record_audio_hotword": 2,
+      "android:establish_vpn_service": 2,
+      "android:assist_structure": 1,
+      "android:write_media_video": 1,
+      "android:write_settings": 1,
+      "android:receive_ambient_trigger_audio": 1,
+      "android:manage_media": 1,
+      "android:write_media_images": 1,
+      "android:audio_notification_volume": 1,
+      "android:turn_screen_on": 1,
+      "android:use_full_screen_intent": 1,
+      "android:write_calendar": 1,
+      "android:read_phone_numbers": 1,
+      "android:add_voicemail": 1,
+      "android:write_sms": 1,
+      "android:request_delete_packages": 1,
+      "android:manage_ongoing_calls": 1
+     },
+     "samples": [
+      {
+       "package": "android",
+       "op": "android:coarse_location",
+       "mode": "allowed",
+       "lastAccess": 1700055845000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700055845000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:fine_location",
+       "mode": "allowed",
+       "lastAccess": 1700011169000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700011169000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:vibrate",
+       "mode": "allowed",
+       "lastAccess": 1700067014000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700067014000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "1231",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:read_contacts",
+       "mode": "allowed",
+       "lastAccess": 1700085629000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700085629000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:read_call_log",
+       "mode": "allowed",
+       "lastAccess": 1700052122000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700052122000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:read_sms",
+       "mode": "allowed",
+       "lastAccess": 1700078183000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700078183000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:system_alert_window",
+       "mode": "default",
+       "lastAccess": 1700048399000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700048399000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "1962",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:audio_voice_volume",
+       "mode": "allowed",
+       "lastAccess": 1700018615000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700018615000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:audio_media_volume",
+       "mode": "allowed",
+       "lastAccess": 1700074460000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700074460000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:wake_lock",
+       "mode": "allowed",
+       "lastAccess": 1700093075000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700093075000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "2693",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:monitor_location",
+       "mode": "allowed",
+       "lastAccess": 1700081906000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700081906000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "3424",
+       "isRunning": "true"
+      },
+      {
+       "package": "android",
+       "op": "android:get_usage_stats",
+       "mode": "default",
+       "lastAccess": 1700089352000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700089352000",
+       "lastAccessBackground": "1700000000000",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      }
+     ]
+    },
+    "watchedOpsMillis": 3,
+    "watchedOps": {
+     "packages": 181,
+     "distinctUids": 174,
+     "packagesOtherThanSelf": 180,
+     "opEntries": 294,
+     "opEntriesWithAccessTime": 111,
+     "opEntriesWithRejectTime": 174,
+     "packagesPerOpWithAccess": {
+      "android:read_contacts": 19,
+      "android:fine_location": 18,
+      "android:coarse_location": 13,
+      "android:camera": 11,
+      "android:record_audio": 10,
+      "android:read_call_log": 10,
+      "android:read_phone_state": 9,
+      "android:read_sms": 7,
+      "android:get_usage_stats": 6,
+      "android:system_alert_window": 5,
+      "android:read_calendar": 3
+     },
+     "samples": [
+      {
+       "package": "android",
+       "op": "android:coarse_location",
+       "mode": "allowed",
+       "lastAccess": 1700055845000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700055845000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:fine_location",
+       "mode": "allowed",
+       "lastAccess": 1700011169000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700011169000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:read_contacts",
+       "mode": "allowed",
+       "lastAccess": 1700085629000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700085629000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:read_call_log",
+       "mode": "allowed",
+       "lastAccess": 1700052122000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700052122000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:read_sms",
+       "mode": "allowed",
+       "lastAccess": 1700078183000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700078183000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:read_phone_state",
+       "mode": "allowed",
+       "lastAccess": 1700022338000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700022338000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:get_usage_stats",
+       "mode": "default",
+       "lastAccess": 1700089352000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700089352000",
+       "lastAccessBackground": "1700000000000",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "android",
+       "op": "android:system_alert_window",
+       "mode": "default",
+       "lastAccess": 1700048399000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700048399000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "4155",
+       "isRunning": "false"
+      },
+      {
+       "package": "com.example.app1",
+       "op": "android:get_usage_stats",
+       "mode": "default",
+       "lastAccess": 1700003723000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700003723000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "com.android.server.telecom",
+       "op": "android:read_contacts",
+       "mode": "allowed",
+       "lastAccess": 1700014892000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700014892000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "com.android.server.telecom",
+       "op": "android:read_call_log",
+       "mode": "allowed",
+       "lastAccess": 1700007446000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700007446000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      },
+      {
+       "package": "com.android.keychain",
+       "op": "android:get_usage_stats",
+       "mode": "default",
+       "lastAccess": 1700044676000,
+       "lastReject": -1,
+       "lastAccessForeground": "1700044676000",
+       "lastAccessBackground": "-1",
+       "lastDuration": "-1",
+       "isRunning": "false"
+      }
+     ]
+    },
+    "getOpsForPackage": {
+     "self": "{\"packages\":1,\"distinctUids\":1,\"packagesOtherThanSelf\":0,\"opEntries\":2,\"opEntriesWithAccessTime\":0,\"opEntriesWithRejectTime\":2,\"packagesPerOpWithAccess\":{},\"samples\":[]}",
+     "otherApp": "{\"packages\":1,\"distinctUids\":1,\"packagesOtherThanSelf\":1,\"opEntries\":10,\"opEntriesWithAccessTime\":8,\"opEntriesWithRejectTime\":2,\"packagesPerOpWithAccess\":{\"android:control_audio\":1,\"android:record_audio\":1,\"android:wake_lock\":1,\"android:take_audio_focus\":1,\"android:control_audio_partial\":1,\"android:read_clipboard\":1,\"android:vibrate\":1,\"android:write_clipboard\":1},\"samples\":[{\"package\":\"com.example.other\",\"op\":\"android:vibrate\",\"mode\":\"allowed\",\"lastAccess\":1700063291000,\"lastReject\":-1,\"lastAccessForeground\":\"1700063291000\",\"lastAccessBackground\":\"-1\",\"lastDuration\":\"4886\",\"isRunning\":\"false\"},{\"package\":\"com.example.other\",\"op\":\"android:record_audio\",\"mode\":\"allowed\",\"lastAccess\":1700029784000,\"lastReject\":-1,\"lastAccessForeground\":\"1700029784000\",\"lastAccessBackground\":\"-1\",\"lastDuration\":\"5617\",\"isRunning\":\"false\"},{\"package\":\"com.example.other\",\"op\":\"android:read_clipboard\",\"mode\":\"allowed\",\"lastAccess\":1700040953000,\"lastReject\":-1,\"lastAccessForeground\":\"1700040953000\",\"lastAccessBackground\":\"-1\",\"lastDuration\":\"-1\",\"isRunning\":\"false\"},{\"package\":\"com.example.other\",\"op\":\"android:write_clipboard\",\"mode\":\"allowed\",\"lastAccess\":1700037230000,\"lastReject\":-1,\"lastAccessForeground\":\"1700037230000\",\"lastAccessBackground\":\"-1\",\"lastDuration\":\"-1\",\"isRunning\":\"false\"},{\"package\":\"com.example.other\",\"op\":\"android:take_audio_focus\",\"mode\":\"foreground\",\"lastAccess\":1700026061000,\"lastReject\":-1,\"lastAccessForeground\":\"1700026061000\",\"lastAccessBackground\":\"-1\",\"lastDuration\":\"-1\",\"isRunning\":\"false\"},{\"package\":\"com.example.other\",\"op\":\"android:wake_lock\",\"mode\":\"allowed\",\"lastAccess\":1700070737000,\"lastReject\":-1,\"lastAccessForeground\":\"1700059568000\",\"lastAccessBackground\":\"1700070737000\",\"lastDuration\":\"6348\",\"isRunning\":\"false\"},{\"package\":\"com.example.other\",\"op\":\"android:control_audio\",\"mode\":\"foreground\",\"lastAccess\":1700033507000,\"lastReject\":-1,\"lastAccessForeground\":\"1700033507000\",\"lastAccessBackground\":\"-1\",\"lastDuration\":\"7079\",\"isRunning\":\"false\"},{\"package\":\"com.example.other\",\"op\":\"android:control_audio_partial\",\"mode\":\"foreground\",\"lastAccess\":1700033507000,\"lastReject\":-1,\"lastAccessForeground\":\"1700033507000\",\"lastAccessBackground\":\"-1\",\"lastDuration\":\"7810\",\"isRunning\":\"false\"}]}"
+    }
+   },
+   "ok": true,
+   "millis": 43
+  },
+  {
+   "id": "P5",
+   "title": "没有授权时能不能读其他 App 的 AppOps 模式",
+   "detail": {
+    "packagesChecked": 40,
+    "android:system_alert_window": {
+     "default": 38,
+     "allowed": 2
+    },
+    "android:get_usage_stats": {
+     "default": 38,
+     "allowed": 2
+    },
+    "android:write_settings": {
+     "default": 38,
+     "allowed": 2
+    },
+    "android:manage_external_storage": {
+     "default": 38,
+     "allowed": 2
+    },
+    "android:request_install_packages": {
+     "default": 37,
+     "allowed": 3
+    },
+    "android:camera": {
+     "ignored": 38,
+     "allowed": 2
+    }
+   },
+   "ok": true,
+   "millis": 20
+  },
+  {
+   "id": "P9",
+   "title": "getHistoricalOps 返回什么，能回溯多久",
+   "detail": {
+    "last1Days": {
+     "builder": {
+      "setFlags": "ok",
+      "setHistoryFlags": "ok"
+     },
+     "millis": 0,
+     "returned": "null"
+    },
+    "last7Days": {
+     "builder": {
+      "setFlags": "ok",
+      "setHistoryFlags": "ok"
+     },
+     "millis": 0,
+     "returned": "null"
+    },
+    "last30Days": {
+     "builder": {
+      "setFlags": "ok",
+      "setHistoryFlags": "ok"
+     },
+     "millis": 0,
+     "returned": "null"
+    },
+    "last90Days": {
+     "builder": {
+      "setFlags": "ok",
+      "setHistoryFlags": "ok"
+     },
+     "millis": 0,
+     "returned": "null"
+    }
+   },
+   "ok": true,
+   "millis": 0
+  },
+  {
+   "id": "P10",
+   "title": "NetworkStatsManager 保留多少天的明细",
+   "detail": {
+    "lookbackDays": 200,
+    "wifi": {
+     "dailyQueriesMillis": 65,
+     "daysWithData": 0,
+     "earliestDayWithDataDaysAgo": 0,
+     "summaryMillis": 2,
+     "distinctUids": 0,
+     "totalBytes": 0,
+     "foregroundBytes": 0,
+     "backgroundOrDefaultBytes": 0,
+     "detailsOfBusiestUid": {
+      "millis": 0,
+      "lookbackDays": 7,
+      "buckets": 0,
+      "shortestBucketMinutes": 120,
+      "longestBucketMinutes": 120
+     }
+    },
+    "mobile": {
+     "dailyQueriesMillis": 56,
+     "daysWithData": 0,
+     "earliestDayWithDataDaysAgo": 0,
+     "summaryMillis": 1,
+     "distinctUids": 0,
+     "totalBytes": 0,
+     "foregroundBytes": 0,
+     "backgroundOrDefaultBytes": 0,
+     "detailsOfBusiestUid": {
+      "millis": 0,
+      "lookbackDays": 7,
+      "buckets": 0,
+      "shortestBucketMinutes": 120,
+      "longestBucketMinutes": 120
+     }
+    }
+   },
+   "ok": true,
+   "millis": 124
+  }
+ ],
+ "note": "脱敏样本: 包名换成 com.example.*，时间和时长全部是编的（时间只保留了先后顺序），流量数字清零，设备型号和补丁日期已删除。只用来说明结果文件的结构。"
+}

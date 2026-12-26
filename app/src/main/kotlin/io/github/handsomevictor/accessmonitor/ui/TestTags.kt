@@ -1,0 +1,24 @@
+package io.github.handsomevictor.accessmonitor.ui
+
+/**
+ * 给界面元素起的固定名字，不随语言变。
+ *
+ * 性能基准（`:benchmark`）从 App 外面操作界面，只能靠这些名字找到要点、要滑的地方。
+ * 改名要同时改 `benchmark/.../Journeys.kt`（两边不能共用代码: 基准是另一个 App）。
+ */
+object TestTags {
+    /** 底部的标签。后面接页面的名字，比如 `tab_apps`。 */
+    const val TAB_PREFIX: String = "tab_"
+    const val APPS_LIST: String = "apps_list"
+
+    /** 应用列表里的每一行都叫这个名字。 */
+    const val APP_ROW: String = "app_row"
+    const val DETAIL_LIST: String = "detail_list"
+    const val DETAIL_SUMMARY: String = "detail_summary"
+    const val ONBOARDING: String = "onboarding"
+    const val ONBOARDING_DIVIDER: String = "onboarding_divider"
+
+    /** 更新页上"现在进行到哪了"的那一块。 */
+    const val UPDATE_STATUS: String = "update_status"
+    const val UPDATE_TOKEN_FIELD: String = "update_token_field"
+}

@@ -1,0 +1,263 @@
+package io.github.handsomevictor.accessmonitor.ui.onboarding
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
+import io.github.handsomevictor.accessmonitor.ui.TestTags
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.handsomevictor.accessmonitor.data.gateway.Grants
+import io.github.handsomevictor.accessmonitor.ui.theme.AccessMonitorTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** 引导页每一步显示什么、按钮叫什么、点了以后通知谁。 */
+@RunWith(AndroidJUnit4::class)
+class OnboardingScreenTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val none = Grants(appOpsStats = false, usageAccess = false, notifications = false)
+    private val all = Grants(appOpsStats = true, usageAccess = true, notifications = true)
+    private val command = "adb shell pm grant com.example.monitor android.permission.GET_APP_OPS_STATS"
+    private val events = mutableListOf<String>()
+
+    private val actions = OnboardingActions(
+        onBack = { events += "back" },
+        onNext = { events += "next" },
+        onOpenUsageSettings = { events += "usage" },
+        onCopyCommand = { events += "copy:$it" },
+        onCheck = { events += "check" },
+        onRequestNotifications = { events += "ask" },
+        onOpenNotificationSettings = { events += "notify-settings" },
+    )
+
+    private fun show(step: OnboardingStep, grants: Grants? = none, checkedWithoutGrant: Boolean = false) {
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) {
+                OnboardingScreen(OnboardingUiState(step, grants, command, checkedWithoutGrant), actions)
+            }
+        }
+    }
+
+    private fun button(label: String) = composeRule.onNode(hasText(label) and hasClickAction())
+
+    private fun absent(text: String) = composeRule.onAllNodesWithText(text, substring = true).assertCountEquals(0)
+
+    private fun present(text: String) = composeRule.onNodeWithText(text, substring = true).performScrollTo().assertIsDisplayed()
+
+    @Test
+    fun `说明 - 讲清楚做什么、不做什么、数据在哪，按钮是开始`() {
+        show(OnboardingStep.INTRO)
+        present("Step 1 of 4")
+        present("It only looks.")
+        present("Everything stays on this phone.")
+        present("it says so instead of showing it as empty")
+        present("You can skip any of them")
+        button("Get started").performClick()
+        assertEquals(listOf("next"), events)
+    }
+
+    @Test
+    fun `使用情况访问没打开 - 有去系统设置的按钮，写明跳过的后果，底下的按钮是跳过`() {
+        show(OnboardingStep.USAGE)
+        present("Step 2 of 4")
+        present("Not on yet")
+        present("If you skip this: data usage and screen time show as not authorised.")
+        button("Open system settings").performScrollTo().performClick()
+        button("Skip").performClick()
+        assertEquals(listOf("usage", "next"), events)
+        absent("Next")
+    }
+
+    @Test
+    fun `使用情况访问已打开 - 不再叫用户去设置，按钮变成下一步`() {
+        show(OnboardingStep.USAGE, grants = all)
+        present("On")
+        absent("Not on yet")
+        absent("Open system settings")
+        absent("If you skip this")
+        absent("Skip")
+        button("Next").performClick()
+        assertEquals(listOf("next"), events)
+    }
+
+    @Test
+    fun `访问记录没授权 - 显示完整的命令，能复制，能检查，写明只影响本应用`() {
+        show(OnboardingStep.ACCESS)
+        present("Step 3 of 4")
+        present("Not granted yet")
+        present(command)
+        present("It doesn't affect any other app.")
+        present("alerts such as “permission is off, yet access was recorded” don't work")
+        button("Copy command").performScrollTo().performClick()
+        button("Check").performScrollTo().performClick()
+        assertEquals(listOf("copy:$command", "check"), events)
+        absent("Not detected yet")
+        button("Skip").assertIsDisplayed()
+    }
+
+    @Test
+    fun `访问记录 - 点过检查还是没有，多一句提示`() {
+        show(OnboardingStep.ACCESS, checkedWithoutGrant = true)
+        present("Not detected yet. Make sure the command ran without an error.")
+    }
+
+    @Test
+    fun `访问记录已授权 - 命令和按钮都收起来`() {
+        show(OnboardingStep.ACCESS, grants = all, checkedWithoutGrant = true)
+        present("Granted")
+        absent("adb shell")
+        absent("Copy command")
+        absent("Not detected yet")
+        button("Next").assertIsDisplayed()
+    }
+
+    @Test
+    fun `通知 - 写明只用来做什么、不是实时的；最后一步的按钮是完成`() {
+        show(OnboardingStep.NOTIFICATIONS)
+        present("Step 4 of 4")
+        present("Used for one thing only")
+        present("Notifications are not instant.")
+        present("every 6 hours")
+        present("Not allowed yet")
+        button("Allow notifications").performScrollTo().performClick()
+        button("Open notification settings").performScrollTo().performClick()
+        button("Done").performClick()
+        assertEquals(listOf("ask", "notify-settings", "next"), events)
+        absent("Skip")
+    }
+
+    @Test
+    fun `通知已允许 - 不再问，但不是实时的那句还在`() {
+        show(OnboardingStep.NOTIFICATIONS, grants = all)
+        present("Allowed")
+        present("Notifications are not instant.")
+        absent("Allow notifications")
+        absent("Open notification settings")
+        button("Done").assertIsDisplayed()
+    }
+
+    @Test
+    fun `还没看过授权状态 - 写正在检查，不写成没有`() {
+        show(OnboardingStep.USAGE, grants = null)
+        present("Checking…")
+        absent("Not on yet")
+        // 不知道的时候照样给出去设置的入口。
+        button("Open system settings").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `换一步以后从最上面开始，顶栏重新展开`() {
+        val step = mutableStateOf(OnboardingStep.NOTIFICATIONS)
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) {
+                OnboardingScreen(OnboardingUiState(step.value, none, command, checkedWithoutGrant = true), actions)
+            }
+        }
+        fun top(label: String) = composeRule.onNodeWithText(label).getUnclippedBoundsInRoot().top
+        val fresh = top("Step 4 of 4")
+
+        // 回到第 3 步，往下滑: 顶栏收起，内容上移。
+        step.value = OnboardingStep.ACCESS
+        val before = top("Step 3 of 4")
+        composeRule.onNodeWithTag(TestTags.ONBOARDING).performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        assertTrue("第 3 步没有滑动，这条测试测不出东西", top("Step 3 of 4") < before)
+
+        step.value = OnboardingStep.NOTIFICATIONS
+        assertEquals("第 4 步应该和直接打开时在同一个位置", fresh, top("Step 4 of 4"))
+    }
+
+    @Test
+    fun `底下的按钮固定在屏幕底部，内容再长也不用滑动就能点`() {
+        // 第 3 步内容最长，一屏放不下。
+        show(OnboardingStep.ACCESS, checkedWithoutGrant = true)
+        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val before = button("Skip").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("按钮应该整个在屏幕里", before.bottom <= root.bottom)
+
+        // 往下滑内容，按钮不动。
+        composeRule.onNodeWithTag(TestTags.ONBOARDING).performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        val after = button("Skip").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(before.bottom, after.bottom)
+
+        button("Skip").performClick()
+        assertEquals(listOf("next"), events)
+    }
+
+    @Test
+    fun `内容一屏放不下时，内容和按钮之间有分隔线`() {
+        // 第 3 步内容最长，一屏放不下。
+        show(OnboardingStep.ACCESS, checkedWithoutGrant = true)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(TestTags.ONBOARDING_DIVIDER).assertIsDisplayed()
+    }
+
+    @Test
+    fun `内容一屏放得下时，没有分隔线`() {
+        // 第 2 步已经授权: 只有两行。
+        show(OnboardingStep.USAGE, grants = all)
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag(TestTags.ONBOARDING_DIVIDER).assertCountEquals(0)
+    }
+
+    @Test
+    fun `顶栏的返回通知外面`() {
+        show(OnboardingStep.ACCESS)
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        assertEquals(listOf("back"), events)
+    }
+
+    @Test
+    fun `每一步对应哪一项授权`() {
+        assertNull(OnboardingStep.INTRO.granted(all))
+        assertEquals(true, OnboardingStep.USAGE.granted(none.copy(usageAccess = true)))
+        assertEquals(false, OnboardingStep.USAGE.granted(all.copy(usageAccess = false)))
+        assertEquals(true, OnboardingStep.ACCESS.granted(none.copy(appOpsStats = true)))
+        assertEquals(false, OnboardingStep.ACCESS.granted(all.copy(appOpsStats = false)))
+        assertEquals(true, OnboardingStep.NOTIFICATIONS.granted(none.copy(notifications = true)))
+        assertEquals(false, OnboardingStep.NOTIFICATIONS.granted(all.copy(notifications = false)))
+        for (step in OnboardingStep.entries) assertNull(step.granted(null))
+    }
+
+    @Test
+    fun `存下来的序号读回来，读不懂的当成第一步`() {
+        for (step in OnboardingStep.entries) assertEquals(step, OnboardingStep.of(step.ordinal))
+        assertEquals(OnboardingStep.INTRO, OnboardingStep.of(-1))
+        assertEquals(OnboardingStep.INTRO, OnboardingStep.of(99))
+        assertEquals(listOf(false, false, false, true), OnboardingStep.entries.map { it.isLast })
+    }
+
+    @Test
+    fun `缺哪几项授权`() {
+        assertNull("还没看过", MissingGrants.of(null))
+        assertNull("都有", MissingGrants.of(all))
+        assertNull("只缺通知不算: 通知不影响读数据", MissingGrants.of(all.copy(notifications = false)))
+        assertEquals(MissingGrants(usageAccess = true, accessRecords = true), MissingGrants.of(none))
+        assertEquals(MissingGrants(usageAccess = true, accessRecords = false), MissingGrants.of(all.copy(usageAccess = false)))
+        assertEquals(MissingGrants(usageAccess = false, accessRecords = true), MissingGrants.of(all.copy(appOpsStats = false)))
+        assertEquals(OnboardingStep.USAGE, MissingGrants(usageAccess = true, accessRecords = true).firstStep)
+        assertEquals(OnboardingStep.USAGE, MissingGrants(usageAccess = true, accessRecords = false).firstStep)
+        assertEquals(OnboardingStep.ACCESS, MissingGrants(usageAccess = false, accessRecords = true).firstStep)
+    }
+}

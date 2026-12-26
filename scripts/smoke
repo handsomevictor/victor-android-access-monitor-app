@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# 冒烟测试: 在本项目的模拟器上装调试版，走一遍真实的数据流，再查耗电静态项。
+#
+# 用法:
+#   scripts/smoke emulator                 在本项目的模拟器上跑（先用 scripts/emu start 开机）
+#   scripts/smoke emulator-keep            在模拟器上走真机版的流程（不卸载、不自动授权），没有手机时用来试流程
+#   scripts/smoke device <序列号> [grant]   在真机上跑。开始前先告诉用户；加 grant 才会运行 pm grant（要用户先同意）
+#   scripts/smoke screen <序列号>          只读地看真机的屏幕是不是亮着、已解锁（不满足退出码 1）。不装、不启动任何东西
+#   scripts/smoke meminfo <序列号> [benchmark]   PF-07: 读本 App 现在占多少内存。先在手机上打开应用列表页并停在那里。
+#                                           不加参数读调试版；加 benchmark 读发布版式的那个包（包名带 .benchmark，量性能用这个）
+#
+# 它查什么（判定逻辑在 scripts/smoke.py，标准见 docs/TESTING.md）:
+#   SM-01  有授权的数据源都返回数据（诊断页的 selfcheck.json）
+#   SM-02  强制跑一次定时快照任务: 不超过 10 秒，并且写入了一条快照
+#   BT-01 到 BT-05  后台没有服务、闹钟、wakelock；只有一个 6 小时的任务；进程在缓存状态
+#   PF-05、PF-06  第一次刷新和没有变化时的刷新各用了多久（只在真机上判，模拟器上只打印）
+#
+# 对模拟器做的事（模拟器是测试沙盒，不受真机的只读限制）:
+#   1. 卸载再安装调试版（包名带 .debug），保证从空数据库开始。
+#   2. 给调试版授权: pm grant GET_APP_OPS_STATS，以及把它的"使用情况访问"设成允许。
+#   3. 打开诊断页、强制跑一次任务、打开一下系统设置再回桌面（让本 App 退到后台）。
+#   4. 卸载调试版。不管成败都会卸载。
+#
+# 对真机做的事（只碰本 App 自己，命令都在 docs/DATA_SOURCES.md 的白名单里）:
+#   1. 安装或升级调试版。**不卸载**（卸载会丢掉已经记下的历史），跑完也留着。
+#   2. 加了 grant 才运行一次 pm grant GET_APP_OPS_STATS。"使用情况访问"由用户自己在系统设置里打开，脚本不碰。
+#   0. 先只读地看屏幕: 必须亮着、已解锁，不然在安装之前就停下。脚本不点亮、不解锁手机。
+#   3. 打开诊断页、强制跑一次本 App 的定时任务、发一个"主屏幕"键让本 App 退到后台（发之前再看一次屏幕，熄了就不发）、等 5 分钟、读几项只读的系统状态。
+#   取回的文件放在 fixtures/raw/smoke-device/（被忽略，不提交）。
+set -euo pipefail
+. "$(dirname "$0")/env.sh"
+
+ADB="$AM_ROOT/scripts/adb"
+GW="$AM_ROOT/scripts/gw"
+APP_ID="io.github.handsomevictor.accessmonitor.debug"
+APP_APK="$AM_ROOT/app/build/outputs/apk/debug/app-debug.apk"
+
+usage() {
+  echo "用法: scripts/smoke emulator | emulator-keep | device <序列号> [grant] | screen <序列号> | meminfo <序列号> [benchmark]" >&2
+  exit 2
+}
+
+# 核对这是一台已授权的真机，不是模拟器。
+require_device() {
+  case "$1" in
+    ''|emulator-*) echo "停下: 要给真机的序列号（${1:-没有给}）。" >&2; exit 1 ;;
+  esac
+  if [ "$("$ADB" -s "$1" get-state 2>/dev/null | tr -d '\r')" != "device" ]; then
+    echo "停下: 找不到已授权的设备。" >&2
+    exit 1
+  fi
+  if [ "$("$ADB" -s "$1" shell getprop ro.kernel.qemu 2>/dev/null | tr -d '\r')" = "1" ]; then
+    echo "停下: 这台设备报告自己是模拟器。" >&2
+    exit 1
+  fi
+}
+
+# 真机的屏幕必须亮着、已解锁。只读地看一眼，不去点亮或解锁（那是改手机的状态）；不满足就停下。
+# 手机锁着熄着屏时跑的话，本 App 在锁屏后面打开，"主屏幕"键把屏幕点亮了几秒，BT-05 和 PF-06 量到的都不算数。
+# 认不出来的一种情况: 在锁屏上把快捷设置拉下来的时候（模拟器上实测）。所以开始前请把手机停在桌面上。
+require_screen_on() {
+  # 先整段读进变量: 接在管道后面的话，开着 pipefail 时前面的命令被打断会被当成失败。
+  local power
+  power="$("$ADB" -s "$1" shell dumpsys power 2>/dev/null || true)"
+  if ! printf '%s' "$power" | python3 "$AM_ROOT/scripts/smoke.py" screen; then
+    exit 1
+  fi
+}
+
+MODE="${1:-}"
+KEEP=0        # 1: 真机的走法（不卸载、不自动授权）
+GRANT=0
+JUDGE_ARGS=()
+RUN_ARGS=()
+case "$MODE" in
+  emulator)
+    SERIAL="$AM_EMU_SERIAL"
+    "$AM_ROOT/scripts/emu" verify
+    OUT_DIR="$AM_ROOT/build/reports/smoke/emulator"
+    ;;
+  emulator-keep)
+    SERIAL="$AM_EMU_SERIAL"
+    "$AM_ROOT/scripts/emu" verify
+    OUT_DIR="$AM_ROOT/build/reports/smoke/emulator-keep"
+    KEEP=1
+    RUN_ARGS=(--home-only)
+    ;;
+  device)
+    SERIAL="${2:-}"
+    require_device "$SERIAL"
+    [ "${3:-}" = "grant" ] && GRANT=1
+    require_screen_on "$SERIAL"
+    OUT_DIR="$AM_ROOT/fixtures/raw/smoke-device"
+    KEEP=1
+    RUN_ARGS=(--home-only --require-awake)
+    JUDGE_ARGS=(--perf)
+    ;;
+  screen)
+    # 只看屏幕，别的什么都不做。scripts/test.sh device 在装任何东西之前先调它。
+    SERIAL="${2:-}"
+    require_device "$SERIAL"
+    require_screen_on "$SERIAL"
+    echo "屏幕亮着、已解锁。"
+    exit 0
+    ;;
+  meminfo)
+    SERIAL="${2:-}"
+    require_device "$SERIAL"
+    case "${3:-debug}" in
+      debug) MEM_ID="$APP_ID" ;;
+      benchmark) MEM_ID="${APP_ID%.debug}.benchmark" ;;
+      *) usage ;;
+    esac
+    echo "读的是: ${MEM_ID}"
+    "$ADB" -s "$SERIAL" shell dumpsys meminfo "$MEM_ID" | python3 "$AM_ROOT/scripts/smoke.py" meminfo
+    exit $?
+    ;;
+  *) usage ;;
+esac
+
+echo "构建调试版..."
+"$GW" :app:assembleDebug --console=plain -q
+if [ ! -f "$APP_APK" ]; then
+  echo "找不到构建产物: ${APP_APK}" >&2
+  exit 1
+fi
+
+cleanup() {
+  if [ "$KEEP" -eq 0 ]; then
+    "$ADB" -s "$SERIAL" uninstall "$APP_ID" > /dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT
+
+rm -rf "$OUT_DIR"
+mkdir -p "$OUT_DIR"
+cleanup
+echo "安装到 ${SERIAL: -4}（序列号后 4 位）: ${APP_ID}"
+"$ADB" -s "$SERIAL" install --user 0 -r -t "$APP_APK" > /dev/null
+if [ "$KEEP" -eq 0 ]; then
+  "$ADB" -s "$SERIAL" shell pm grant "$APP_ID" android.permission.GET_APP_OPS_STATS
+  "$ADB" -s "$SERIAL" shell appops set "$APP_ID" GET_USAGE_STATS allow
+elif [ "$GRANT" -eq 1 ]; then
+  echo "运行 pm grant GET_APP_OPS_STATS（只作用于 ${APP_ID}）"
+  "$ADB" -s "$SERIAL" shell pm grant "$APP_ID" android.permission.GET_APP_OPS_STATS
+fi
+
+status=0
+python3 "$AM_ROOT/scripts/smoke.py" run --adb "$ADB" --serial "$SERIAL" --package "$APP_ID" --out "$OUT_DIR" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} || status=$?
+if [ "$status" -eq 0 ]; then
+  python3 "$AM_ROOT/scripts/smoke.py" judge --package "$APP_ID" --out "$OUT_DIR" ${JUDGE_ARGS[@]+"${JUDGE_ARGS[@]}"} || status=$?
+fi
+echo "取回的文件在 ${OUT_DIR#"$AM_ROOT"/}/"
+exit "$status"
