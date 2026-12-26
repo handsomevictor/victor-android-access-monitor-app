@@ -7,7 +7,7 @@ plugins {
 
 // 版本号只写在这一处（见 docs/RELEASE.md 的"版本号"）。发布的 git tag 是 v 加上它，CHANGELOG.md 里要有它的一段。
 // scripts/release_meta.py 按这一行的写法读它，改写法要同时改那个脚本。
-val appVersionName = "0.1.0"
+val appVersionName = "0.1.1"
 
 // versionCode = 主 × 10000 + 次 × 100 + 修订。次版本和修订号最大 99，这样它和版本号一一对应、大小顺序一致
 // （和 :core 的 AppVersion 是同一个算法；:app 的 AppVersionTest 核对两边算出来的一样）。

@@ -112,7 +112,7 @@ adb install access-monitor-<版本号>.apk
 | 版本 | 包名 | 用途 |
 |---|---|---|
 | 正式版 | `io.github.handsomevictor.accessmonitor` | 你日常用的 |
-| 调试版 | `io.github.handsomevictor.accessmonitor.debug` | 开发时测试用，测完会卸载 |
+| 调试版 | `io.github.handsomevictor.accessmonitor.debug` | 开发时测试用，测完会卸载。名字后面带“（调试版）” |
 
 ## 第一次打开
 
