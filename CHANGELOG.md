@@ -6,6 +6,10 @@ What changed in each version of Access Monitor. Newest first.
 - The section for a version is what the release page and the in-app update screen show as release notes.
 - A section without a date has not been released yet.
 
+## 0.1.1
+
+- Setup: on Android 15 and newer, the system does not let apps that were installed from a downloaded file turn on usage access until you choose "Allow restricted settings" on the app's info page. The usage access step now explains this and has a button that opens the app's info page.
+
 ## 0.1.0 - 2026-12-26
 
 First version. Read-only: it looks at other apps and never changes them.

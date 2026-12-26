@@ -34,11 +34,12 @@ class OnboardingScreenshotTest {
         step: OnboardingStep,
         grants: Grants? = none,
         checkedWithoutGrant: Boolean = false,
+        restrictedSettingsHint: Boolean = false,
         scrollTo: String? = null,
     ) {
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = dark, dynamicColor = false) {
-                OnboardingScreen(OnboardingUiState(step, grants, command, checkedWithoutGrant), OnboardingActions())
+                OnboardingScreen(OnboardingUiState(step, grants, command, checkedWithoutGrant, restrictedSettingsHint), OnboardingActions())
             }
         }
         if (scrollTo != null) composeRule.onNode(hasText(scrollTo, substring = true)).performScrollTo()
@@ -58,6 +59,11 @@ class OnboardingScreenshotTest {
 
     @Test
     fun usage_dark_en() = capture("onboarding_usage_dark_en", dark = true, OnboardingStep.USAGE)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun usage_restricted_light_zh() =
+        capture("onboarding_usage_restricted_light_zh", dark = false, OnboardingStep.USAGE, restrictedSettingsHint = true)
 
     @Test
     @Config(qualifiers = "+zh-rCN")

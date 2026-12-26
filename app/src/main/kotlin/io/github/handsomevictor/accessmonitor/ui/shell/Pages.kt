@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawn
@@ -232,6 +233,7 @@ fun OnboardingPage(grants: GrantMonitor, start: OnboardingStep, onClose: () -> U
             onBack = { if (stepIndex > start.ordinal) stepIndex-- else onClose() },
             onNext = { if (OnboardingStep.of(stepIndex).isLast) onClose() else stepIndex++ },
             onOpenUsageSettings = { openUsageAccessSettings(context) },
+            onOpenAppInfo = { openAppSettings(context, context.packageName) },
             onCopyCommand = { text -> copyText(context, text) },
             onCheck = {
                 checked = true
@@ -248,6 +250,8 @@ fun OnboardingPage(grants: GrantMonitor, start: OnboardingStep, onClose: () -> U
             // 包名用这个 App 实际的（调试版和正式版不一样）。
             command = stringResource(R.string.onboarding_access_command, context.packageName),
             checkedWithoutGrant = checked && current?.appOpsStats == false,
+            // Android 15 起系统才限制"使用情况访问"的开关；更早的系统上这段说明用不上。
+            restrictedSettingsHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM,
         ),
         actions = actions,
     )

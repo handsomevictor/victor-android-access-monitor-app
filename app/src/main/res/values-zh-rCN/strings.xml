@@ -95,6 +95,8 @@
     <string name="onboarding_usage_how">点下面的按钮打开系统设置，在列表里找到“访问监控”，打开开关，然后返回这里。</string>
     <string name="onboarding_usage_skip">跳过的话：流量和使用时长显示“未授权”。</string>
     <string name="onboarding_usage_open">打开系统设置</string>
+    <string name="onboarding_usage_restricted">如果开关是灰的，或者系统提示“受限制的设置”：对不是从应用商店安装的应用，Android 默认不让打开这个开关。打开本应用的“应用信息”，点右上角的三个点，选“允许受限制的设置”，然后回来再试一次。</string>
+    <string name="onboarding_usage_app_info">打开应用信息</string>
     <string name="onboarding_access_title">访问记录</string>
     <string name="onboarding_access_body">用来读每个应用最近一次使用相机、麦克风、位置等敏感数据的时间。这项授权系统只允许用电脑给。</string>
     <string name="onboarding_access_1">1. 用 USB 把手机连到电脑，打开 USB 调试。</string>

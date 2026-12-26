@@ -44,16 +44,22 @@ class OnboardingScreenTest {
         onBack = { events += "back" },
         onNext = { events += "next" },
         onOpenUsageSettings = { events += "usage" },
+        onOpenAppInfo = { events += "app-info" },
         onCopyCommand = { events += "copy:$it" },
         onCheck = { events += "check" },
         onRequestNotifications = { events += "ask" },
         onOpenNotificationSettings = { events += "notify-settings" },
     )
 
-    private fun show(step: OnboardingStep, grants: Grants? = none, checkedWithoutGrant: Boolean = false) {
+    private fun show(
+        step: OnboardingStep,
+        grants: Grants? = none,
+        checkedWithoutGrant: Boolean = false,
+        restrictedSettingsHint: Boolean = false,
+    ) {
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = false, dynamicColor = false) {
-                OnboardingScreen(OnboardingUiState(step, grants, command, checkedWithoutGrant), actions)
+                OnboardingScreen(OnboardingUiState(step, grants, command, checkedWithoutGrant, restrictedSettingsHint), actions)
             }
         }
     }
@@ -86,6 +92,24 @@ class OnboardingScreenTest {
         button("Skip").performClick()
         assertEquals(listOf("usage", "next"), events)
         absent("Next")
+        absent("Restricted setting")
+        absent("Open app info")
+    }
+
+    @Test
+    fun `使用情况访问没打开，系统会限制这个开关 - 写明怎么解除，有去应用信息的按钮`() {
+        show(OnboardingStep.USAGE, restrictedSettingsHint = true)
+        present("Allow restricted settings")
+        button("Open system settings").performScrollTo().performClick()
+        button("Open app info").performScrollTo().performClick()
+        assertEquals(listOf("usage", "app-info"), events)
+    }
+
+    @Test
+    fun `使用情况访问已打开 - 怎么解除限制的说明也收起来`() {
+        show(OnboardingStep.USAGE, grants = all, restrictedSettingsHint = true)
+        absent("Allow restricted settings")
+        absent("Open app info")
     }
 
     @Test

@@ -91,6 +91,14 @@ data class OnboardingUiState(
 
     /** 用户在第 3 步点过"检查"，结果还是没有。这时多显示一句提示。 */
     val checkedWithoutGrant: Boolean = false,
+
+    /**
+     * 第 2 步多显示一段"受限制的设置"怎么解除。
+     *
+     * Android 15 起，不是从应用商店安装的应用，系统默认不让打开"使用情况访问"的开关，
+     * 要用户先在应用信息里选"允许受限制的设置"。本 App 读不到自己是不是被限制了，所以在这些系统上一律显示。
+     */
+    val restrictedSettingsHint: Boolean = false,
 )
 
 /** 引导页上用户能做的事。 */
@@ -102,6 +110,9 @@ class OnboardingActions(
     /** 下一步、跳过: 最后一步时就是完成。 */
     val onNext: () -> Unit = {},
     val onOpenUsageSettings: () -> Unit = {},
+
+    /** 打开系统设置里本 App 的"应用信息"页（解除"受限制的设置"要从那里进）。 */
+    val onOpenAppInfo: () -> Unit = {},
     val onCopyCommand: (String) -> Unit = {},
     val onCheck: () -> Unit = {},
     val onRequestNotifications: () -> Unit = {},
@@ -143,7 +154,7 @@ private fun OnboardingStepPage(state: OnboardingUiState, actions: OnboardingActi
                 )
                 when (step) {
                     OnboardingStep.INTRO -> Intro()
-                    OnboardingStep.USAGE -> Usage(state.grants, actions)
+                    OnboardingStep.USAGE -> Usage(state.grants, state.restrictedSettingsHint, actions)
                     OnboardingStep.ACCESS -> Access(state, actions)
                     OnboardingStep.NOTIFICATIONS -> Notifications(state.grants, actions)
                 }
@@ -180,7 +191,7 @@ private fun Intro() {
 }
 
 @Composable
-private fun Usage(grants: Grants?, actions: OnboardingActions) {
+private fun Usage(grants: Grants?, restrictedSettingsHint: Boolean, actions: OnboardingActions) {
     Body(R.string.onboarding_usage_body)
     Status(granted = grants?.usageAccess, yes = R.string.grant_on, no = R.string.grant_off)
     if (grants?.usageAccess != true) {
@@ -188,6 +199,12 @@ private fun Usage(grants: Grants?, actions: OnboardingActions) {
         FilledTonalButton(onClick = actions.onOpenUsageSettings) {
             Icon(AppIcons.OpenExternal, contentDescription = null, modifier = Modifier.size(scaledIconSize(18.dp)))
             Text(stringResource(R.string.onboarding_usage_open), modifier = Modifier.padding(start = Spacing.s))
+        }
+        if (restrictedSettingsHint) {
+            Body(R.string.onboarding_usage_restricted, secondary = true)
+            OutlinedButton(onClick = actions.onOpenAppInfo) {
+                Text(stringResource(R.string.onboarding_usage_app_info))
+            }
         }
         Consequence(R.string.onboarding_usage_skip)
     }

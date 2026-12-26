@@ -97,6 +97,8 @@
     <string name="onboarding_usage_how">Tap the button below, find Access Monitor in the list, turn the switch on, then come back.</string>
     <string name="onboarding_usage_skip">If you skip this: data usage and screen time show as not authorised.</string>
     <string name="onboarding_usage_open">Open system settings</string>
+    <string name="onboarding_usage_restricted">If the switch is greyed out or the system says \"Restricted setting\": Android blocks this switch for apps that were not installed from an app store. Open this app\'s info page, tap the three dots at the top right, choose \"Allow restricted settings\", then come back and try again.</string>
+    <string name="onboarding_usage_app_info">Open app info</string>
     <string name="onboarding_access_title">Access records</string>
     <string name="onboarding_access_body">Needed to read when each app last used the camera, microphone, location and other sensitive data. Android only lets a computer grant this.</string>
     <string name="onboarding_access_1">1. Connect the phone to a computer over USB with USB debugging on.</string>
