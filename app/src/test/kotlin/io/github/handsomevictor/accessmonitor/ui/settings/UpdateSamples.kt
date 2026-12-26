@@ -19,6 +19,6 @@ internal object UpdateSamples {
 
     val release: Release = release()
 
-    fun state(status: UpdateStatus, hasToken: Boolean? = false, autoCheck: Boolean? = true, tokenRejected: Boolean = false) =
-        UpdateUiState(currentVersion = "0.1.0", status = status, hasToken = hasToken, autoCheck = autoCheck, tokenRejected = tokenRejected)
+    fun state(status: UpdateStatus, autoCheck: Boolean? = true) =
+        UpdateUiState(currentVersion = "0.1.0", status = status, autoCheck = autoCheck)
 }

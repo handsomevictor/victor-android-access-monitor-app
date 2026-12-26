@@ -145,8 +145,6 @@ fun UpdatePage(viewModel: UpdateViewModel, nav: ShellNav) {
             onCancel = viewModel::cancel,
             onOpenReleases = { openInBrowser(context, UpdateSource.RELEASES_PAGE_URL) },
             onAutoCheck = viewModel::setAutoCheck,
-            onSaveToken = viewModel::saveToken,
-            onClearToken = viewModel::clearToken,
         )
     }
     UpdateScreen(state = state, actions = actions)

@@ -27,7 +27,7 @@
 - `update`: 应用内更新里所有不需要 Android 的部分（流程见 `docs/RELEASE.md`）。
   - `AppVersion`（版本号解析和比较）、`Checksum`（SHA-256）、`HostAllowlist`（主机白名单，App 里唯一定义"可以连哪里"的地方）。
   - `ReleaseParser`: 解析 GitHub 的发布信息。输入来自网络: 任何输入都不抛异常；下载地址不在 `api.github.com` 上的整个发布都不认；文件名、大小、说明长度都有上限；不取 JSON 里的网页地址。
-  - `Redirects`: 每一跳跳转都重新查白名单、重新决定带不带 token。`HttpStatus`: 状态码归类成 `UpdateFailure`（界面按它显示原因）。
+  - `Redirects`: 每一跳跳转都重新查白名单。`HttpStatus`: 状态码归类成 `UpdateFailure`（界面按它显示原因）。
   - `UpdateClient`: 和 GitHub 说话。最底下的 `HttpTransport`（发一个 GET、不跟跳转）是接口: 真的实现在 `:data`，测试用假的（`FakeHttp`）。
   - `UpdateVerifier`（包名、版本、签名证书）和 `UpdateDownloader`（下载到缓存目录、校验、没过就删）。读安装包内容的那一步是传进来的函数，真的实现在 `:data`。
 - `json`: 一个很小的 JSON 读写器（`Json`），以及变化记录和提示依据的编解码（`ChangeEventCodec`、`EvidenceCodec`）。数据库里的 `detailJson` 和 `evidenceJson` 用它。没有引入 JSON 库: 要存的结构很少，自己写的读写器够用，少一个依赖。
@@ -181,10 +181,8 @@
 - 页面订阅数据用 `collectAsStateWithLifecycle`: App 退到后台以后停止订阅数据库，后台的定时快照写库时界面不跟着重算。
 - App 图标: Coil 自定义 `Fetcher`，从 `PackageManager` 取图标，按显示尺寸缩小，带内存缓存。
   - 实现在 `ui/icons/AppIconLoader.kt`。缓存的键是"包名 + 版本号"，App 更新后图标会重新取。没有磁盘缓存，没有联网。加载器由 `AppContainer` 创建，页面通过 `LocalAppIconLoader` 拿；没有提供时（截图测试）只画占位块。
-- 更新用的 token: 用 Android Keystore 里的密钥加密后存进 DataStore。只有更新器的网络层能读到明文。不写日志，不进导出，不进备份（`allowBackup` 关闭，并在数据提取规则里排除）。
-  - 实现: `:data` 的 `update/UpdateStore.kt`（单独的一个文件 `update`，和用户设置分开放；里面还记着上次检查更新的时间）和 `update/TokenCipher.kt`（AES-256-GCM，密钥由系统生成，App 拿不到它的值）。
-  - 规矩在 `:core` 的 `TokenRules`: 只认看得见的 ASCII 字符，中间不能有空白和换行，所以它放进请求头里不可能多出一行。保存时查一遍，放进请求头之前再查一遍。
-  - 清除 token 时连密钥一起删。解不开（密钥没了）时当成没设过，并把没用的密文删掉。
+- 更新器自己记的状态: 只有上次检查更新的时间，用来保证自动检查最多每 24 小时一次。
+  - 实现: `:data` 的 `update/UpdateStore.kt`，存在 DataStore 里单独的一个文件 `update`，和用户设置分开放。文件坏了就换成空的（当成没查过）。不进备份（`allowBackup` 关闭，并在数据提取规则里排除）。
 - 诊断页: 对每个数据源跑一次真实调用，结果显示在屏幕上并可以导出。正式版和调试版都有。探针的逻辑放在这里复用。
   - 实现: `:data` 的 `diag/SelfCheck.kt` 用和刷新流程同一组网关各调一次，只记数量和耗时，不改数据库。`:app` 的 `AppContainer.runSelfCheck()` 在后台线程跑它，并把结果存成私有目录里的 `selfcheck.json`。页面是 `diagnostics/DiagnosticsScreen.kt`。
   - 读不到的项和读到的项一样列出来，写明原因（没有授权 / 这个系统不支持 / 调用失败）。
@@ -212,7 +210,7 @@
 
 - App 只允许连接这些主机：`api.github.com`、`github.com`、`objects.githubusercontent.com`、`release-assets.githubusercontent.com`。只用于检查和下载更新。
 - 代码里的白名单在 `:core` 的 `HostAllowlist`。这一节和它必须一致（检查 T-HOSTS）。
-- 访问 token 只发给 `api.github.com`，跳转到其他主机时不带，不写日志，不进导出和备份。
+- 请求不带任何凭证: 没有 `Authorization` 头。请求头只有 `Accept`、`User-Agent`，发给 `api.github.com` 的再加一个接口版本。
 - 没有任何统计、崩溃上报、广告、Google Play 服务、Firebase。
 - App 在没有网络权限时必须能完整工作，只是查不了更新。
 

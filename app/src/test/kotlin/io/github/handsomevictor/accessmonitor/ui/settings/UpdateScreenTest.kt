@@ -2,30 +2,20 @@ package io.github.handsomevictor.accessmonitor.ui.settings
 
 import android.content.Context
 import android.text.format.Formatter
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
-import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.handsomevictor.accessmonitor.core.update.UpdateFailure
-import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.theme.AccessMonitorTheme
 import io.github.handsomevictor.accessmonitor.update.UpdateStatus
 import org.junit.Assert.assertEquals
@@ -36,7 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 更新页的界面: 每一种状态显示什么、能点什么。测试里的 token 只写 `example` 这个词。 */
+/** 更新页的界面: 每一种状态显示什么、能点什么。 */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h914dp-xxhdpi")
@@ -54,8 +44,6 @@ class UpdateScreenTest {
         onCancel = { events += "cancel" },
         onOpenReleases = { events += "releases" },
         onAutoCheck = { on -> events += "auto $on" },
-        onSaveToken = { text -> events += "save $text" },
-        onClearToken = { events += "clear" },
     )
 
     private fun show(state: UpdateUiState) {
@@ -166,6 +154,23 @@ class UpdateScreenTest {
     }
 
     @Test
+    fun `GitHub 上没有发布、GitHub 拒绝请求 - 各有一句话，都让用户去浏览器里看发布页`() {
+        val expected = mapOf(
+            UpdateFailure.NO_RELEASE to "GitHub didn't find a release for this app.",
+            UpdateFailure.REFUSED to "GitHub refused the request.",
+        )
+        val state = androidx.compose.runtime.mutableStateOf(UpdateSamples.state(UpdateStatus.Idle))
+        composeRule.setContent { AccessMonitorTheme(darkTheme = false, dynamicColor = false) { UpdateScreen(state.value, actions) } }
+        for ((failure, text) in expected) {
+            state.value = UpdateSamples.state(UpdateStatus.Failed(failure, null))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(text, substring = true).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("open the releases page in the browser", substring = true).assertIsDisplayed()
+            button("Open the release page in a browser").assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun `检查这一步失败 - 再试是重新检查`() {
         show(UpdateStatus.Failed(UpdateFailure.NO_NETWORK, null))
         button("Try again").performClick()
@@ -208,62 +213,6 @@ class UpdateScreenTest {
     fun `页面上写明了只连 GitHub`() {
         show(UpdateStatus.Idle)
         composeRule.onNodeWithText("only connects to GitHub", substring = true).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("only ever sent to api.github.com", substring = true).performScrollTo().assertIsDisplayed()
-    }
-
-    // ---------------------------------------------------------------- token
-
-    private fun field() = composeRule.onNodeWithTag(TestTags.UPDATE_TOKEN_FIELD).performScrollTo()
-
-    @Test
-    fun `没存 token - 有输入框，没输入时不能保存`() {
-        show(UpdateSamples.state(UpdateStatus.Idle, hasToken = false))
-        field().assertIsDisplayed()
-        button("Save").assertIsNotEnabled()
-        noButton("Clear")
-    }
-
-    @Test
-    fun `粘贴以后保存 - 内容交出去，输入框清空；输入框是密码框`() {
-        show(UpdateSamples.state(UpdateStatus.Idle, hasToken = false))
-        // 密码框: 屏幕上不回显，读屏软件也不读内容。（屏幕上实际画出来的样子要在模拟器上看。）
-        field().assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
-        field().performTextInput("example")
-        button("Save").assertIsEnabled().performClick()
-        assertEquals(listOf("save example"), events)
-        button("Save").assertIsNotEnabled()
-    }
-
-    @Test
-    fun `输入的内容不进界面状态 - 页面被系统回收再回来以后输入框是空的`() {
-        val tester = StateRestorationTester(composeRule)
-        tester.setContent { AccessMonitorTheme(darkTheme = false, dynamicColor = false) { UpdateScreen(UpdateSamples.state(UpdateStatus.Idle), actions) } }
-        field().performTextInput("example")
-        button("Save").assertIsEnabled()
-        tester.emulateSavedInstanceStateRestore()
-        button("Save").assertIsNotEnabled()
-    }
-
-    @Test
-    fun `粘贴的内容不被接受 - 有一句说明`() {
-        show(UpdateSamples.state(UpdateStatus.Idle, hasToken = false, tokenRejected = true))
-        composeRule.onNodeWithText("That doesn't look like a token", substring = true).performScrollTo().assertIsDisplayed()
-    }
-
-    @Test
-    fun `存了 token - 只显示已设置和清除，没有输入框`() {
-        show(UpdateSamples.state(UpdateStatus.Idle, hasToken = true))
-        composeRule.onNode(hasText("Token") and hasText("Set")).performScrollTo().assertIsDisplayed()
-        composeRule.onAllNodes(hasTestTag(TestTags.UPDATE_TOKEN_FIELD)).assertCountEquals(0)
-        button("Clear").performClick()
-        assertEquals(listOf("clear"), events)
-    }
-
-    @Test
-    fun `还不知道存没存 - 写正在查看，不显示输入框`() {
-        show(UpdateSamples.state(UpdateStatus.Idle, hasToken = null))
-        composeRule.onNode(hasText("Token") and hasText("Checking…")).performScrollTo().assertIsDisplayed()
-        composeRule.onAllNodes(hasTestTag(TestTags.UPDATE_TOKEN_FIELD)).assertCountEquals(0)
     }
 
     @Test

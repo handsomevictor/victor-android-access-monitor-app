@@ -11,7 +11,6 @@ import io.github.handsomevictor.accessmonitor.data.settings.SettingsStore
 import io.github.handsomevictor.accessmonitor.data.settings.UserSettings
 import io.github.handsomevictor.accessmonitor.data.update.InMemoryUpdateStore
 import io.github.handsomevictor.accessmonitor.data.update.UpdateInstaller
-import io.github.handsomevictor.accessmonitor.data.update.UpdateStore
 import io.github.handsomevictor.accessmonitor.stopAndWait
 import io.github.handsomevictor.accessmonitor.update.UpdateBackend
 import io.github.handsomevictor.accessmonitor.update.UpdateController
@@ -29,15 +28,14 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 
 /**
- * 更新页的状态: 流程的状态、有没有 token、自动检查的开关合成一份；token 存得进、清得掉、存不进时有说法。
+ * 更新页的状态: 流程的状态和自动检查的开关合成一份。
  *
- * 联网、下载、安装都是假的。测试里的 token 只写 `example` 这个词。
+ * 联网、下载、安装都是假的。
  */
 @RunWith(AndroidJUnit4::class)
 class UpdateViewModelTest {
@@ -45,7 +43,6 @@ class UpdateViewModelTest {
     private val release: Release = UpdateSamples.release
     private var latest: Outcome<Release> = Outcome.Ok(release)
     private var fetches = 0
-    private val tokens = InMemoryUpdateStore()
     private val settings = InMemorySettings()
     private val scope = CoroutineScope(Dispatchers.Main + Job())
     private var viewModel: UpdateViewModel? = null
@@ -54,11 +51,11 @@ class UpdateViewModelTest {
         scope = CoroutineScope(Dispatchers.Unconfined),
         io = Dispatchers.Unconfined,
         supported = true,
-        store = tokens,
+        store = InMemoryUpdateStore(),
         backend = UpdateBackend(
             installed = { ApkFacts("com.example.app", 100, setOf("ab")) },
             latest = { latest },
-            fetch = { _, _, _, _, _ ->
+            fetch = { _, _, _, _ ->
                 fetches++
                 Outcome.Failed(UpdateFailure.CHECKSUM_MISMATCH)
             },
@@ -69,8 +66,8 @@ class UpdateViewModelTest {
         now = { 0L },
     )
 
-    private fun model(store: UpdateStore = tokens, settingsStore: SettingsStore = settings, version: String? = "0.1.0"): UpdateViewModel {
-        val created = UpdateViewModel(controller, store, settingsStore, version)
+    private fun model(settingsStore: SettingsStore = settings, version: String? = "0.1.0"): UpdateViewModel {
+        val created = UpdateViewModel(controller, settingsStore, version)
         viewModel = created
         // 页面在的时候一直有人订阅；这里模拟它。
         val _ = scope.launch { created.state.collect { } }
@@ -100,13 +97,6 @@ class UpdateViewModelTest {
         assertEquals("有没人接的异常（在 App 里就是崩溃）", emptyList<Throwable>(), crashes)
     }
 
-    /** 存不进去、删不掉的 token 存储。 */
-    private class BrokenTokens(private val inner: UpdateStore) : UpdateStore by inner {
-        override suspend fun saveToken(input: String): Boolean = throw IOException("disk")
-
-        override suspend fun clearToken(): Unit = throw IOException("disk")
-    }
-
     /** 写不进去的设置。 */
     private class BrokenSettings(private val inner: SettingsStore) : SettingsStore {
         override val settings: Flow<UserSettings> = inner.settings
@@ -115,9 +105,9 @@ class UpdateViewModelTest {
     }
 
     @Test
-    fun `一开始 - 版本号、还没检查过、没有 token、自动检查开着`() {
+    fun `一开始 - 版本号、还没检查过、自动检查开着`() {
         val state = model().state.value
-        assertEquals(UpdateUiState(currentVersion = "0.1.0", status = UpdateStatus.Idle, hasToken = false, autoCheck = true), state)
+        assertEquals(UpdateUiState(currentVersion = "0.1.0", status = UpdateStatus.Idle, autoCheck = true), state)
     }
 
     @Test
@@ -140,11 +130,13 @@ class UpdateViewModelTest {
 
     @Test
     fun `检查失败也反映到页面上`() {
-        latest = Outcome.Failed(UpdateFailure.TOKEN_NEEDED)
         val model = model()
-        model.check()
-        idle()
-        assertEquals(UpdateStatus.Failed(UpdateFailure.TOKEN_NEEDED, null), model.state.value.status)
+        for (failure in listOf(UpdateFailure.NO_RELEASE, UpdateFailure.REFUSED)) {
+            latest = Outcome.Failed(failure)
+            model.check()
+            idle()
+            assertEquals(UpdateStatus.Failed(failure, null), model.state.value.status)
+        }
     }
 
     @Test
@@ -165,63 +157,5 @@ class UpdateViewModelTest {
         val model = model(settingsStore = BrokenSettings(settings))
         withoutCrash { model.setAutoCheck(false) }
         assertEquals(true, model.state.value.autoCheck)
-    }
-
-    @Test
-    fun `保存 token - 存进去了，页面只知道有`() {
-        val model = model()
-        model.saveToken("  example\n")
-        idle()
-        assertEquals("example", runBlocking { tokens.token() })
-        assertEquals(true, model.state.value.hasToken)
-        assertFalse(model.state.value.tokenRejected)
-        assertFalse("页面的状态里不能有 token 本身", model.state.value.toString().contains("example"))
-    }
-
-    @Test
-    fun `粘贴的内容不像 token - 不存，页面上有说明；再存一个对的，说明消失`() {
-        val model = model()
-        model.saveToken("exa mple")
-        idle()
-        assertNull(runBlocking { tokens.token() })
-        assertEquals(false, model.state.value.hasToken)
-        assertTrue(model.state.value.tokenRejected)
-
-        model.saveToken("example")
-        idle()
-        assertEquals(true, model.state.value.hasToken)
-        assertFalse(model.state.value.tokenRejected)
-    }
-
-    @Test
-    fun `token 存不进去 - 不崩，页面上有说明`() {
-        val model = model(store = BrokenTokens(tokens))
-        withoutCrash { model.saveToken("example") }
-        assertTrue(model.state.value.tokenRejected)
-        assertEquals(false, model.state.value.hasToken)
-    }
-
-    @Test
-    fun `清除 token - 删掉了，之前的说明也消失`() {
-        val model = model()
-        model.saveToken("example")
-        idle()
-        model.saveToken("exa mple")
-        idle()
-        assertTrue(model.state.value.tokenRejected)
-
-        model.clearToken()
-        idle()
-        assertNull(runBlocking { tokens.token() })
-        assertEquals(false, model.state.value.hasToken)
-        assertFalse(model.state.value.tokenRejected)
-    }
-
-    @Test
-    fun `token 删不掉 - 不崩，页面上仍然是已设置`() {
-        runBlocking { assertTrue(tokens.saveToken("example")) }
-        val model = model(store = BrokenTokens(tokens))
-        withoutCrash { model.clearToken() }
-        assertEquals(true, model.state.value.hasToken)
     }
 }

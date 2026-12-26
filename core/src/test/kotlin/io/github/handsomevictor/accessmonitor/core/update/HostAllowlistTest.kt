@@ -65,11 +65,21 @@ class HostAllowlistTest {
     }
 
     @Test
-    fun `token 只能发给 api 主机`() {
-        assertTrue(HostAllowlist.mayCarryToken("https://api.github.com/repos/a/b/releases/latest"))
-        assertFalse(HostAllowlist.mayCarryToken("https://objects.githubusercontent.com/file"))
-        assertFalse(HostAllowlist.mayCarryToken("https://github.com/a/b"))
-        assertFalse(HostAllowlist.mayCarryToken("https://example.com/"))
+    fun `接口主机只有 api github com 一个`() {
+        assertTrue(HostAllowlist.isApiHost("https://api.github.com/repos/a/b/releases/latest"))
+        assertTrue(HostAllowlist.isApiHost("https://API.GitHub.com/repos"))
+        for (url in listOf(
+            "https://objects.githubusercontent.com/file",
+            "https://release-assets.githubusercontent.com/file",
+            "https://github.com/a/b",
+            "https://example.com/",
+            "http://api.github.com/",
+            "https://api.github.com.evil.example/",
+            "https://api.github.com:8443/",
+            "",
+        )) {
+            assertFalse(HostAllowlist.isApiHost(url), url)
+        }
     }
 
     @Test
@@ -90,13 +100,13 @@ class HostAllowlistTest {
     }
 
     @Test
-    fun `PT-24 允许带 token 的地址一定是允许连接的地址`() {
+    fun `PT-24 算作接口主机的地址一定是允许连接的地址`() {
         val hosts = Arb.element(HostAllowlist.HOSTS.toList() + listOf("example.com", "evil.example"))
         PropTest.forAll(hosts, Arb.int(0..3)) { host, n ->
             val url = "https://$host/" + "p/".repeat(n)
-            if (HostAllowlist.mayCarryToken(url)) {
+            if (HostAllowlist.isApiHost(url)) {
                 assertTrue(HostAllowlist.isAllowed(url))
-                assertEquals(HostAllowlist.TOKEN_HOST, host)
+                assertEquals(HostAllowlist.API_HOST, host)
             }
         }
     }

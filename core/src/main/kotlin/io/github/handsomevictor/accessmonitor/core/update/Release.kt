@@ -32,7 +32,7 @@ sealed interface ParsedRelease {
  *
  * 这段 JSON 来自网络，一个字都不能信:
  * - 任何输入都只返回 [ParsedRelease]，不抛异常。
- * - 下载地址必须在 `api.github.com` 上（[HostAllowlist.mayCarryToken]），不然整个发布都不认。
+ * - 下载地址必须在 `api.github.com` 上（[HostAllowlist.isApiHost]），不然整个发布都不认。
  * - 文件名、大小、发布说明的长度都有上限。
  * - 不取 JSON 里的网页地址: "在浏览器中打开发布页"用写死的地址。
  */
@@ -102,8 +102,8 @@ object ReleaseParser {
         val size = (fields["size"] as? JsonValue.Num)?.value ?: return null
         if (name.length > MAX_NAME_CHARS || !NAME.matches(name)) return null
         if (size <= 0) return null
-        // 下载走 api.github.com 的接口（私有仓库只能这样下），token 也只发给它。
-        if (!HostAllowlist.mayCarryToken(url)) return null
+        // 下载只走 api.github.com 的接口: 起点固定在接口主机上，之后去哪由它的跳转决定，每一跳都查白名单。
+        if (!HostAllowlist.isApiHost(url)) return null
         return ReleaseAsset(name, url, size)
     }
 }

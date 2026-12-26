@@ -7,11 +7,11 @@ enum class UpdateFailure {
     /** 连不上: 没有网络、没有网络权限、超时、连接中断。 */
     NO_NETWORK,
 
-    /** 没填 token，GitHub 说找不到: 仓库是私有的。 */
-    TOKEN_NEEDED,
+    /** GitHub 上没有找到发布（404）: 多半是还没有发布过。 */
+    NO_RELEASE,
 
-    /** 填了 token，GitHub 不认（过期、被撤销、没有这个仓库的读权限）。 */
-    TOKEN_REJECTED,
+    /** GitHub 拒绝了这次请求（401、403），并且不是因为限流。 */
+    REFUSED,
 
     /** 请求太多，被 GitHub 暂时限制。 */
     RATE_LIMITED,
@@ -65,19 +65,15 @@ object HttpStatus {
     /**
      * 状态码对应哪一种失败。成功（200）返回 null。跳转（3xx）不在这里处理，见 [Redirects]。
      *
-     * @param hasToken 这次请求带没带 token。
      * @param rateLimitRemaining 响应头 `x-ratelimit-remaining` 的值，没有就是 null。
      */
-    fun failure(status: Int, hasToken: Boolean, rateLimitRemaining: Long?): UpdateFailure? = when {
+    fun failure(status: Int, rateLimitRemaining: Long?): UpdateFailure? = when {
         status == OK -> null
         status == TOO_MANY -> UpdateFailure.RATE_LIMITED
         // GitHub 用 403 表示"次数用完了"，这时剩余次数是 0。
         status == FORBIDDEN && rateLimitRemaining == 0L -> UpdateFailure.RATE_LIMITED
-        status == UNAUTHORIZED || status == FORBIDDEN -> if (hasToken) UpdateFailure.TOKEN_REJECTED else UpdateFailure.TOKEN_NEEDED
-        // 404 有两种可能，从响应里分不开，界面的提示里两种都会提到:
-        // - 没带 token: 仓库是私有的；或者仓库公开但还没有任何发布。
-        // - 带了 token: token 对这个仓库没有读权限；或者还没有任何发布。
-        status == NOT_FOUND -> if (hasToken) UpdateFailure.TOKEN_REJECTED else UpdateFailure.TOKEN_NEEDED
+        status == UNAUTHORIZED || status == FORBIDDEN -> UpdateFailure.REFUSED
+        status == NOT_FOUND -> UpdateFailure.NO_RELEASE
         else -> UpdateFailure.SERVER_ERROR
     }
 }

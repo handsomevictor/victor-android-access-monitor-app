@@ -21,8 +21,8 @@ object HostAllowlist {
         "release-assets.githubusercontent.com",
     )
 
-    /** 唯一可以收到更新 token 的主机。跳转到别的主机时必须去掉 token。 */
-    const val TOKEN_HOST: String = "api.github.com"
+    /** GitHub 的接口主机。检查更新和下载都从它开始。 */
+    const val API_HOST: String = "api.github.com"
 
     private const val HTTPS_PORT = 443
 
@@ -40,10 +40,10 @@ object HostAllowlist {
         return URI(url)
     }
 
-    /** [url] 是否可以带上更新 token。只有发给 [TOKEN_HOST] 的请求可以。 */
-    fun mayCarryToken(url: String): Boolean {
+    /** [url] 是否是发给 GitHub 的接口主机（[API_HOST]）的允许连接的地址。 */
+    fun isApiHost(url: String): Boolean {
         if (!isAllowed(url)) return false
-        return URI(url).host.lowercase() == TOKEN_HOST
+        return URI(url).host.lowercase() == API_HOST
     }
 
     /** 返回 null 表示允许，否则返回不允许的原因。 */

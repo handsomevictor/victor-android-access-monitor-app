@@ -11,22 +11,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.TextObfuscationMode
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,8 +28,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.core.update.Release
@@ -46,7 +37,6 @@ import io.github.handsomevictor.accessmonitor.ui.components.GroupBox
 import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
 import io.github.handsomevictor.accessmonitor.ui.components.ListRow
 import io.github.handsomevictor.accessmonitor.ui.components.PageScaffold
-import io.github.handsomevictor.accessmonitor.ui.components.SectionTitle
 import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
 import io.github.handsomevictor.accessmonitor.update.UpdateStatus
@@ -62,12 +52,10 @@ class UpdateActions(
     /** 用浏览器打开发布页。联网的是浏览器，不是本 App。 */
     val onOpenReleases: () -> Unit = {},
     val onAutoCheck: (Boolean) -> Unit = {},
-    val onSaveToken: (String) -> Unit = {},
-    val onClearToken: () -> Unit = {},
 )
 
 /**
- * 更新页（docs/RELEASE.md 的"应用内更新"）: 现在的版本、检查和下载、自动检查的开关、私有仓库用的 token。
+ * 更新页（docs/RELEASE.md 的"应用内更新"）: 现在的版本、检查和下载、自动检查的开关。
  *
  * 只有正式版有这一页。
  */
@@ -108,10 +96,6 @@ fun UpdateScreen(state: UpdateUiState, actions: UpdateActions) {
                 onChange = actions.onAutoCheck,
             )
             Note(stringResource(R.string.update_network_note))
-
-            SectionTitle(stringResource(R.string.update_token_section))
-            Token(state.hasToken, state.tokenRejected, actions)
-            Note(stringResource(R.string.update_token_intro))
             Spacer(Modifier.height(Spacing.xl))
         }
     }
@@ -190,60 +174,12 @@ private fun Offer(release: Release) {
 @Composable
 private fun size(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
 
-/**
- * 私有仓库用的 token。没存时是一个不回显的输入框和"保存"；存了以后只显示"已设置"和"清除"。
- *
- * 正在输入的内容只留在这一页的内存里: 不放进"界面状态"（那会被系统存到磁盘上），所以转屏以后要重新粘贴。
- */
-@Composable
-private fun Token(hasToken: Boolean?, rejected: Boolean, actions: UpdateActions) {
-    when (hasToken) {
-        null -> ListRow(title = stringResource(R.string.update_token), summary = stringResource(R.string.settings_loading), position = GroupPosition.ONLY)
-        true -> ListRow(
-            title = stringResource(R.string.update_token),
-            summary = stringResource(R.string.update_token_set),
-            position = GroupPosition.ONLY,
-            trailing = { TextButton(onClick = actions.onClearToken) { Text(stringResource(R.string.update_token_clear)) } },
-        )
-        false -> GroupBox(position = GroupPosition.ONLY) {
-            // 用 remember 而不是 rememberTextFieldState: 后者会把输入的内容放进"界面状态"。
-            val input = remember { TextFieldState() }
-            val save = {
-                actions.onSaveToken(input.text.toString())
-                input.clearText()
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m),
-                verticalArrangement = Arrangement.spacedBy(Spacing.m),
-            ) {
-                // 专门给密码用的输入框: 全程不回显（连刚敲的那个字也不显示），不能复制和剪切，
-                // 并且告诉输入法这是密码，不要记、不要联想。
-                OutlinedSecureTextField(
-                    state = input,
-                    label = { Text(stringResource(R.string.update_token_field)) },
-                    isError = rejected,
-                    supportingText = if (rejected) {
-                        { Text(stringResource(R.string.update_token_invalid)) }
-                    } else {
-                        null
-                    },
-                    textObfuscationMode = TextObfuscationMode.Hidden,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                    onKeyboardAction = { if (input.text.isNotBlank()) save() },
-                    modifier = Modifier.fillMaxWidth().testTag(TestTags.UPDATE_TOKEN_FIELD),
-                )
-                Button(onClick = save, enabled = input.text.isNotBlank()) { Text(stringResource(R.string.update_token_save)) }
-            }
-        }
-    }
-}
-
 /** 每一种失败显示哪句话。 */
 internal val UpdateFailure.message: Int
     get() = when (this) {
         UpdateFailure.NO_NETWORK -> R.string.update_fail_no_network
-        UpdateFailure.TOKEN_NEEDED -> R.string.update_fail_token_needed
-        UpdateFailure.TOKEN_REJECTED -> R.string.update_fail_token_rejected
+        UpdateFailure.NO_RELEASE -> R.string.update_fail_no_release
+        UpdateFailure.REFUSED -> R.string.update_fail_refused
         UpdateFailure.RATE_LIMITED -> R.string.update_fail_rate_limited
         UpdateFailure.SERVER_ERROR -> R.string.update_fail_server
         UpdateFailure.BAD_RESPONSE -> R.string.update_fail_bad_response

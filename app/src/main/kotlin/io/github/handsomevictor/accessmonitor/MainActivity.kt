@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
         )
     }
     private val updateViewModel: UpdateViewModel by viewModels {
-        UpdateViewModel.factory(container.updates, container.updateStore, container.settings, container.versionName)
+        UpdateViewModel.factory(container.updates, container.settings, container.versionName)
     }
 
     /** 设置页上"更新"那一行。这个版本没有应用内更新（调试版）时一直是 null，那一行不出现。 */

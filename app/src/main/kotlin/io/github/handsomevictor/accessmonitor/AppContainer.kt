@@ -31,7 +31,6 @@ import io.github.handsomevictor.accessmonitor.data.settings.SettingsStore
 import io.github.handsomevictor.accessmonitor.data.settings.UserSettings
 import io.github.handsomevictor.accessmonitor.data.update.ApkInspector
 import io.github.handsomevictor.accessmonitor.data.update.DataStoreUpdateStore
-import io.github.handsomevictor.accessmonitor.data.update.KeystoreTokenCipher
 import io.github.handsomevictor.accessmonitor.data.update.SystemUpdateInstaller
 import io.github.handsomevictor.accessmonitor.data.update.UpdateStore
 import io.github.handsomevictor.accessmonitor.data.update.UrlConnectionTransport
@@ -164,8 +163,8 @@ class AppContainer(context: Context) {
 
     // ---- 应用内更新（docs/RELEASE.md）。只有正式版有。 ----
 
-    /** 加密后的 token 和上次检查更新的时间。 */
-    val updateStore: UpdateStore by lazy { DataStoreUpdateStore(appContext, KeystoreTokenCipher()) }
+    /** 上次检查更新的时间。 */
+    private val updateStore: UpdateStore by lazy { DataStoreUpdateStore(appContext) }
 
     private val apkInspector by lazy { ApkInspector(appContext) }
 
@@ -175,7 +174,9 @@ class AppContainer(context: Context) {
     /** 下载的安装包放在缓存目录下的这个子目录里。用完就删。 */
     private val updateDir: File get() = File(appContext.cacheDir, "update")
 
-    private fun downloader(token: String?) = UpdateDownloader(UpdateClient(transport, token = { token }), updateDir, apkInspector::archive)
+    private val updateClient by lazy { UpdateClient(transport) }
+
+    private val downloader by lazy { UpdateDownloader(updateClient, updateDir, apkInspector::archive) }
 
     /** 现在装的版本号。读不到是 null。 */
     val versionName: String? by lazy {
@@ -195,9 +196,9 @@ class AppContainer(context: Context) {
             store = updateStore,
             backend = UpdateBackend(
                 installed = apkInspector::installed,
-                latest = { token -> UpdateClient(transport, token = { token }).latestRelease() },
-                fetch = { token, release, installed, keepGoing, onProgress -> downloader(token).fetch(release, installed, keepGoing, onProgress) },
-                clear = { downloader(null).clear() },
+                latest = { updateClient.latestRelease() },
+                fetch = { release, installed, keepGoing, onProgress -> downloader.fetch(release, installed, keepGoing, onProgress) },
+                clear = { downloader.clear() },
             ),
             installer = SystemUpdateInstaller(appContext),
             autoCheck = { settings.settings.first().autoUpdateCheck },

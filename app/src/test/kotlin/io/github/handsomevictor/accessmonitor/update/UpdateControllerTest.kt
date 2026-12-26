@@ -14,7 +14,6 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,7 +24,7 @@ import org.junit.Test
 /**
  * 应用内更新的流程: 什么时候联网、每一步之后是什么状态、失败和取消以后怎么收场。
  *
- * 联网、下载、安装都是假的。测试里的 token 只写 `example` 这个词。
+ * 联网、下载、安装都是假的。
  */
 class UpdateControllerTest {
 
@@ -49,8 +48,8 @@ class UpdateControllerTest {
     private var duringFetch: (keepGoing: () -> Boolean, onProgress: (Long) -> Unit) -> Unit = { _, _ -> }
     private var installResult: suspend () -> Outcome<Unit> = { Outcome.Failed(UpdateFailure.INSTALL_FAILED) }
 
-    private val latestTokens = mutableListOf<String?>()
-    private val fetchTokens = mutableListOf<String?>()
+    private var latestCalls = 0
+    private var fetchCalls = 0
     private var clears = 0
     private var installs = 0
     private val seen = mutableListOf<UpdateStatus>()
@@ -61,13 +60,13 @@ class UpdateControllerTest {
 
     private val backend = UpdateBackend(
         installed = { installedFacts },
-        latest = { token ->
-            latestTokens += token
+        latest = {
+            latestCalls++
             seen += controller.status.value
             latest
         },
-        fetch = { token, _, _, keepGoing, onProgress ->
-            fetchTokens += token
+        fetch = { _, _, keepGoing, onProgress ->
+            fetchCalls++
             seen += controller.status.value
             duringFetch(keepGoing, onProgress)
             fetchResult
@@ -101,7 +100,7 @@ class UpdateControllerTest {
     @Test
     fun `一开始是还没检查过，什么都没联网`() {
         assertEquals(UpdateStatus.Idle, controller.status.value)
-        assertTrue(latestTokens.isEmpty())
+        assertEquals(0, latestCalls)
     }
 
     @Test
@@ -122,16 +121,8 @@ class UpdateControllerTest {
     }
 
     @Test
-    fun `检查时带上保存着的 token，没有就不带`() {
-        controller.check()
-        runBlocking { assertTrue(store.saveToken("example")) }
-        controller.check()
-        assertEquals(listOf(null, "example"), latestTokens)
-    }
-
-    @Test
     fun `用户自己点的检查失败了，显示原因`() {
-        for (failure in listOf(UpdateFailure.TOKEN_NEEDED, UpdateFailure.TOKEN_REJECTED, UpdateFailure.RATE_LIMITED, UpdateFailure.BAD_RESPONSE)) {
+        for (failure in listOf(UpdateFailure.NO_RELEASE, UpdateFailure.REFUSED, UpdateFailure.RATE_LIMITED, UpdateFailure.BAD_RESPONSE)) {
             latest = Outcome.Failed(failure)
             controller.check()
             assertEquals(UpdateStatus.Failed(failure, null), controller.status.value)
@@ -145,7 +136,7 @@ class UpdateControllerTest {
         assertEquals(UpdateStatus.Failed(UpdateFailure.NO_NETWORK, null), controller.status.value)
         assertEquals(0L, lastCheck())
 
-        latest = Outcome.Failed(UpdateFailure.TOKEN_NEEDED)
+        latest = Outcome.Failed(UpdateFailure.NO_RELEASE)
         controller.check()
         assertEquals(clock, lastCheck())
     }
@@ -155,7 +146,7 @@ class UpdateControllerTest {
         installedFacts = null
         controller.check()
         assertEquals(UpdateStatus.Failed(UpdateFailure.UNREADABLE_APK, null), controller.status.value)
-        assertTrue(latestTokens.isEmpty())
+        assertEquals(0, latestCalls)
     }
 
     @Test
@@ -166,17 +157,15 @@ class UpdateControllerTest {
         controller.download()
         controller.cancel()
         assertEquals(UpdateStatus.Idle, controller.status.value)
-        assertTrue(latestTokens.isEmpty())
+        assertEquals(0, latestCalls)
         assertEquals(0, clears)
     }
 
-    /** 读 token 时停住的 store: 用来让一次检查停在半路。 */
+    /** 记"查过一次"时停住的 store: 用来让一次检查停在半路（GitHub 已经答复，结果还没显示出来）。 */
     private class GatedStore(val gate: CompletableDeferred<Unit>, private val inner: UpdateStore = InMemoryUpdateStore()) : UpdateStore by inner {
-        override val hasToken: Flow<Boolean> get() = inner.hasToken
-
-        override suspend fun token(): String? {
+        override suspend fun setLastCheckMs(timeMs: Long) {
             gate.await()
-            return inner.token()
+            inner.setLastCheckMs(timeMs)
         }
     }
 
@@ -191,7 +180,7 @@ class UpdateControllerTest {
         controller.onForeground()
         gate.complete(Unit)
         assertEquals(UpdateStatus.Available(newer), controller.status.value)
-        assertEquals(1, latestTokens.size)
+        assertEquals(1, latestCalls)
     }
 
     // ---- 进入前台时的自动检查 ----
@@ -200,7 +189,7 @@ class UpdateControllerTest {
     fun `进入前台 - 从没查过就查一次，并清掉上次留下的文件`() {
         controller.onForeground()
         assertEquals(1, clears)
-        assertEquals(1, latestTokens.size)
+        assertEquals(1, latestCalls)
         assertEquals(UpdateStatus.Available(newer), controller.status.value)
     }
 
@@ -208,15 +197,15 @@ class UpdateControllerTest {
     fun `进入前台 - 距上次检查不到 24 小时不联网，满 24 小时才查`() {
         latest = Outcome.Ok(release(AppVersion(0, 3, 1)))
         controller.onForeground()
-        assertEquals(1, latestTokens.size)
+        assertEquals(1, latestCalls)
 
         clock += UpdateController.AUTO_CHECK_INTERVAL_MS - 1
         controller.onForeground()
-        assertEquals(1, latestTokens.size)
+        assertEquals(1, latestCalls)
 
         clock += 1
         controller.onForeground()
-        assertEquals(2, latestTokens.size)
+        assertEquals(2, latestCalls)
         assertEquals(3, clears)
     }
 
@@ -224,19 +213,19 @@ class UpdateControllerTest {
     fun `进入前台 - 设置里关了自动检查就不联网，但文件照样清`() {
         autoCheck = false
         controller.onForeground()
-        assertTrue(latestTokens.isEmpty())
+        assertEquals(0, latestCalls)
         assertEquals(1, clears)
         assertEquals(UpdateStatus.Idle, controller.status.value)
     }
 
     @Test
     fun `自动检查失败了不打扰用户`() {
-        latest = Outcome.Failed(UpdateFailure.TOKEN_NEEDED)
+        latest = Outcome.Failed(UpdateFailure.NO_RELEASE)
         controller.onForeground()
         assertEquals(UpdateStatus.Idle, controller.status.value)
         // 但算查过一次: 24 小时内不再试。
         controller.onForeground()
-        assertEquals(1, latestTokens.size)
+        assertEquals(1, latestCalls)
     }
 
     @Test
@@ -244,7 +233,7 @@ class UpdateControllerTest {
         latest = Outcome.Failed(UpdateFailure.NO_NETWORK)
         controller.onForeground()
         controller.onForeground()
-        assertEquals(2, latestTokens.size)
+        assertEquals(2, latestCalls)
         assertEquals(UpdateStatus.Idle, controller.status.value)
     }
 
@@ -253,13 +242,13 @@ class UpdateControllerTest {
         controller.check()
         clock += UpdateController.AUTO_CHECK_INTERVAL_MS * 2
         controller.onForeground()
-        assertEquals(1, latestTokens.size)
+        assertEquals(1, latestCalls)
         assertEquals(UpdateStatus.Available(newer), controller.status.value)
 
         fetchResult = Outcome.Failed(UpdateFailure.CHECKSUM_MISMATCH)
         controller.download()
         controller.onForeground()
-        assertEquals(1, latestTokens.size)
+        assertEquals(1, latestCalls)
         assertEquals(UpdateStatus.Failed(UpdateFailure.CHECKSUM_MISMATCH, newer), controller.status.value)
     }
 
@@ -269,7 +258,7 @@ class UpdateControllerTest {
             override suspend fun lastCheckMs(): Long = throw IOException("读不了")
         }
         controller.onForeground()
-        assertTrue(latestTokens.isEmpty())
+        assertEquals(0, latestCalls)
         assertEquals(UpdateStatus.Idle, controller.status.value)
     }
 
@@ -278,11 +267,11 @@ class UpdateControllerTest {
     @Test
     fun `没有新版本可下载时点下载不起作用`() {
         controller.download()
-        assertTrue(fetchTokens.isEmpty())
+        assertEquals(0, fetchCalls)
         latest = Outcome.Ok(release(AppVersion(0, 3, 1)))
         controller.check()
         controller.download()
-        assertTrue(fetchTokens.isEmpty())
+        assertEquals(0, fetchCalls)
     }
 
     @Test
@@ -302,14 +291,6 @@ class UpdateControllerTest {
         // 系统拒绝了。
         assertEquals(UpdateStatus.Failed(UpdateFailure.INSTALL_FAILED, newer), controller.status.value)
         assertEquals(1, clears)
-    }
-
-    @Test
-    fun `下载时带上保存着的 token`() {
-        runBlocking { assertTrue(store.saveToken("example")) }
-        controller.check()
-        controller.download()
-        assertEquals(listOf<String?>("example"), fetchTokens)
     }
 
     @Test
@@ -333,7 +314,7 @@ class UpdateControllerTest {
         fetchResult = Outcome.Ok(File("update.apk"))
         controller.download()
         assertEquals(1, installs)
-        assertEquals(2, fetchTokens.size)
+        assertEquals(2, fetchCalls)
     }
 
     @Test
@@ -404,7 +385,7 @@ class UpdateControllerTest {
         installedFacts = null
         controller.download()
         assertEquals(UpdateStatus.Failed(UpdateFailure.UNREADABLE_APK, newer), controller.status.value)
-        assertTrue(fetchTokens.isEmpty())
+        assertEquals(0, fetchCalls)
         assertNull(installs.takeIf { it > 0 })
         assertFalse(clears == 0)
     }

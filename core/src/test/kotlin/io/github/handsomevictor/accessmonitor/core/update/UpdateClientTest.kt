@@ -13,15 +13,10 @@ import java.nio.file.Files
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/**
- * 用假的 HTTP 层测更新器的每一条失败分支（docs/RELEASE.md 的"测试"）。
- *
- * 测试里的 token 只写 `example` 这个词（规则: 任何文件里都不写像真的一样的密钥）。
- */
+/** 用假的 HTTP 层测更新器的每一条失败分支（docs/RELEASE.md 的"测试"）。 */
 class UpdateClientTest {
 
     private val latest = UpdateSource.LATEST_RELEASE_URL
@@ -44,7 +39,17 @@ class UpdateClientTest {
         ReleaseAsset("app-0.3.2.apk.sha256", sumUrl, 80),
     )
 
-    private fun client(http: FakeHttp, token: String? = null) = UpdateClient(http, { token })
+    private fun client(http: FakeHttp) = UpdateClient(http)
+
+    /** 请求头里和凭证有关的名字。更新器一个都不该发。 */
+    private val credentialHeaders = setOf("authorization", "proxy-authorization", "cookie")
+
+    private fun assertNoCredentials(http: FakeHttp) {
+        for (request in http.requests) {
+            val sent = request.headers.keys.filter { it.lowercase() in credentialHeaders }
+            assertTrue(sent.isEmpty(), "${request.url} 带了 $sent")
+        }
+    }
 
     private fun <T> failure(outcome: Outcome<T>): UpdateFailure {
         assertTrue(outcome is Outcome.Failed, "应该失败: $outcome")
@@ -69,19 +74,14 @@ class UpdateClientTest {
     }
 
     @Test
-    fun `没有 token 时请求里没有凭证`() {
-        for (token in listOf(null, "")) {
-            val http = server()
-            val _ = client(http, token).latestRelease()
-            assertFalse(http.requests.single().headers.keys.any { it.equals("Authorization", ignoreCase = true) })
-        }
-    }
-
-    @Test
-    fun `有 token 时带在发给接口的请求头里`() {
+    fun `请求里没有 Authorization 头，只有三个固定的请求头`() {
         val http = server()
-        val _ = client(http, "example").latestRelease()
-        assertEquals("Bearer example", http.requests.single().headers["Authorization"])
+        val _ = client(http).latestRelease()
+        val headers = http.requests.single().headers
+        assertFalse(headers.keys.any { it.equals("Authorization", ignoreCase = true) })
+        assertEquals(setOf("Accept", "User-Agent", "X-GitHub-Api-Version"), headers.keys)
+        assertEquals(UpdateClient.ACCEPT_JSON, headers["Accept"])
+        assertEquals(UpdateClient.USER_AGENT, headers["User-Agent"])
     }
 
     @Test
@@ -93,21 +93,25 @@ class UpdateClientTest {
     }
 
     @Test
-    fun `仓库私有又没填 token 时提示要填`() {
-        assertEquals(UpdateFailure.TOKEN_NEEDED, failure(client(FakeHttp().reply(latest, 404)).latestRelease()))
+    fun `GitHub 说找不到时算没有发布`() {
+        assertEquals(UpdateFailure.NO_RELEASE, failure(client(FakeHttp().reply(latest, 404)).latestRelease()))
     }
 
     @Test
-    fun `token 无效时提示 token 不对`() {
-        for (status in listOf(401, 403, 404)) {
-            assertEquals(UpdateFailure.TOKEN_REJECTED, failure(client(FakeHttp().reply(latest, status), "example").latestRelease()))
+    fun `GitHub 拒绝请求时照实说`() {
+        for (status in listOf(401, 403)) {
+            assertEquals(UpdateFailure.REFUSED, failure(client(FakeHttp().reply(latest, status)).latestRelease()), "$status")
         }
+        // 403 带着还有剩余次数的限流头，也是拒绝，不是限流。
+        val http = FakeHttp().reply(latest, 403, headers = mapOf("X-RateLimit-Remaining" to "12"))
+        assertEquals(UpdateFailure.REFUSED, failure(client(http).latestRelease()))
     }
 
     @Test
     fun `被限流时照实说`() {
         val http = FakeHttp().reply(latest, 403, headers = mapOf("X-RateLimit-Remaining" to "0"))
-        assertEquals(UpdateFailure.RATE_LIMITED, failure(client(http, "example").latestRelease()))
+        assertEquals(UpdateFailure.RATE_LIMITED, failure(client(http).latestRelease()))
+        assertEquals(UpdateFailure.RATE_LIMITED, failure(client(FakeHttp().reply(latest, 429)).latestRelease()))
     }
 
     @Test
@@ -134,7 +138,7 @@ class UpdateClientTest {
     @Test
     fun `检查更新被带到白名单之外就中止，那个地址一个请求都不发`() {
         val http = FakeHttp().redirect(latest, "https://evil.example/latest").reply("https://evil.example/latest", 200, json)
-        assertEquals(UpdateFailure.HOST_NOT_ALLOWED, failure(client(http, "example").latestRelease()))
+        assertEquals(UpdateFailure.HOST_NOT_ALLOWED, failure(client(http).latestRelease()))
         assertEquals(listOf(latest), http.requests.map { it.url })
     }
 
@@ -154,7 +158,7 @@ class UpdateClientTest {
     @Test
     fun `起点不在白名单里时一个请求都不发`() {
         val http = FakeHttp()
-        val client = UpdateClient(http, { "example" }, latestUrl = "https://evil.example/latest")
+        val client = UpdateClient(http, latestUrl = "https://evil.example/latest")
         assertEquals(UpdateFailure.HOST_NOT_ALLOWED, failure(client.latestRelease()))
         assertTrue(http.requests.isEmpty())
     }
@@ -162,33 +166,34 @@ class UpdateClientTest {
     // ---- 下载 ----
 
     @Test
-    fun `下载安装包时跳到存文件的主机，token 不跟过去`() {
+    fun `下载安装包时跟着接口跳到存文件的主机，接口版本头只发给接口`() {
         val http = server()
         val sink = ByteArrayOutputStream()
         val progress = mutableListOf<Long>()
-        assertEquals(Outcome.Ok(Unit), client(http, "example").download(release.apk, sink, { true }, { progress += it }))
+        assertEquals(Outcome.Ok(Unit), client(http).download(release.apk, sink, { true }, { progress += it }))
         assertArrayEquals(apkBytes, sink.toByteArray())
         assertEquals(listOf(apkUrl, storage), http.requests.map { it.url })
-        assertEquals("Bearer example", http.requests[0].headers["Authorization"])
-        assertNull(http.requests[1].headers["Authorization"])
-        assertFalse(http.requests[1].headers.values.any { it.contains("example") })
+        assertEquals(listOf(true, false), http.requests.map { "X-GitHub-Api-Version" in it.headers })
+        assertEquals(listOf(UpdateClient.ACCEPT_BINARY, UpdateClient.ACCEPT_BINARY), http.requests.map { it.headers["Accept"] })
+        assertNoCredentials(http)
         assertEquals(apkBytes.size.toLong(), progress.last())
         assertEquals(progress.sorted(), progress)
     }
 
     @Test
-    fun `跳回接口时 token 重新带上`() {
+    fun `每一跳的请求头按那一跳的主机重新决定`() {
         val back = "https://api.github.com/back"
         val http = FakeHttp().redirect(apkUrl, storage).redirect(storage, back).reply(back, FakeHttp.Reply(200, bytes = apkBytes))
-        assertEquals(Outcome.Ok(Unit), client(http, "example").download(release.apk, ByteArrayOutputStream(), { true }, {}))
-        assertEquals(listOf("Bearer example", null, "Bearer example"), http.requests.map { it.headers["Authorization"] })
+        assertEquals(Outcome.Ok(Unit), client(http).download(release.apk, ByteArrayOutputStream(), { true }, {}))
+        assertEquals(listOf(true, false, true), http.requests.map { "X-GitHub-Api-Version" in it.headers })
+        assertNoCredentials(http)
     }
 
     @Test
     fun `下载被带到白名单之外就中止`() {
         val http = FakeHttp().redirect(apkUrl, "https://evil.example/app.apk")
         val sink = ByteArrayOutputStream()
-        assertEquals(UpdateFailure.HOST_NOT_ALLOWED, failure(client(http, "example").download(release.apk, sink, { true }, {})))
+        assertEquals(UpdateFailure.HOST_NOT_ALLOWED, failure(client(http).download(release.apk, sink, { true }, {})))
         assertEquals(0, sink.size())
         assertEquals(listOf(apkUrl), http.requests.map { it.url })
     }
@@ -232,10 +237,10 @@ class UpdateClientTest {
     }
 
     @Test
-    fun `存文件的主机出的错不说成 token 的问题`() {
-        for (status in listOf(401, 403, 404, 500)) {
+    fun `存文件的主机出的错不说成没有发布或者被拒绝`() {
+        for (status in listOf(401, 403, 404, 429, 500)) {
             val http = FakeHttp().redirect(apkUrl, storage).reply(storage, status)
-            assertEquals(UpdateFailure.SERVER_ERROR, failure(client(http, "example").download(release.apk, ByteArrayOutputStream(), { true }, {})))
+            assertEquals(UpdateFailure.SERVER_ERROR, failure(client(http).download(release.apk, ByteArrayOutputStream(), { true }, {})), "$status")
         }
     }
 
@@ -245,7 +250,7 @@ class UpdateClientTest {
         assertEquals(UpdateFailure.BAD_RESPONSE, failure(client(FakeHttp().reply(sumUrl, 200, "not a checksum")).checksum(release.checksum)))
         val big = "$apkSum  " + "x".repeat(2000)
         assertEquals(UpdateFailure.BAD_RESPONSE, failure(client(FakeHttp().reply(sumUrl, 200, big)).checksum(release.checksum)))
-        assertEquals(UpdateFailure.TOKEN_NEEDED, failure(client(FakeHttp().reply(sumUrl, 404)).checksum(release.checksum)))
+        assertEquals(UpdateFailure.NO_RELEASE, failure(client(FakeHttp().reply(sumUrl, 404)).checksum(release.checksum)))
     }
 
     // ---- 下载并校验 ----
@@ -289,7 +294,7 @@ class UpdateClientTest {
     @Test
     fun `拿不到校验值就不下载安装包`() {
         val http = server().reply(sumUrl, 404)
-        assertEquals(UpdateFailure.TOKEN_NEEDED, failure(downloader(http, tempDir()).fetch(release, installed, { true }, {})))
+        assertEquals(UpdateFailure.NO_RELEASE, failure(downloader(http, tempDir()).fetch(release, installed, { true }, {})))
         assertEquals(listOf(sumUrl), http.requests.map { it.url })
     }
 
@@ -326,7 +331,7 @@ class UpdateClientTest {
     }
 
     @Test
-    fun `PT-42 不管怎么跳转，token 只发给接口，白名单之外的地址一个请求都不发`() {
+    fun `PT-42 不管怎么跳转，白名单之外的地址一个请求都不发，任何请求都不带凭证`() {
         val stops = listOf(
             "https://api.github.com/a",
             "https://github.com/b",
@@ -342,13 +347,13 @@ class UpdateClientTest {
             val http = FakeHttp()
             path.zipWithNext().forEach { (from, to) -> val _ = http.redirect(from, to) }
             val _ = http.reply(path.last(), FakeHttp.Reply(last, bytes = apkBytes))
-            val outcome = client(http, "example").download(release.apk, ByteArrayOutputStream(), { true }, {})
+            val outcome = client(http).download(release.apk, ByteArrayOutputStream(), { true }, {})
 
             for (request in http.requests) {
                 assertTrue(HostAllowlist.isAllowed(request.url), "请求了白名单之外的地址: ${request.url}")
-                val carried = request.headers.values.any { it.contains("example") }
-                assertEquals(HostAllowlist.mayCarryToken(request.url), carried, request.url)
+                assertEquals(HostAllowlist.isApiHost(request.url), "X-GitHub-Api-Version" in request.headers, request.url)
             }
+            assertNoCredentials(http)
             assertEquals(http.requests.size, http.closed)
             val allFine = path.all { HostAllowlist.isAllowed(it) } && path.size <= Redirects.MAX_HOPS + 1
             assertEquals(allFine && last == 200, outcome is Outcome.Ok, "$path → $outcome")

@@ -20,5 +20,4 @@ object TestTags {
 
     /** 更新页上"现在进行到哪了"的那一块。 */
     const val UPDATE_STATUS: String = "update_status"
-    const val UPDATE_TOKEN_FIELD: String = "update_token_field"
 }

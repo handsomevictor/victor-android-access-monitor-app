@@ -200,8 +200,8 @@ class ReleaseParserTest {
             val parsed = ReleaseParser.parse(broken)
             if (parsed is ParsedRelease.Ok) {
                 // 改坏以后还能读出来的，下载地址一定还在 api.github.com 上。
-                assertTrue(HostAllowlist.mayCarryToken(parsed.release.apk.apiUrl))
-                assertTrue(HostAllowlist.mayCarryToken(parsed.release.checksum.apiUrl))
+                assertTrue(HostAllowlist.isApiHost(parsed.release.apk.apiUrl))
+                assertTrue(HostAllowlist.isApiHost(parsed.release.checksum.apiUrl))
             }
         }
     }

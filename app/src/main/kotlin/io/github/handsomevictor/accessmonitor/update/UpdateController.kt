@@ -45,10 +45,10 @@ sealed interface UpdateStatus {
 class UpdateBackend(
     /** 现在装着的本 App。读不到返回 null。 */
     val installed: () -> ApkFacts?,
-    /** 问 GitHub 最新的发布。参数是 token（没有就是 null）。 */
-    val latest: (token: String?) -> Outcome<Release>,
-    /** 下载并校验。参数: token、哪次发布、现在装着的、要不要继续、进度。 */
-    val fetch: (token: String?, release: Release, installed: ApkFacts, keepGoing: () -> Boolean, onProgress: (Long) -> Unit) -> Outcome<File>,
+    /** 问 GitHub 最新的发布。 */
+    val latest: () -> Outcome<Release>,
+    /** 下载并校验。参数: 哪次发布、现在装着的、要不要继续、进度。 */
+    val fetch: (release: Release, installed: ApkFacts, keepGoing: () -> Boolean, onProgress: (Long) -> Unit) -> Outcome<File>,
     /** 删掉下载下来的文件。 */
     val clear: () -> Unit,
 )
@@ -59,7 +59,6 @@ class UpdateBackend(
  * - 同一时间只做一件事。正在检查、下载、安装时，再点"检查"或"下载"不起作用。
  * - 只在两种时候联网: 用户点了按钮；或者 App 进入前台、设置里开着自动检查、并且距上次检查超过 24 小时。没有后台任务。
  * - 自动检查失败时不打扰用户（状态回到"还没检查过"）。用户自己点的检查失败了才显示原因。
- * - token 每次要用时现读，不留在这个对象里。
  *
  * @param supported 这个版本有没有应用内更新（只有正式版有）。没有时所有函数什么都不做。
  * @param autoCheck 设置里"打开 App 时自动检查"开没开。
@@ -146,18 +145,13 @@ class UpdateController(
     private suspend fun runCheck(manual: Boolean) {
         val before = current.value
         current.value = UpdateStatus.Checking
-        val outcome: Outcome<UpdateCheck> = try {
-            val token = store.token()
-            withContext(io) {
-                val version = backend.installed()?.let { AppVersion.ofVersionCode(it.versionCode) }
-                    ?: return@withContext Outcome.Failed(UpdateFailure.UNREADABLE_APK)
-                when (val latest = backend.latest(token)) {
-                    is Outcome.Ok -> Outcome.Ok(UpdateCheck.of(version, latest.value))
-                    is Outcome.Failed -> latest
-                }
+        val outcome: Outcome<UpdateCheck> = withContext(io) {
+            val version = backend.installed()?.let { AppVersion.ofVersionCode(it.versionCode) }
+                ?: return@withContext Outcome.Failed(UpdateFailure.UNREADABLE_APK)
+            when (val latest = backend.latest()) {
+                is Outcome.Ok -> Outcome.Ok(UpdateCheck.of(version, latest.value))
+                is Outcome.Failed -> latest
             }
-        } catch (_: IOException) {
-            Outcome.Failed(UpdateFailure.STORAGE)
         }
         // GitHub 给了答复（不管是什么）就算查过一次。连不上不算: 下次打开再试。
         val answered = outcome is Outcome.Ok || (outcome as Outcome.Failed).failure != UpdateFailure.NO_NETWORK
@@ -181,14 +175,9 @@ class UpdateController(
         current.value = UpdateStatus.Downloading(release, 0)
         val running = currentCoroutineJob()
         try {
-            val token = try {
-                store.token()
-            } catch (_: IOException) {
-                null
-            }
             val fetched = withContext(io) {
                 val installed = backend.installed() ?: return@withContext Outcome.Failed(UpdateFailure.UNREADABLE_APK)
-                backend.fetch(token, release, installed, { running.isActive }) { bytes ->
+                backend.fetch(release, installed, { running.isActive }) { bytes ->
                     current.value = UpdateStatus.Downloading(release, bytes)
                 }
             }

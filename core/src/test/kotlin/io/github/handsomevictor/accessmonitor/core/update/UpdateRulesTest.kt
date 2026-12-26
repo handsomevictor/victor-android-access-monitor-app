@@ -2,14 +2,12 @@ package io.github.handsomevictor.accessmonitor.core.update
 
 import io.github.handsomevictor.accessmonitor.core.testing.PropTest
 import io.kotest.property.Arb
-import io.kotest.property.arbitrary.boolean
 import io.kotest.property.arbitrary.element
 import io.kotest.property.arbitrary.int
 import io.kotest.property.arbitrary.long
 import io.kotest.property.arbitrary.orNull
 import io.kotest.property.arbitrary.string
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -22,36 +20,40 @@ class UpdateRulesTest {
 
     @Test
     fun `200 不是失败`() {
-        assertNull(HttpStatus.failure(200, hasToken = false, rateLimitRemaining = null))
-        assertNull(HttpStatus.failure(200, hasToken = true, rateLimitRemaining = 0))
+        assertNull(HttpStatus.failure(200, rateLimitRemaining = null))
+        assertNull(HttpStatus.failure(200, rateLimitRemaining = 0))
     }
 
     @Test
-    fun `没带 token 时 401 403 404 都提示要填 token`() {
-        for (status in listOf(401, 403, 404)) {
-            assertEquals(UpdateFailure.TOKEN_NEEDED, HttpStatus.failure(status, hasToken = false, rateLimitRemaining = 50))
+    fun `404 算没有发布，剩余次数是多少都一样`() {
+        for (remaining in listOf(null, 0L, 50L)) {
+            assertEquals(UpdateFailure.NO_RELEASE, HttpStatus.failure(404, rateLimitRemaining = remaining), "$remaining")
         }
     }
 
     @Test
-    fun `带了 token 时 401 403 404 都提示 token 不对`() {
-        for (status in listOf(401, 403, 404)) {
-            assertEquals(UpdateFailure.TOKEN_REJECTED, HttpStatus.failure(status, hasToken = true, rateLimitRemaining = 50))
+    fun `401 和 403 算被拒绝`() {
+        for (status in listOf(401, 403)) {
+            for (remaining in listOf(null, 50L)) {
+                assertEquals(UpdateFailure.REFUSED, HttpStatus.failure(status, rateLimitRemaining = remaining), "$status $remaining")
+            }
         }
+        // 只有 403 用剩余次数表示限流，401 不看它。
+        assertEquals(UpdateFailure.REFUSED, HttpStatus.failure(401, rateLimitRemaining = 0))
     }
 
     @Test
-    fun `次数用完按限流提示，不说成 token 的问题`() {
-        for (hasToken in listOf(true, false)) {
-            assertEquals(UpdateFailure.RATE_LIMITED, HttpStatus.failure(403, hasToken, rateLimitRemaining = 0))
-            assertEquals(UpdateFailure.RATE_LIMITED, HttpStatus.failure(429, hasToken, rateLimitRemaining = null))
+    fun `次数用完按限流提示，不说成被拒绝`() {
+        assertEquals(UpdateFailure.RATE_LIMITED, HttpStatus.failure(403, rateLimitRemaining = 0))
+        for (remaining in listOf(null, 0L, 50L)) {
+            assertEquals(UpdateFailure.RATE_LIMITED, HttpStatus.failure(429, rateLimitRemaining = remaining), "$remaining")
         }
     }
 
     @Test
     fun `别的状态码都算服务器的错误`() {
         for (status in listOf(100, 201, 204, 304, 400, 410, 500, 502, 503, 999, 0, -1)) {
-            assertEquals(UpdateFailure.SERVER_ERROR, HttpStatus.failure(status, hasToken = false, rateLimitRemaining = null), "$status")
+            assertEquals(UpdateFailure.SERVER_ERROR, HttpStatus.failure(status, rateLimitRemaining = null), "$status")
         }
     }
 
@@ -95,27 +97,6 @@ class UpdateRulesTest {
     }
 
     @Test
-    fun `token 只发给 api github com`() {
-        assertEquals("Bearer example", Redirects.authorization(api, "example"))
-        for (url in listOf(
-            "https://github.com/example/example",
-            "https://objects.githubusercontent.com/file",
-            "https://release-assets.githubusercontent.com/file",
-            "https://evil.example/",
-            "http://api.github.com/",
-            "https://api.github.com.evil.example/",
-        )) {
-            assertNull(Redirects.authorization(url, "example"), url)
-        }
-    }
-
-    @Test
-    fun `没有 token 就不带`() {
-        assertNull(Redirects.authorization(api, null))
-        assertNull(Redirects.authorization(api, ""))
-    }
-
-    @Test
     fun `PT-39 任意的跳转地址，要么得到白名单里的地址，要么中止`() {
         val hosts = Arb.element(HostAllowlist.HOSTS.toList() + listOf("evil.example", "api.github.com.evil.example", "localhost"))
         val schemes = Arb.element("https", "http", "ftp", "HTTPS")
@@ -126,11 +107,7 @@ class UpdateRulesTest {
                 } catch (_: HostNotAllowedException) {
                     null
                 }
-                if (next != null) {
-                    assertTrue(HostAllowlist.isAllowed(next), next)
-                    // 跳转以后只有回到 api.github.com 才带 token。
-                    assertEquals(HostAllowlist.mayCarryToken(next), Redirects.authorization(next, "example") != null)
-                }
+                if (next != null) assertTrue(HostAllowlist.isAllowed(next), next)
             }
         }
     }
@@ -207,11 +184,17 @@ class UpdateRulesTest {
 
     @Test
     fun `PT-41 任意的状态码都归到一种结果里，只有 200 算成功`() {
-        PropTest.forAll(Arb.int(-10..700), Arb.boolean(), Arb.long(0L..5L).orNull()) { status, hasToken, remaining ->
-            val failure = HttpStatus.failure(status, hasToken, remaining)
+        val fromStatus = setOf(
+            UpdateFailure.NO_RELEASE,
+            UpdateFailure.REFUSED,
+            UpdateFailure.RATE_LIMITED,
+            UpdateFailure.SERVER_ERROR,
+        )
+        PropTest.forAll(Arb.int(-10..700), Arb.long(0L..5L).orNull()) { status, remaining ->
+            val failure = HttpStatus.failure(status, remaining)
             assertEquals(status == 200, failure == null)
-            if (hasToken) assertFalse(failure == UpdateFailure.TOKEN_NEEDED)
-            if (!hasToken) assertFalse(failure == UpdateFailure.TOKEN_REJECTED)
+            if (failure != null) assertTrue(failure in fromStatus, "$status → $failure")
+            assertEquals(status == 404, failure == UpdateFailure.NO_RELEASE)
         }
     }
 }

@@ -6,8 +6,8 @@ import java.net.URISyntaxException
 /**
  * 更新器怎么跟跳转（docs/RELEASE.md 的"规则"）。
  *
- * 网络层不让系统自动跟跳转: 每一跳都先过这里，确认新地址在白名单里，并且重新决定这一跳能不能带 token。
- * 下载安装包时 GitHub 会把请求从 `api.github.com` 跳到存文件的主机，token 不能跟着过去。
+ * 网络层不让系统自动跟跳转: 每一跳都先过这里，确认新地址在白名单里。
+ * 下载安装包时 GitHub 会把请求从 `api.github.com` 跳到存文件的主机，那个地址来自网络，不能不查就跟。
  */
 object Redirects {
 
@@ -34,8 +34,4 @@ object Redirects {
         }
         return HostAllowlist.requireAllowed(target.toString()).toString()
     }
-
-    /** 发给 [url] 的请求要不要带 token: 只有 `api.github.com` 可以，并且得有一个合规矩的 token（[TokenRules]）。 */
-    fun authorization(url: String, token: String?): String? =
-        if (token != null && TokenRules.isValid(token) && HostAllowlist.mayCarryToken(url)) "Bearer $token" else null
 }

@@ -50,15 +50,12 @@ sealed interface Outcome<out T> {
  *
  * 它保证的事:
  * - 每一个请求、每一跳跳转，发出去之前都过 [HostAllowlist]。白名单之外的地址一个字节都不发。
- * - token 只放在发给 `api.github.com` 的请求头里。每一跳重新决定带不带，跳到别的主机时不带。
+ * - 请求头只有 `Accept`、`User-Agent` 和接口版本，不带任何凭证。
  * - 读多少有上限: 发布信息、校验文件、安装包都不会无限读下去。
- * - 任何失败都变成一个 [UpdateFailure]，不往外抛异常。token 不出现在任何返回值和异常信息里。
- *
- * @param token 现在保存着的 token，没有就返回 null。每次操作只读一次。
+ * - 任何失败都变成一个 [UpdateFailure]，不往外抛异常。
  */
 class UpdateClient(
     private val transport: HttpTransport,
-    private val token: () -> String?,
     private val latestUrl: String = UpdateSource.LATEST_RELEASE_URL,
 ) {
 
@@ -109,7 +106,6 @@ class UpdateClient(
      * 读响应体时断了（[IOException]）算连不上。
      */
     private fun <T> request(url: String, accept: String, onOk: (HttpResponse) -> Outcome<T>): Outcome<T> {
-        val secret = token()?.takeIf { it.isNotEmpty() }
         var current = try {
             HostAllowlist.requireAllowed(url).toString()
         } catch (_: HostNotAllowedException) {
@@ -117,9 +113,8 @@ class UpdateClient(
         }
         // 第一次请求加上最多 MAX_HOPS 次跳转。
         repeat(Redirects.MAX_HOPS + 1) {
-            val authorization = Redirects.authorization(current, secret)
             val response = try {
-                transport.get(current, headers(current, accept, authorization))
+                transport.get(current, headers(current, accept))
             } catch (_: IOException) {
                 return Outcome.Failed(UpdateFailure.NO_NETWORK)
             } catch (_: HostNotAllowedException) {
@@ -139,9 +134,9 @@ class UpdateClient(
                     return@use
                 }
                 val failure = when {
-                    // 存文件的主机不认 token，它出的错和 token 无关。
-                    !HostAllowlist.mayCarryToken(current) -> if (status == HTTP_OK) null else UpdateFailure.SERVER_ERROR
-                    else -> HttpStatus.failure(status, authorization != null, response.header("x-ratelimit-remaining")?.trim()?.toLongOrNull())
+                    // 状态码的细分只对接口主机有意义: 存文件的主机的 404、403 说的不是"没有发布"或者"被拒绝"。
+                    !HostAllowlist.isApiHost(current) -> if (status == HTTP_OK) null else UpdateFailure.SERVER_ERROR
+                    else -> HttpStatus.failure(status, response.header("x-ratelimit-remaining")?.trim()?.toLongOrNull())
                 }
                 if (failure != null) return Outcome.Failed(failure)
                 return try {
@@ -155,11 +150,10 @@ class UpdateClient(
         return Outcome.Failed(UpdateFailure.HOST_NOT_ALLOWED)
     }
 
-    private fun headers(url: String, accept: String, authorization: String?): Map<String, String> = buildMap {
+    private fun headers(url: String, accept: String): Map<String, String> = buildMap {
         put("Accept", accept)
         put("User-Agent", USER_AGENT)
-        if (HostAllowlist.mayCarryToken(url)) put("X-GitHub-Api-Version", API_VERSION)
-        if (authorization != null) put("Authorization", authorization)
+        if (HostAllowlist.isApiHost(url)) put("X-GitHub-Api-Version", API_VERSION)
     }
 
     /** 最多读 [max] 个字节。内容比这多就返回 null。 */
