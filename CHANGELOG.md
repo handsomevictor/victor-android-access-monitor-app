@@ -6,7 +6,7 @@ What changed in each version of Access Monitor. Newest first.
 - The section for a version is what the release page and the in-app update screen show as release notes.
 - A section without a date has not been released yet.
 
-## 0.1.0
+## 0.1.0 - 2026-12-26
 
 First version. Read-only: it looks at other apps and never changes them.
 
@@ -17,5 +17,5 @@ First version. Read-only: it looks at other apps and never changes them.
 - Snapshots: the app records the state when it is opened and in a background job every 6 hours (only when the device is idle and the battery is not low), so that changes show up over time. No foreground service, no wake locks, no alarms.
 - Setup: a four-step guide for the two grants the app needs (usage access, and one read-only permission granted once over ADB) and optional notifications. Every step can be skipped.
 - Settings: grant status, scheduled snapshots on or off, data retention, storage used, trusted alerts, theme, language (English and Simplified Chinese), diagnostics, about.
-- Updates: the app can check GitHub for a newer version, download it, verify it (SHA-256, package name, version and signing certificate) and hand it to the system installer, which asks for confirmation. Checking happens when you ask, or when the app is opened at most once every 24 hours; that automatic check can be turned off. While the source repository is private, a read-only access token can be stored, encrypted on the phone.
+- Updates: the app can check GitHub for a newer version, download it, verify it (SHA-256, package name, version and signing certificate) and hand it to the system installer, which asks for confirmation. Checking happens when you ask, or when the app is opened at most once every 24 hours; that automatic check can be turned off. No account or token is needed. A read-only access token can optionally be stored, encrypted on the phone; it only matters for a private repository.
 - Everything the app records stays on the phone. It goes online only to check for and download its own updates. No analytics, no crash reporting, no ads.

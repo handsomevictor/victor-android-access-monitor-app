@@ -7,9 +7,23 @@
 - **宁可少报，不可误报。** 事实全部给你看，但只有把握大的情况才算“提示”。
 - **省电。** 没有常驻后台。每 6 小时在手机空闲时拍一次快照，全天耗电目标不超过 0.5%。
 
-> 状态：开发中。第一个正式版还没发布；发布以后在 [Releases](https://github.com/handsomevictor/victor-android-access-monitor-app/releases) 下载。
+> 状态：第一个版本已发布，在 [Releases](https://github.com/handsomevictor/victor-android-access-monitor-app/releases/latest) 下载，安装方法见下面的“安装”。还在继续开发。
 >
-> English: a read-only Android app that shows which permissions every app holds, what sensitive data it actually accessed, and how much it uploads in the background. Everything stays on the phone. Work in progress; an English README comes with the 1.0 release.
+> English: a read-only Android app that shows which permissions every app holds, what sensitive data it actually accessed, and how much it uploads in the background. Everything stays on the phone. Download the signed APK from [Releases](https://github.com/handsomevictor/victor-android-access-monitor-app/releases/latest) (Android 14 or newer). Still under development; an English README comes with the 1.0 release.
+
+## 安装
+
+需要 Android 14 或更新的手机。App 不在应用商店里，安装包在这个仓库的发布页。
+
+1. 用手机的浏览器打开 [发布页](https://github.com/handsomevictor/victor-android-access-monitor-app/releases/latest)。
+2. 在 Assets 里点 `access-monitor-<版本号>.apk`，下载。
+3. 点开下载好的文件。系统提示“不允许安装未知来源的应用”时，点“设置”，给浏览器打开“允许安装”，再返回。
+4. 点“安装”，装好后打开，跟着四步引导走。
+
+- 也可以用电脑装：手机打开 USB 调试，连上电脑，运行 `adb install access-monitor-<版本号>.apk`。
+- 引导的第 3 步（访问记录）要在电脑上运行一条 ADB 命令，只需要一次。没有电脑可以跳过，其他功能照常用。
+- 以后的更新在 App 的 设置 → 更新 里。
+- 详细的步骤、怎么核对安装包是不是原版，见 [使用说明的“安装”](docs/USER_GUIDE.md#安装)。
 
 ## 它想解决的三件事
 
