@@ -133,13 +133,6 @@ class RuleEngine(
         }
         .distinct()
 
-    /** 新旧两次都读到了签名，并且没有一个共同的签名者。摘要是十六进制，不分大小写。 */
-    private fun signerReplaced(old: Set<String>, new: Set<String>): Boolean {
-        if (old.isEmpty() || new.isEmpty()) return false
-        val before = old.mapTo(HashSet()) { it.lowercase() }
-        return new.none { it.lowercase() in before }
-    }
-
     private fun special(facts: AppFacts, type: SpecialAccessType): List<Evidence> =
         if (type in facts.state.specialAccess) listOf(Evidence.Special(type)) else emptyList()
 
@@ -391,4 +384,15 @@ class RuleEngine(
         val BACKGROUND_SENSITIVE: Set<DataCategory> =
             setOf(DataCategory.LOCATION, DataCategory.CAMERA, DataCategory.MICROPHONE)
     }
+}
+
+/**
+ * 新旧两次都读到了签名，并且没有一个共同的签名者。摘要是十六进制，不分大小写。
+ *
+ * 规则 R04 和动态页用同一个判断: 动态页标成严重的，正好是 R04 会提示的那些。
+ */
+internal fun signerReplaced(old: Set<String>, new: Set<String>): Boolean {
+    if (old.isEmpty() || new.isEmpty()) return false
+    val before = old.mapTo(HashSet()) { it.lowercase() }
+    return new.none { it.lowercase() in before }
 }

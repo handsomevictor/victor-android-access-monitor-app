@@ -21,6 +21,7 @@
 - `diff`: `SnapshotDiff.diff(old, new): List<ChangeEvent>`，比较"状态"（基本信息、权限、特殊权限），结果无损。`OpTimeline`: 比较前后两次的访问记录，推断时间线上的点（方案 H2）和"首次后台访问"。都是纯函数。
 - `catalog`: 已知组件清单、系统核心组件名单、应用商店名单、操作名到类别的映射、操作和权限的对应表（给规则 R19 用）、权限名到类别的映射（`PermissionCatalog`，界面按类别筛选和分组用）。
 - `detail`: 详情页"权限"分区的内容（`PermissionSections`）: 把一个 App 的权限和访问记录按类别分组。每项权限正好出现一次；访问记录挂在对应的权限上，没有对应权限的（没申请那个权限，或者像剪贴板那样本来就不需要权限）单独列。
+- `feed`: 动态页的内容（`FeedEntries`）。把数据库里的变化记录整理成一行一行: 同一次检查里同一个 App 同一种权限变化合成一行；应用信息的变化拆成"改了名称、桌面图标、安装来源"；签名的变化分成"整个换了（和规则 R04 用同一个判断）、有增减、第一次读到、没读到"；没有可说的记录（只有签名不同的那条基本信息变化，签名另有一条）不出现。还负责从记录里找出已经卸载的 App 的名称，以及一个时间算哪一天。纯函数。
 - `list`: 应用列表的一行（`AppListItem`）和筛选、排序（`AppList`）。纯函数: 分不出先后时按名称再按包名，所以结果和输入的顺序无关。
 - `parse`: `appops` 和 `dumpsys` 文本的解析器（用不到就不实现）。
 - `net`: IPv4 / IPv6 / TCP / UDP 头的解析和改写、校验和、DNS 报文解析、TLS ClientHello 的 SNI 提取、HTTP Host 提取、NAT 会话表。
@@ -155,12 +156,13 @@
 - 界面代码在 `app/.../ui/` 下:
   - `theme/`: 主题（内置配色、严重程度的颜色、圆角、间距）。主题包在最外层（`MainActivity`），页面自己不包。
   - `nav/`: `Route`（能去的每个页面）和 `Navigator`（"现在在哪、按返回去哪"，就是一个列表）。规则: 列表第一个永远是总览；选别的标签时列表是 [总览, 那个标签]，所以系统的返回手势不需要特殊处理。导航状态存成字符串，App 被系统回收再回来能回到原来的页面。
-  - `shell/`: 外壳（底部四个标签加 Navigation 3 的 `NavDisplay`）和还没做的那几个页面。
+  - `shell/`: 外壳（底部四个标签加 Navigation 3 的 `NavDisplay`）。`Pages.kt` 把每个页面接上它的 ViewModel 和导航；还没做的两个页面（总览、抓包）也在这里，各是一个整页的空状态，写着以后是什么。
   - `apps/`: 应用页。`AppsViewModel` 把仓库的 `appList()`、各数据源读不读得到、筛选条件、排序、刷新状态合成一个 `AppsUiState`（筛选和排序在后台线程上算）；`AppsScreen` 只管显示。搜索框里的文字单独放（`query`），打字时立刻显示，不等列表算完。
   - `detail/`: 应用详情页。`AppDetailViewModel` 整个 App 只有一个，`show(包名)` 决定看哪个 App；它把仓库的基本信息、访问情况、提示、各数据源读不读得到合成一个 `AppDetailUiState`。换 App 时它手里还是上一个 App 的内容，页面按状态里的包名判断是不是自己要的（不是就显示加载中）。`AppDetailScreen` 只管显示；哪些地方展开是页面自己记的。`DetailText` 把数据写成句子（权限状态、访问记录、每种依据），是普通函数，直接测。
+  - `feed/`: 动态页。`FeedViewModel` 把仓库的变化记录（`feed()`，最近 500 条；只看一个 App 时另读它自己的 `feedOf()`）、已装的 App、有没有刷新过、已装的 App 读不读得到、筛选条件、刷新状态合成一个 `FeedUiState`（整理、分组、筛选在后台线程上算，用 `:core` 的 `FeedEntries`）。筛选条件放在 ViewModel 里，转屏和切标签都不丢。`FeedScreen` 只管显示: 标题和筛选标签固定，下面是按天分组的 `LazyColumn`；没有内容时按"还在加载 / 没检查过 / 检查过没有变化 / 筛选以后没有"分开显示。`FeedText` 把一条变化写成一句话、把时间写成"今天、昨天、日期"，是普通函数，直接测；权限和特殊权限的名称用 `DetailText` 的那一套。
   - `onboarding/`: 首次引导（`OnboardingScreen`，四步，只管显示）和"授权缺失"的横幅（`GrantBanner`、`MissingGrants`）。引导页接上授权状态和系统界面的那一层在 `shell/Pages.kt` 的 `OnboardingPage`: 走到第几步由页面自己记；打开系统设置、申请通知权限、复制命令都在那里。
   - `icons/`: 自己画的线条图标（没有引入图标库）。
-  - `components/`: 通用组件。页面的框（`PageScaffold`）、列表项（`ListRow`，一组连在一起像一个圆角容器）、分区标题、提示标记（`SeverityBadge`）、横幅、空状态、出错、骨架屏，以及"读不到"的说明（`UnreadableNote`）。
+  - `components/`: 通用组件。页面的框（`PageScaffold`）、列表项（`ListRow`，一组连在一起像一个圆角容器）、分区标题、提示标记（`SeverityBadge`）、小标签（`Tag`）、横幅、空状态、出错、骨架屏，以及"读不到"的说明（`UnreadableNote`）。空状态有两种: 列表里的一句话（`EmptyState`），和整页的（`EmptyPage`: 图标、标题、一两句说明，放在中间偏上，内容比一屏高时能滚动）。
 - 每个页面: `Screen`（无状态的 Composable）+ `ViewModel`（暴露一个 `StateFlow<UiState>`）+ `UiState`（不可变，标了 `@Immutable`）。
 - 传给页面的状态整个是一个标了 `@Immutable` 的 data class（里面的列表建好以后不再改），让 Compose 能跳过重组。没有引入 `kotlinx.collections.immutable`: 靠这条约定就够了，不为它多一个依赖。
 - `AppContainer`: 在 `Application` 里创建，手写依赖组装。`ViewModel` 通过工厂拿依赖。

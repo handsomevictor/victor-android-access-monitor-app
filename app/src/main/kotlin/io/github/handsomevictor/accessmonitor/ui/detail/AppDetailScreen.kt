@@ -19,12 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,6 +67,7 @@ import io.github.handsomevictor.accessmonitor.ui.components.PageScaffold
 import io.github.handsomevictor.accessmonitor.ui.components.SectionTitle
 import io.github.handsomevictor.accessmonitor.ui.components.SeverityBadge
 import io.github.handsomevictor.accessmonitor.ui.components.SkeletonList
+import io.github.handsomevictor.accessmonitor.ui.components.Tag
 import io.github.handsomevictor.accessmonitor.ui.components.UnreadableNote
 import io.github.handsomevictor.accessmonitor.ui.components.isLargeText
 import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
@@ -282,14 +281,6 @@ private fun Summary(summary: DetailSummary, removed: Boolean, accessUnreadable: 
                 )
             }
         }
-    }
-}
-
-/** 小标签: 圆角 8dp（docs/DESIGN.md）。 */
-@Composable
-private fun Tag(text: String) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(8.dp)) {
-        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = Spacing.s, vertical = Spacing.xs))
     }
 }
 

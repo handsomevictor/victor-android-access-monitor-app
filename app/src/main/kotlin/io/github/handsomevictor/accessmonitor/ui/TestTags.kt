@@ -13,6 +13,10 @@ object TestTags {
 
     /** 应用列表里的每一行都叫这个名字。 */
     const val APP_ROW: String = "app_row"
+    const val FEED_LIST: String = "feed_list"
+
+    /** 动态页里的每一条变化都叫这个名字。 */
+    const val FEED_ROW: String = "feed_row"
     const val DETAIL_LIST: String = "detail_list"
     const val DETAIL_SUMMARY: String = "detail_summary"
     const val ONBOARDING: String = "onboarding"

@@ -15,9 +15,10 @@
     <string name="loading">正在加载</string>
     <string name="settings_title">设置</string>
     <string name="settings_diag_summary">检查每个数据源读不读得到</string>
-    <string name="overview_later">总览在后面的版本里加上。现在可以先到“应用”里看每个应用能做什么。</string>
-    <string name="feed_later">安装、更新、权限变化这些记录以后会列在这里。记录本身已经在做了。</string>
-    <string name="capture_later">查看每个应用连到了哪些服务器，在后面的版本里加上。</string>
+    <string name="overview_later_title">总览还没做好</string>
+    <string name="overview_later">以后这里会让你一眼看到哪些事值得留意。现在可以先到“应用”里看每个应用能做什么。</string>
+    <string name="capture_later_title">抓包还没做好</string>
+    <string name="capture_later">以后可以在这里看每个应用连到了哪些服务器。会在后面的版本里加上。</string>
 
     <!-- 应用页 -->
     <string name="apps_search_hint">搜索应用</string>
@@ -76,6 +77,52 @@
     <string name="category_screen_capture">录屏</string>
     <string name="category_overlay">悬浮窗</string>
     <string name="category_notifications">通知内容</string>
+
+    <!-- 动态页 -->
+    <string name="feed_today">今天</string>
+    <string name="feed_yesterday">昨天</string>
+    <string name="feed_kind_install">安装和卸载</string>
+    <string name="feed_kind_update">更新</string>
+    <string name="feed_kind_permission">权限</string>
+    <string name="feed_kind_signature">签名</string>
+    <string name="feed_kind_background">后台访问</string>
+    <string name="feed_kind_info">应用信息</string>
+    <string name="feed_app_all">全部应用</string>
+    <string name="feed_app_pick">只看一个应用</string>
+    <string name="feed_app_removed">%1$s（已卸载）</string>
+    <string name="feed_tag_removed">已卸载</string>
+    <string name="feed_empty_title">还没有变化</string>
+    <string name="feed_empty">访问监控从安装那一刻开始记录变化。以后有应用安装、更新、权限变了，会出现在这里。</string>
+    <string name="feed_unchecked_title">还没有检查过</string>
+    <string name="feed_unchecked">访问监控还没有看过这台手机上的应用。往下拉，或者点“刷新”，现在检查一次。</string>
+    <string name="feed_no_match_title">没有符合条件的变化</string>
+    <string name="feed_no_match">换个筛选条件试试，或者清除筛选，看全部变化。</string>
+    <plurals name="feed_limit_note">
+        <item quantity="other">只显示最近的 %1$d 条变化。选一个应用可以看到它更早的记录。</item>
+    </plurals>
+    <string name="feed_installed">新安装（版本 %1$s）</string>
+    <string name="feed_removed">已卸载</string>
+    <string name="feed_updated">已更新：%1$s → %2$s</string>
+    <string name="feed_updated_same">已更新或重装，版本没变（%1$s）</string>
+    <string name="feed_renamed">名称从“%1$s”改成了“%2$s”</string>
+    <string name="feed_launcher_gone">桌面图标没有了</string>
+    <string name="feed_launcher_added">有了桌面图标</string>
+    <string name="feed_installer_changed">安装来源变成了 %1$s</string>
+    <string name="feed_installer_cleared">系统不再记录它的安装来源</string>
+    <string name="feed_info_other">应用的其他信息有变化</string>
+    <string name="feed_signature_replaced">签名换了（原来是 %1$s，现在是 %2$s）。新版本可能不是同一个开发者发布的。</string>
+    <string name="feed_signature_partial">签名者有增减（原来是 %1$s，现在是 %2$s）。至少有一个签名者没变。</string>
+    <string name="feed_signature_first">第一次读到签名：%1$s</string>
+    <string name="feed_signature_unread">这次没读到签名（原来是 %1$s）</string>
+    <string name="feed_perm_requested_granted">新申请并已授予：%1$s</string>
+    <string name="feed_perm_requested">新申请的权限：%1$s</string>
+    <string name="feed_perm_granted">新授予：%1$s</string>
+    <string name="feed_perm_revoked">被撤销：%1$s</string>
+    <string name="feed_perm_dropped">不再申请：%1$s</string>
+    <string name="feed_perm_other">权限的类型变了：%1$s</string>
+    <string name="feed_special_on">新开启：%1$s</string>
+    <string name="feed_special_off">已关闭：%1$s</string>
+    <string name="feed_background_first">第一次记录到后台访问：%1$s</string>
 
     <!-- 首次引导和授权状态 -->
     <string name="onboarding_step">第 %1$d 步，共 %2$d 步</string>

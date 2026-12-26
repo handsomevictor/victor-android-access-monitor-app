@@ -5,12 +5,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,13 +30,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /**
@@ -73,7 +83,7 @@ fun Banner(
     }
 }
 
-/** 空状态: 一句说明，可以带一个行动按钮。不用大插画。 */
+/** 列表里的空状态: 一句说明，可以带一个行动按钮。页面上还有别的内容时用；整页都空着时用 [EmptyPage]。 */
 @Composable
 fun EmptyState(text: String, modifier: Modifier = Modifier, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     Column(
@@ -83,6 +93,75 @@ fun EmptyState(text: String, modifier: Modifier = Modifier, actionLabel: String?
     ) {
         Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (actionLabel != null && onAction != null) FilledTonalButton(onClick = onAction) { Text(actionLabel) }
+    }
+}
+
+/**
+ * 整页的空状态: 一个图标、一句标题、一两句说明，可以带一个行动按钮。页面上没有别的内容时用。
+ *
+ * - 内容放在中间偏上（上面的空白占 [EMPTY_PAGE_TOP_SHARE]）: 正中间看起来偏低。
+ * - 能滚动: 字体放得很大、屏幕又矮时内容比一屏高。能滚动的东西也才接得住下拉刷新的手势。
+ * - 图标只是装饰，读屏时不读；标题读成一个标题。
+ */
+@Composable
+fun EmptyPage(
+    icon: ImageVector,
+    title: String,
+    text: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Column(
+        // 先占满再滚动: 里面那一列至少有一屏高，下面的排法才有"中间"可言。
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.xxl, vertical = Spacing.xl),
+        verticalArrangement = AboveCentre,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(modifier = Modifier.widthIn(max = EmptyPageMaxWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier.size(72.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
+            }
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = Spacing.xl).semantics { heading() },
+            )
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = Spacing.m),
+            )
+            if (actionLabel != null && onAction != null) {
+                FilledTonalButton(onClick = onAction, modifier = Modifier.padding(top = Spacing.xl)) { Text(actionLabel) }
+            }
+        }
+    }
+}
+
+/** 空状态上面的空白占全部空白的多少。 */
+const val EMPTY_PAGE_TOP_SHARE: Float = 0.36f
+
+/** 空状态的文字最宽这么多: 再宽一行太长，不好读。 */
+private val EmptyPageMaxWidth = 360.dp
+
+/** 竖着排: 把空白按 [EMPTY_PAGE_TOP_SHARE] 分到上面，其余在下面。内容比一屏高时从顶上开始。 */
+private val AboveCentre = object : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        var y = ((totalSize - sizes.sum()).coerceAtLeast(0) * EMPTY_PAGE_TOP_SHARE).roundToInt()
+        for (index in sizes.indices) {
+            outPositions[index] = y
+            y += sizes[index]
+        }
     }
 }
 

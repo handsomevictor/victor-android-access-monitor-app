@@ -153,8 +153,8 @@ class DetailText(private val resources: Resources) {
         is Evidence.PersistentSystemUid -> text(R.string.evidence_persistent_uid, evidence.sharedUserId)
     }
 
-    /** 签名摘要太长，句子里只写每个的前 [DIGEST_PREFIX] 位。完整的在"技术信息"里。 */
-    private fun digests(values: Set<String>): String =
+    /** 签名摘要太长，句子里只写每个的前 [DIGEST_PREFIX] 位。完整的在"技术信息"里。动态页写签名变化时也用它。 */
+    fun digests(values: Set<String>): String =
         values.sorted().joinToString(", ") { if (it.length > DIGEST_PREFIX) it.take(DIGEST_PREFIX) + "…" else it }
 
     companion object {

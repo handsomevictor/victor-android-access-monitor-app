@@ -119,13 +119,13 @@ class MainActivityTest {
             advance()
             assertEquals("走到最后一步还没完成", false, stored())
             tap("Done")
-            composeRule.onNodeWithText("The overview arrives in a later version.", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("The overview isn't ready yet").assertIsDisplayed()
             composeRule.onNode(hasText("Apps") and hasClickAction()).assertIsDisplayed()
             awaitDone()
             assertEquals(true, stored())
         }
         launch().use {
-            composeRule.onNodeWithText("The overview arrives in a later version.", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("The overview isn't ready yet").assertIsDisplayed()
             composeRule.onNodeWithText("Step 1 of 4").assertDoesNotExist()
         }
     }
@@ -135,7 +135,7 @@ class MainActivityTest {
         launch().use {
             composeRule.onNodeWithContentDescription("Back").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("The overview arrives in a later version.", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("The overview isn't ready yet").assertIsDisplayed()
             awaitDone()
             assertEquals(true, stored())
         }
@@ -146,7 +146,7 @@ class MainActivityTest {
         launch().use { scenario ->
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("The overview arrives in a later version.", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("The overview isn't ready yet").assertIsDisplayed()
             awaitDone()
         }
     }
@@ -191,7 +191,7 @@ class MainActivityTest {
         runBlocking { container.settings.update { it.copy(onboardingDone = true) } }
         launch(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_SELFCHECK, true)).use {
             composeRule.onNodeWithText("Diagnostics").assertIsDisplayed()
-            composeRule.onNodeWithText("The overview arrives in a later version.", substring = true).assertDoesNotExist()
+            composeRule.onNodeWithText("The overview isn't ready yet").assertDoesNotExist()
         }
     }
 

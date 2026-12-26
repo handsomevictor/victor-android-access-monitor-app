@@ -69,6 +69,7 @@ class AppShellTest {
         navigator: Navigator,
         grants: Grants? = null,
         apps: @Composable () -> Unit = { Text("apps page") },
+        feed: @Composable (ShellNav) -> Unit = { Text("feed page") },
         detail: @Composable (String) -> Unit = { packageName -> Text("detail of $packageName") },
     ) {
         composeRule.setContent {
@@ -77,6 +78,7 @@ class AppShellTest {
                     navigator = navigator,
                     runSelfCheck = { selfChecks++; report },
                     apps = { apps() },
+                    feed = { nav -> feed(nav) },
                     detail = { packageName, _ -> detail(packageName) },
                     onboarding = { step, _ -> Text("onboarding at $step") },
                     // 设置页用真的界面: 从它去别的页面的那几条路都要走得通。
@@ -241,7 +243,9 @@ class AppShellTest {
         show(Navigator())
         for (label in listOf("Overview", "Apps", "Activity", "Capture")) tab(label).assertIsDisplayed()
         tab("Overview").assertIsSelected()
-        composeRule.onNodeWithText("The overview arrives in a later version.", substring = true).assertIsDisplayed()
+        // 总览还没做: 一个居中的说明，写着这里以后是什么、现在可以去哪里看。
+        composeRule.onNodeWithText("The overview isn't ready yet").assertIsDisplayed()
+        composeRule.onNodeWithText("open the Apps tab", substring = true).assertIsDisplayed()
         assertEquals("没进诊断页就不跑诊断", 0, selfChecks)
     }
 
@@ -259,7 +263,30 @@ class AppShellTest {
         tab("Capture").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(Route.Overview, Route.Capture), navigator.backStack)
-        composeRule.onNodeWithText("Seeing which servers", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Capture isn't ready yet").assertIsDisplayed()
+        composeRule.onNodeWithText("which servers each app connects to", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `动态标签 - 显示动态页；从里面点一条变化进那个应用的详情，返回回到动态`() {
+        val navigator = Navigator()
+        show(navigator, feed = { nav -> TextButton(onClick = { nav.openApp("com.example.changed") }) { Text("feed page") } })
+
+        tab("Activity").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(Route.Overview, Route.Feed), navigator.backStack)
+        tab("Activity").assertIsSelected()
+
+        composeRule.onNodeWithText("feed page").performClick()
+        composeRule.waitForIdle()
+        assertEquals(Route.AppDetail("com.example.changed"), navigator.current)
+        composeRule.onNodeWithText("detail of com.example.changed").assertIsDisplayed()
+        assertFalse(navigator.showsTabs)
+
+        assertTrue(navigator.back())
+        composeRule.waitForIdle()
+        assertEquals(Route.Feed, navigator.current)
+        composeRule.onNodeWithText("feed page").assertIsDisplayed()
     }
 
     @Test

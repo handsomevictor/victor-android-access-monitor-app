@@ -55,6 +55,7 @@ fun AppShell(
     navigator: Navigator,
     runSelfCheck: suspend () -> SelfCheckReport,
     apps: @Composable (nav: ShellNav) -> Unit,
+    feed: @Composable (nav: ShellNav) -> Unit,
     detail: @Composable (packageName: String, nav: ShellNav) -> Unit,
     onboarding: @Composable (start: OnboardingStep, nav: ShellNav) -> Unit,
     settings: @Composable (nav: ShellNav) -> Unit,
@@ -105,7 +106,7 @@ fun AppShell(
                     OverviewPage(onSettings = { navigator.open(Route.Settings) }, notice = { overviewNotice(nav) })
                 }
                 entry<Route.Apps>(metadata = TabTransitions) { apps(nav) }
-                entry<Route.Feed>(metadata = TabTransitions) { FeedPage() }
+                entry<Route.Feed>(metadata = TabTransitions) { feed(nav) }
                 entry<Route.Capture>(metadata = TabTransitions) { CapturePage() }
                 entry<Route.Settings> { settings(nav) }
                 entry<Route.TrustList> { trustList(nav) }

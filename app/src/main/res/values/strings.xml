@@ -15,9 +15,10 @@
     <string name="loading">Loading</string>
     <string name="settings_title">Settings</string>
     <string name="settings_diag_summary">Check whether each data source can be read</string>
-    <string name="overview_later">The overview arrives in a later version. For now, the Apps tab shows what each app is allowed to do.</string>
-    <string name="feed_later">Installs, updates and permission changes will be listed here in a later version. They are already being recorded.</string>
-    <string name="capture_later">Seeing which servers each app connects to arrives in a later version.</string>
+    <string name="overview_later_title">The overview isn\'t ready yet</string>
+    <string name="overview_later">It will show at a glance what deserves your attention. For now, open the Apps tab to see what each app is allowed to do.</string>
+    <string name="capture_later_title">Capture isn\'t ready yet</string>
+    <string name="capture_later">It will show which servers each app connects to. It arrives in a later version.</string>
 
     <!-- 应用页 -->
     <string name="apps_search_hint">Search apps</string>
@@ -78,6 +79,53 @@
     <string name="category_screen_capture">Screen capture</string>
     <string name="category_overlay">Display over apps</string>
     <string name="category_notifications">Notification content</string>
+
+    <!-- 动态页 -->
+    <string name="feed_today">Today</string>
+    <string name="feed_yesterday">Yesterday</string>
+    <string name="feed_kind_install">Installs &amp; removals</string>
+    <string name="feed_kind_update">Updates</string>
+    <string name="feed_kind_permission">Permissions</string>
+    <string name="feed_kind_signature">Signature</string>
+    <string name="feed_kind_background">Background access</string>
+    <string name="feed_kind_info">App info</string>
+    <string name="feed_app_all">All apps</string>
+    <string name="feed_app_pick">Show one app</string>
+    <string name="feed_app_removed">%1$s (uninstalled)</string>
+    <string name="feed_tag_removed">Uninstalled</string>
+    <string name="feed_empty_title">No changes yet</string>
+    <string name="feed_empty">Access Monitor records changes from the moment it was installed. When an app is installed or updated, or its permissions change, it shows up here.</string>
+    <string name="feed_unchecked_title">Nothing checked yet</string>
+    <string name="feed_unchecked">Access Monitor hasn\'t looked at the apps on this phone yet. Pull down or tap Refresh to check now.</string>
+    <string name="feed_no_match_title">No changes match</string>
+    <string name="feed_no_match">Try different filters, or clear them to see every change.</string>
+    <plurals name="feed_limit_note">
+        <item quantity="one">Only the most recent change is shown.</item>
+        <item quantity="other">Only the most recent %1$d changes are shown. Pick an app to see more of its history.</item>
+    </plurals>
+    <string name="feed_installed">Newly installed (version %1$s)</string>
+    <string name="feed_removed">Uninstalled</string>
+    <string name="feed_updated">Updated from %1$s to %2$s</string>
+    <string name="feed_updated_same">Updated or reinstalled, still version %1$s</string>
+    <string name="feed_renamed">Renamed from “%1$s” to “%2$s”</string>
+    <string name="feed_launcher_gone">No longer has a home-screen icon</string>
+    <string name="feed_launcher_added">Now has a home-screen icon</string>
+    <string name="feed_installer_changed">Install source changed to %1$s</string>
+    <string name="feed_installer_cleared">The system no longer records where it was installed from</string>
+    <string name="feed_info_other">Other app details changed</string>
+    <string name="feed_signature_replaced">Signature replaced (was %1$s, now %2$s). The new version may not come from the same developer.</string>
+    <string name="feed_signature_partial">Signers added or removed (was %1$s, now %2$s). At least one signer is unchanged.</string>
+    <string name="feed_signature_first">Signature read for the first time: %1$s</string>
+    <string name="feed_signature_unread">The signature couldn\'t be read this time (it was %1$s)</string>
+    <string name="feed_perm_requested_granted">New permission, already granted: %1$s</string>
+    <string name="feed_perm_requested">New permission requested: %1$s</string>
+    <string name="feed_perm_granted">Newly granted: %1$s</string>
+    <string name="feed_perm_revoked">No longer granted: %1$s</string>
+    <string name="feed_perm_dropped">No longer requested: %1$s</string>
+    <string name="feed_perm_other">Permission type changed: %1$s</string>
+    <string name="feed_special_on">Turned on: %1$s</string>
+    <string name="feed_special_off">Turned off: %1$s</string>
+    <string name="feed_background_first">First background access on record: %1$s</string>
 
     <!-- 首次引导和授权状态 -->
     <string name="onboarding_step">Step %1$d of %2$d</string>

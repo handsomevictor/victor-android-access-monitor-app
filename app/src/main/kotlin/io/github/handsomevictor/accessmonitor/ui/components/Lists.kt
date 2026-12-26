@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -85,6 +86,7 @@ val RowIconSize: Dp = 40.dp
  *
  * 整行是一个可点的整体，读屏时读成一句话。
  *
+ * @param below 摘要下面再放一排东西（比如小标签）。可以没有。
  * @param trailingBelow 把右边的东西改放到文字下面。字体放得很大时用（见 [isLargeText]）: 不然它会把文字挤成很窄的一条。
  */
 @Composable
@@ -95,6 +97,7 @@ fun ListRow(
     summary: String? = null,
     summaryColor: Color = Color.Unspecified,
     leading: (@Composable () -> Unit)? = null,
+    below: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     trailingBelow: Boolean = false,
     onClick: (() -> Unit)? = null,
@@ -125,6 +128,7 @@ fun ListRow(
                         color = if (summaryColor == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else summaryColor,
                     )
                 }
+                if (below != null) Box(modifier = Modifier.padding(top = Spacing.s)) { below() }
                 if (trailing != null && trailingBelow) Box(modifier = Modifier.padding(top = Spacing.s)) { trailing() }
             }
             if (trailing != null && !trailingBelow) trailing()
@@ -169,4 +173,12 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
             .padding(start = Spacing.l, top = Spacing.xl, bottom = Spacing.s)
             .semantics { heading() },
     )
+}
+
+/** 小标签: 圆角 8dp（docs/DESIGN.md）。写一个事实（系统应用、已卸载），不带颜色的含义。 */
+@Composable
+fun Tag(text: String, modifier: Modifier = Modifier) {
+    Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.small) {
+        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = Spacing.s, vertical = Spacing.xs))
+    }
 }

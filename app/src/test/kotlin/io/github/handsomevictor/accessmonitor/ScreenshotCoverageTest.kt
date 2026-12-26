@@ -16,9 +16,9 @@ class ScreenshotCoverageTest {
 
     /** 每个页面的图名开头。新页面加在这里；没加的话下面的测试会报"不认识的图"。 */
     private val pages = listOf(
-        "onboarding", "apps", "detail", "settings", "trust", "about", "diagnostics", "components", "update",
-        // 外壳里的三个页面各算一个页面。
-        "shell_overview", "shell_feed", "shell_capture",
+        "onboarding", "apps", "feed", "detail", "settings", "trust", "about", "diagnostics", "components", "update",
+        // 外壳里还没做的两个页面各算一个页面。
+        "shell_overview", "shell_capture",
     )
 
     private val pattern = Regex("""^(.+)_(light|dark)_(en|zh)(_font200)?$""")

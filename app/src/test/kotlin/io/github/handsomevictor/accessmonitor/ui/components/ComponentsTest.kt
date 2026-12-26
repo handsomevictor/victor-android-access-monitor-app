@@ -3,7 +3,15 @@ package io.github.handsomevictor.accessmonitor.ui.components
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
+import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -96,6 +104,67 @@ class ComponentsTest {
         composeRule.onNodeWithText("Nothing here yet.").assertIsDisplayed()
         composeRule.onNodeWithText("Clear filters").performClick()
         assertEquals(1, actions)
+    }
+
+    @Test
+    fun `整页的空状态 - 标题读成标题，说明在下面；给了按钮才显示按钮`() {
+        var actions = 0
+        val withAction = mutableStateOf(false)
+        show {
+            EmptyPage(
+                icon = AppIcons.Feed,
+                title = "No changes yet",
+                text = "Changes show up here.",
+                actionLabel = if (withAction.value) "Refresh" else null,
+                onAction = { actions++ },
+            )
+        }
+        composeRule.onNode(hasText("No changes yet") and isHeading()).assertIsDisplayed()
+        composeRule.onNodeWithText("Changes show up here.").assertIsDisplayed()
+        composeRule.onNode(hasClickAction()).assertDoesNotExist()
+
+        withAction.value = true
+        composeRule.onNodeWithText("Refresh").performClick()
+        assertEquals(1, actions)
+    }
+
+    @Test
+    fun `整页的空状态 - 在中间偏上，左右居中`() {
+        show { EmptyPage(icon = AppIcons.Feed, title = "No changes yet", text = "Changes show up here.") }
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val title = composeRule.onNodeWithText("No changes yet").fetchSemanticsNode().boundsInRoot
+        val text = composeRule.onNodeWithText("Changes show up here.").fetchSemanticsNode().boundsInRoot
+        assertEquals("左右居中", root.center.x, title.center.x, 1f)
+        // 上面的空白比下面的少，但不是贴着顶。
+        val above = title.top - root.top
+        val below = root.bottom - text.bottom
+        assertTrue("上面 $above，下面 $below", above > root.height * 0.2f && above < below)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h320dp-xxhdpi", fontScale = 2.0f)
+    fun `整页的空状态 - 屏幕矮、字又大时能滚动，最后一句也看得到`() {
+        show {
+            EmptyPage(
+                icon = AppIcons.Feed,
+                title = "No changes yet",
+                text = "Access Monitor records changes from the moment it was installed. When an app is installed or updated, it shows up here.",
+                actionLabel = "Refresh",
+                onAction = {},
+            )
+        }
+        composeRule.onNodeWithText("Refresh").assertIsNotDisplayed()
+        composeRule.onNodeWithText("Refresh").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `列表项 - 摘要下面可以再放一排东西`() {
+        show {
+            ListRow(title = "Example app", summary = "Uninstalled", position = GroupPosition.ONLY, below = { Tag("Uninstalled app") }, onClick = {})
+        }
+        val summary = composeRule.onNodeWithText("Uninstalled", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val tag = composeRule.onNodeWithText("Uninstalled app", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(tag.top >= summary.bottom)
     }
 
     @Test

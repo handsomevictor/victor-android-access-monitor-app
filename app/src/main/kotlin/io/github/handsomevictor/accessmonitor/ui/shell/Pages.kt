@@ -17,18 +17,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,11 +52,15 @@ import io.github.handsomevictor.accessmonitor.ui.apps.AppsActions
 import io.github.handsomevictor.accessmonitor.ui.apps.AppsScreen
 import io.github.handsomevictor.accessmonitor.ui.apps.AppsViewModel
 import io.github.handsomevictor.accessmonitor.ui.components.Banner
+import io.github.handsomevictor.accessmonitor.ui.components.EmptyPage
 import io.github.handsomevictor.accessmonitor.ui.components.PageScaffold
 import io.github.handsomevictor.accessmonitor.ui.detail.AppDetailScreen
 import io.github.handsomevictor.accessmonitor.ui.detail.AppDetailUiState
 import io.github.handsomevictor.accessmonitor.ui.detail.AppDetailViewModel
 import io.github.handsomevictor.accessmonitor.ui.detail.DetailActions
+import io.github.handsomevictor.accessmonitor.ui.feed.FeedActions
+import io.github.handsomevictor.accessmonitor.ui.feed.FeedScreen
+import io.github.handsomevictor.accessmonitor.ui.feed.FeedViewModel
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingActions
 import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingScreen
@@ -79,20 +78,6 @@ import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
 import io.github.handsomevictor.accessmonitor.ui.theme.monospace
 import io.github.handsomevictor.accessmonitor.update.UpdateStatus
 
-/** 还没做的页面: 一段说明，告诉用户这里以后是什么。 */
-@Composable
-private fun NoticeBody(text: String, padding: PaddingValues) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(padding)
-            .padding(horizontal = Spacing.page, vertical = Spacing.s),
-    ) {
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
 @Composable
 fun OverviewPage(onSettings: () -> Unit, notice: @Composable () -> Unit = {}) {
     // 告诉系统"首页画完了"（启动基准的 timeToFullDisplay 量到这里）。
@@ -108,7 +93,12 @@ fun OverviewPage(onSettings: () -> Unit, notice: @Composable () -> Unit = {}) {
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             // "有新版本"的横幅（没有新版本时这里什么都不画）。
             notice()
-            NoticeBody(stringResource(R.string.overview_later), PaddingValues())
+            // 总览还没做: 说明这里以后是什么、现在可以去哪里看。
+            EmptyPage(
+                icon = AppIcons.Overview,
+                title = stringResource(R.string.overview_later_title),
+                text = stringResource(R.string.overview_later),
+            )
         }
     }
 }
@@ -172,14 +162,33 @@ fun AppsPage(viewModel: AppsViewModel, nav: ShellNav) {
     AppsScreen(state = state, query = viewModel.query, actions = actions)
 }
 
+/** 动态页接上 ViewModel。点一条变化去那个 App 的详情页。 */
 @Composable
-fun FeedPage() {
-    PageScaffold(title = stringResource(R.string.tab_feed), pinned = true) { padding -> NoticeBody(stringResource(R.string.feed_later), padding) }
+fun FeedPage(viewModel: FeedViewModel, nav: ShellNav) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val actions = remember(viewModel, nav) {
+        FeedActions(
+            onToggleKind = viewModel::toggleKind,
+            onSelectApp = viewModel::selectApp,
+            onClearFilters = viewModel::clearFilters,
+            onRefresh = viewModel::refresh,
+            onOpenApp = nav.openApp,
+        )
+    }
+    FeedScreen(state = state, actions = actions)
 }
 
+/** 抓包还没做: 说明这里以后是什么。 */
 @Composable
 fun CapturePage() {
-    PageScaffold(title = stringResource(R.string.tab_capture), pinned = true) { padding -> NoticeBody(stringResource(R.string.capture_later), padding) }
+    PageScaffold(title = stringResource(R.string.tab_capture), pinned = true) { padding ->
+        EmptyPage(
+            icon = AppIcons.Capture,
+            title = stringResource(R.string.capture_later_title),
+            text = stringResource(R.string.capture_later),
+            modifier = Modifier.padding(padding),
+        )
+    }
 }
 
 /**

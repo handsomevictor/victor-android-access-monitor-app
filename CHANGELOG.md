@@ -11,6 +11,7 @@ What changed in each version of Access Monitor. Newest first.
 - Setup: every setup page now says what the permission lets Access Monitor see, what it still can't do, what happens without it, and where to add it later. The access-records page says up front that it needs a computer and that the app works without it. The "Skip" button is now "Not now".
 - Settings: the first group is now "Permissions & setup". Each row opens the page that explains that permission, and a new "Setup guide" row shows the setup pages again from the start.
 - Updates: the access-token field is gone. The app never needed it to update from the public releases page.
+- Activity: the tab now lists what changed on the phone, newest first and grouped by day: apps installed, updated or removed, permissions requested, granted or revoked, special access turned on or off, signature changes (a replaced signature is marked) and the first background access to each kind of data. Filter by kind of change or show a single app; tap a change to open that app. The Overview and Capture tabs, which are not ready yet, now say so in the middle of the page.
 
 ## 0.1.1 - 2026-12-26
 

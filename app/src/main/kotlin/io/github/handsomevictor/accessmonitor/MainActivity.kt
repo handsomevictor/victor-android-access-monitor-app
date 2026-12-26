@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.handsomevictor.accessmonitor.data.settings.ThemeMode
 import io.github.handsomevictor.accessmonitor.ui.apps.AppsViewModel
 import io.github.handsomevictor.accessmonitor.ui.detail.AppDetailViewModel
+import io.github.handsomevictor.accessmonitor.ui.feed.FeedViewModel
 import io.github.handsomevictor.accessmonitor.ui.icons.LocalAppIconLoader
 import io.github.handsomevictor.accessmonitor.ui.nav.Navigator
 import io.github.handsomevictor.accessmonitor.ui.nav.Route
@@ -29,6 +30,7 @@ import io.github.handsomevictor.accessmonitor.ui.settings.UpdateViewModel
 import io.github.handsomevictor.accessmonitor.ui.shell.AppDetailPage
 import io.github.handsomevictor.accessmonitor.ui.shell.AppShell
 import io.github.handsomevictor.accessmonitor.ui.shell.AppsPage
+import io.github.handsomevictor.accessmonitor.ui.shell.FeedPage
 import io.github.handsomevictor.accessmonitor.ui.shell.OnboardingPage
 import io.github.handsomevictor.accessmonitor.ui.shell.SettingsPage
 import io.github.handsomevictor.accessmonitor.ui.shell.TrustListPage
@@ -51,6 +53,8 @@ class MainActivity : ComponentActivity() {
     private val appsViewModel: AppsViewModel by viewModels {
         AppsViewModel.factory(container.repository, container.refresher, container.grantMonitor)
     }
+    // 动态页的筛选也在这里面，转屏不丢。
+    private val feedViewModel: FeedViewModel by viewModels { FeedViewModel.factory(container.repository, container.refresher) }
     private val detailViewModel: AppDetailViewModel by viewModels { AppDetailViewModel.factory(container.repository) }
     private val settingsViewModel: SettingsViewModel by viewModels {
         SettingsViewModel.factory(
@@ -108,6 +112,7 @@ class MainActivity : ComponentActivity() {
                         navigator = navigator,
                         runSelfCheck = container::runSelfCheck,
                         apps = { nav -> AppsPage(viewModel = appsViewModel, nav = nav) },
+                        feed = { nav -> FeedPage(viewModel = feedViewModel, nav = nav) },
                         detail = { packageName, nav -> AppDetailPage(viewModel = detailViewModel, packageName = packageName, nav = nav) },
                         onboarding = { step, nav -> OnboardingPage(grants = container.grantMonitor, start = step, onClose = nav.back) },
                         settings = { nav -> SettingsPage(viewModel = settingsViewModel, nav = nav) },
