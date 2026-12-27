@@ -1,19 +1,29 @@
 package io.github.handsomevictor.accessmonitor
 
 import android.app.Application
+import android.app.NotificationManager
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.handsomevictor.accessmonitor.core.json.Json
 import io.github.handsomevictor.accessmonitor.core.json.JsonValue
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.data.diag.SelfCheck
+import io.github.handsomevictor.accessmonitor.data.notify.NotifyingSnapshot
+import io.github.handsomevictor.accessmonitor.data.refresh.RefreshOutcome
+import io.github.handsomevictor.accessmonitor.export.DocumentTarget
+import io.github.handsomevictor.accessmonitor.export.ExportResult
+import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 
 /** 依赖容器: 真的网关能接起来，诊断能跑完并把结果存下来。 */
 @RunWith(AndroidJUnit4::class)
@@ -42,5 +52,61 @@ class AppContainerTest {
         assertEquals(SelfCheck.toJson(report), text)
         assertTrue(Json.parse(text) is JsonValue.Obj)
         assertTrue("没有包名", !text.contains(app.packageName))
+    }
+
+    @Test
+    fun `定时快照要做的事 - 是带通知的那一个`() {
+        assertTrue((app as MonitorApp).container.snapshotWork is NotifyingSnapshot)
+    }
+
+    @Test
+    fun `导出 - 真的数据库和设置写成一个合法的文件，写到给的那个位置`() = runBlocking {
+        val container = (app as MonitorApp).container
+        check(container.snapshotWork.run().outcome is RefreshOutcome.Done)
+        container.settings.update { it.copy(notificationsEnabled = false) }
+
+        val uri = Uri.parse("content://com.example.documents/document/export")
+        val bytes = ByteArrayOutputStream()
+        shadowOf(app.contentResolver).registerOutputStream(uri, bytes)
+        val result = container.userData.export(DocumentTarget(app.contentResolver, uri))
+
+        val json = Json.parse(bytes.toString(Charsets.UTF_8.name())) as JsonValue.Obj
+        val counts = (json.fields.getValue("rowCounts") as JsonValue.Obj).fields.values.sumOf { (it as JsonValue.Num).value }
+        assertEquals(ExportResult.Done(counts.toInt()), result)
+        assertTrue("至少有这次快照和已装的应用", counts >= 2)
+        assertEquals(JsonValue.Num(1), json.fields.getValue("formatVersion"))
+        assertEquals(JsonValue.Str(container.versionName.orEmpty()), json.fields.getValue("appVersion"))
+        val settings = json.fields.getValue("settings") as JsonValue.Obj
+        assertEquals(JsonValue.Bool(false), settings.fields.getValue("notificationsEnabled"))
+        val tables = json.fields.getValue("tables") as JsonValue.Obj
+        assertEquals(1, (tables.fields.getValue("snapshot") as JsonValue.Arr).items.size)
+    }
+
+    @Test
+    fun `清除所有数据 - 数据库和存下来的诊断结果都没了；下一次定时快照是新的起点，不记变化，不发通知`() = runBlocking {
+        val container = (app as MonitorApp).container
+        val manager = app.getSystemService(NotificationManager::class.java)
+        check(container.snapshotWork.run().outcome is RefreshOutcome.Done)
+        val _ = container.runSelfCheck()
+        val file = File(app.filesDir, SelfCheck.FILE_NAME)
+        check(file.exists())
+        val apps = withContext(Dispatchers.IO) { container.database.stateDao().apps().size }
+        check(apps > 0)
+
+        assertTrue(container.userData.clear())
+        assertTrue(!file.exists())
+        withContext(Dispatchers.IO) {
+            assertEquals(0, container.database.stateDao().apps().size)
+            assertEquals(0, container.database.feedDao().snapshotCount())
+            assertEquals(0, container.database.stateDao().readStates().size)
+        }
+
+        val outcome = container.snapshotWork.run().outcome as RefreshOutcome.Done
+        assertEquals("已装的应用不算新安装", 0, outcome.result.changes)
+        withContext(Dispatchers.IO) {
+            assertEquals(apps, container.database.stateDao().apps().size)
+            assertEquals(0, container.database.feedDao().changesSince(0).size)
+        }
+        assertEquals(0, shadowOf(manager).allNotifications.size)
     }
 }

@@ -11,6 +11,8 @@ import io.github.handsomevictor.accessmonitor.core.update.UpdateSource
 import io.github.handsomevictor.accessmonitor.data.db.MonitorDatabase
 import io.github.handsomevictor.accessmonitor.data.diag.SelfCheck
 import io.github.handsomevictor.accessmonitor.data.diag.SelfCheckReport
+import io.github.handsomevictor.accessmonitor.data.export.DataExporter
+import io.github.handsomevictor.accessmonitor.data.export.LocalData
 import io.github.handsomevictor.accessmonitor.diagnostics.SelfCheckRunner
 import io.github.handsomevictor.accessmonitor.data.gateway.GrantGateway
 import io.github.handsomevictor.accessmonitor.data.gateway.SystemAppOpsGateway
@@ -23,6 +25,10 @@ import io.github.handsomevictor.accessmonitor.data.gateway.SystemUsageGateway
 import io.github.handsomevictor.accessmonitor.data.job.SnapshotRunner
 import io.github.handsomevictor.accessmonitor.data.job.SnapshotSchedule
 import io.github.handsomevictor.accessmonitor.data.job.SnapshotWork
+import io.github.handsomevictor.accessmonitor.data.notify.DataStoreNoticeStore
+import io.github.handsomevictor.accessmonitor.data.notify.NoticeStore
+import io.github.handsomevictor.accessmonitor.data.notify.NotifyingSnapshot
+import io.github.handsomevictor.accessmonitor.data.notify.SnapshotNoticePlanner
 import io.github.handsomevictor.accessmonitor.data.refresh.RefreshPipeline
 import io.github.handsomevictor.accessmonitor.data.refresh.RetentionCleaner
 import io.github.handsomevictor.accessmonitor.data.repo.MonitorRepository
@@ -34,6 +40,8 @@ import io.github.handsomevictor.accessmonitor.data.update.DataStoreUpdateStore
 import io.github.handsomevictor.accessmonitor.data.update.SystemUpdateInstaller
 import io.github.handsomevictor.accessmonitor.data.update.UpdateStore
 import io.github.handsomevictor.accessmonitor.data.update.UrlConnectionTransport
+import io.github.handsomevictor.accessmonitor.export.UserData
+import io.github.handsomevictor.accessmonitor.notify.SnapshotNotifier
 import io.github.handsomevictor.accessmonitor.ui.icons.appIconLoader
 import io.github.handsomevictor.accessmonitor.update.UpdateBackend
 import io.github.handsomevictor.accessmonitor.update.UpdateController
@@ -144,8 +152,43 @@ class AppContainer(context: Context) {
     /** App 图标的加载器（带内存缓存）。整个 App 共用一个。 */
     val iconLoader: ImageLoader by lazy { appIconLoader(appContext) }
 
-    /** 定时快照要做的事。保留期每次运行时从设置里现读。 */
-    val snapshotWork: SnapshotWork by lazy { SnapshotRunner(pipeline, cleaner, retention = { settings.settings.first().retention }) }
+    /** 通知自己记的"哪些事已经通知过"。 */
+    private val noticeStore: NoticeStore by lazy { DataStoreNoticeStore(appContext) }
+
+    /** 把通知交给系统的那一头。 */
+    val notifier: SnapshotNotifier by lazy { SnapshotNotifier(appContext) }
+
+    /** 保证通知类别存在。App 启动时调一次；要问系统服务，在后台线程做。 */
+    fun ensureNotificationChannel() {
+        val _ = appScope.launch { notifier.ensureChannel() }
+    }
+
+    /**
+     * 定时快照要做的事: 刷新，到时间了清理历史，最后看有没有值得通知的变化（最多发一条汇总）。
+     * 保留期和通知的设置每次运行时从设置里现读。通知只在这里发，没有别的后台工作。
+     */
+    val snapshotWork: SnapshotWork by lazy {
+        NotifyingSnapshot(
+            work = SnapshotRunner(pipeline, cleaner, retention = { settings.settings.first().retention }),
+            planner = SnapshotNoticePlanner(database, noticeStore, settings = { settings.settings.first() }),
+            poster = notifier,
+        )
+    }
+
+    /** 设置页上的"导出数据"和"清除所有数据"。 */
+    val userData: UserData by lazy {
+        UserData(
+            LocalData(
+                db = database,
+                pipeline = pipeline,
+                exporter = DataExporter(database, appVersion = versionName.orEmpty()),
+                notices = noticeStore,
+                settings = { settings.settings.first() },
+                // 存下来的诊断结果里也有数据源的读取情况: 一起删。
+                alsoClear = { val _ = File(appContext.filesDir, SelfCheck.FILE_NAME).delete() },
+            ),
+        )
+    }
 
     private val selfCheck by lazy {
         SelfCheck(

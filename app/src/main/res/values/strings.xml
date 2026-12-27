@@ -213,8 +213,8 @@
     <string name="onboarding_access_check">Check</string>
     <string name="onboarding_access_not_yet">Not detected yet. The command may not have run. Try again, or tap “Not now” and carry on.</string>
     <string name="onboarding_notify_title">Notifications (optional)</string>
-    <string name="onboarding_notify_body">For one thing only: a notification when an app newly gains a sensitive permission. No ads, nothing else.</string>
-    <string name="onboarding_notify_soon">This feature is still being built. Allowing it now doesn\'t send anything yet.</string>
+    <string name="onboarding_notify_body">For one thing only: a summary when a scheduled check finds a change worth knowing about, such as an app newly gaining a sensitive permission, or access recorded while a permission is off. No ads, nothing else.</string>
+    <string name="onboarding_notify_choose">At most one notification per check. You choose which kinds of change to hear about in Settings → Notifications.</string>
     <string name="onboarding_notify_later">Settings → Permissions &amp; setup → Notifications.</string>
     <string name="onboarding_notify_delay">Notifications are not instant. They can wait until the next scheduled check, which runs every 6 hours while the phone is idle. Opening the app checks right away.</string>
     <string name="onboarding_notify_skip">Everything works. Nothing reminds you; you open the app to look.</string>
@@ -508,6 +508,72 @@
     <string name="settings_about">About</string>
     <string name="settings_about_summary">Version, source code, licence and privacy</string>
     <string name="action_cancel">Cancel</string>
+
+    <!-- 设置页: 通知 -->
+    <string name="settings_section_notifications">Notifications</string>
+    <string name="settings_notify_blocked">Notifications aren\'t allowed yet</string>
+    <string name="settings_notify_blocked_summary">Nothing is sent until you allow them. Tap to set it up.</string>
+    <string name="settings_notify">Notify me about changes</string>
+    <string name="settings_notify_on">At most one summary per check. Not instant: Watchful checks about every 6 hours, while the phone is idle, so a notification can wait until the next check.</string>
+    <string name="settings_notify_off">Off. Nothing is sent.</string>
+    <string name="settings_notify_no_snapshot">Scheduled snapshot is off, so there is nothing to send. Turn it on under Monitoring first.</string>
+    <string name="settings_notify_kinds">What to notify about</string>
+    <plurals name="settings_notify_kinds_all">
+        <item quantity="one">All %1$d kind of change</item>
+        <item quantity="other">All %1$d kinds of change</item>
+    </plurals>
+    <plurals name="settings_notify_kinds_some">
+        <item quantity="one">%1$d of %2$d kind of change</item>
+        <item quantity="other">%1$d of %2$d kinds of change</item>
+    </plurals>
+    <string name="settings_notify_kinds_none">Nothing chosen, so nothing is sent</string>
+    <string name="settings_notify_kinds_note">Anything else is only shown in the app, not sent as a notification.</string>
+    <string name="notify_kind_denied_access">A permission is off, yet access was recorded</string>
+    <string name="notify_kind_sms_sent">An app that isn\'t the default SMS app sent an SMS</string>
+    <string name="notify_kind_signature_replaced">An app\'s signature was replaced</string>
+    <string name="notify_kind_special_access">Accessibility, notification access, device admin or a keyboard was turned on</string>
+    <string name="notify_kind_permission_granted">A sensitive permission was newly granted</string>
+    <string name="notify_kind_background_access">Sensitive data was accessed in the background for the first time</string>
+
+    <!-- 通知本身 -->
+    <string name="notify_channel_name">Changes worth knowing about</string>
+    <string name="notify_channel_description">At most one summary after each scheduled check, and only for the kinds of change chosen in Settings.</string>
+    <plurals name="notify_title">
+        <item quantity="one">%d change worth a look</item>
+        <item quantity="other">%d changes worth a look</item>
+    </plurals>
+    <plurals name="notify_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
+    <string name="notify_public_text">Open Watchful to see what changed.</string>
+
+    <!-- 设置页: 导出和清除数据 -->
+    <string name="settings_section_data">Your data</string>
+    <string name="settings_export">Export data</string>
+    <string name="settings_export_summary">Save everything Watchful has recorded as a JSON file</string>
+    <string name="settings_export_running">Exporting…</string>
+    <plurals name="settings_export_done">
+        <item quantity="one">Exported: %d record</item>
+        <item quantity="other">Exported: %d records</item>
+    </plurals>
+    <string name="settings_export_failed_open">Couldn\'t open the place you picked. Nothing was exported. Try again and pick another place.</string>
+    <string name="settings_export_failed_write">Couldn\'t finish writing the file; the storage may be full or unavailable. Nothing was exported. If an incomplete file was left there, delete it.</string>
+    <string name="settings_export_failed_read">Couldn\'t read the monitoring data. Nothing was exported.</string>
+    <string name="export_notice_title">Before you export</string>
+    <string name="export_notice_body">The file lists the apps installed on this phone, their permissions, and when and how much each one is used. That is private information. Keep the file somewhere safe, and think before sending it to anyone.</string>
+    <string name="export_notice_where">Watchful writes it only to the place you choose next. It isn\'t uploaded or shared anywhere.</string>
+    <string name="export_notice_confirm">Choose where to save</string>
+    <string name="settings_clear">Clear all data</string>
+    <string name="settings_clear_summary">Delete everything Watchful has recorded on this phone</string>
+    <string name="settings_clear_running">Clearing…</string>
+    <string name="settings_clear_done">Cleared. The next check starts again from scratch.</string>
+    <string name="settings_clear_failed">Couldn\'t clear the data. Nothing was deleted. Try again.</string>
+    <string name="clear_dialog_title">Clear all data?</string>
+    <string name="clear_dialog_deleted">This deletes everything Watchful has recorded on this phone: the apps and their permissions, access records, data usage and screen time, the change history, alerts, and your trusted alerts. It can\'t be undone. To keep a copy, export first.</string>
+    <string name="clear_dialog_kept">Your other apps aren\'t touched, and the permissions you gave Watchful aren\'t taken back. Your settings stay as they are.</string>
+    <string name="clear_dialog_next">The next check starts again from scratch.</string>
+    <string name="clear_dialog_confirm">Clear everything</string>
 
     <!-- 信任列表 -->
     <string name="trust_title">Trusted alerts</string>

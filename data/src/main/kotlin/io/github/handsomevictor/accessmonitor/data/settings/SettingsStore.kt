@@ -9,7 +9,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
+import io.github.handsomevictor.accessmonitor.core.notify.NoticeKind
 import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +42,12 @@ data class UserSettings(
 
     /** 打开 App 时自动检查更新（最多每 24 小时一次）。关掉以后只在用户点"检查更新"时才联网。 */
     val autoUpdateCheck: Boolean = true,
+
+    /** 定时快照发现值得马上知道的变化时发不发通知。系统里没允许通知时，开着也发不出去。 */
+    val notificationsEnabled: Boolean = true,
+
+    /** 哪几种情况发通知。默认全开: 能选的就是 docs/SPEC.md 的"通知"列出的那几种。 */
+    val noticeKinds: Set<NoticeKind> = NoticeKind.entries.toSet(),
 )
 
 /**
@@ -99,6 +107,9 @@ class DataStoreSettings(context: Context, name: String = FILE_NAME, scope: Corou
             themeMode = ThemeMode.entries.firstOrNull { it.name == stored[THEME_MODE] } ?: defaults.themeMode,
             dynamicColor = stored[DYNAMIC_COLOR] ?: defaults.dynamicColor,
             autoUpdateCheck = stored[AUTO_UPDATE_CHECK] ?: defaults.autoUpdateCheck,
+            notificationsEnabled = stored[NOTIFICATIONS_ENABLED] ?: defaults.notificationsEnabled,
+            // 存的是关掉的那几种: 以后的版本新增一种时，它默认是开着的。读不懂的名字不管。
+            noticeKinds = stored[NOTICE_KINDS_OFF].orEmpty().let { off -> NoticeKind.entries.filterTo(LinkedHashSet()) { it.name !in off } },
         )
     }
 
@@ -109,6 +120,8 @@ class DataStoreSettings(context: Context, name: String = FILE_NAME, scope: Corou
         stored[THEME_MODE] = value.themeMode.name
         stored[DYNAMIC_COLOR] = value.dynamicColor
         stored[AUTO_UPDATE_CHECK] = value.autoUpdateCheck
+        stored[NOTIFICATIONS_ENABLED] = value.notificationsEnabled
+        stored[NOTICE_KINDS_OFF] = NoticeKind.entries.filter { it !in value.noticeKinds }.mapTo(LinkedHashSet()) { it.name }
     }
 
     companion object {
@@ -119,6 +132,8 @@ class DataStoreSettings(context: Context, name: String = FILE_NAME, scope: Corou
         private val THEME_MODE = stringPreferencesKey("theme_mode")
         private val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         private val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
+        private val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        private val NOTICE_KINDS_OFF = stringSetPreferencesKey("notice_kinds_off")
     }
 }
 

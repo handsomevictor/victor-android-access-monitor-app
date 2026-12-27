@@ -5,7 +5,7 @@
 | 模块 | 类型 | 内容 | 依赖 |
 |---|---|---|---|
 | `:core` | 纯 Kotlin（JVM），不依赖 Android | 数据模型、规则引擎、快照比对、文本解析、网络包编解码、版本比较、更新校验 | 无 |
-| `:data` | Android 库 | 系统接口的封装（网关）、Room 数据库、仓库、刷新流程、定时快照任务 | `:core` |
+| `:data` | Android 库 | 系统接口的封装（网关）、Room 数据库、仓库、刷新流程、定时快照任务、通知的计划、数据的导出和清除 | `:core` |
 | `:capture` | Android 库 | `VpnService`、转发器、会话记录 | `:core`、`:data` |
 | `:app` | Android 应用 | 界面、导航、`AppContainer`、更新界面 | 以上全部 |
 | `:benchmark` | Macrobenchmark | 启动和滑动基准、生成 Baseline Profile | `:app` |
@@ -25,6 +25,8 @@
 - `list`: 应用列表的一行（`AppListItem`）和筛选、排序（`AppList`）。纯函数: 分不出先后时按名称再按包名，所以结果和输入的顺序无关。
 - `overview`: 总览页四张卡片的内容（`Overview`）。提示按严重程度排，去掉已信任的和已卸载的 App 的；每类数据最近 24 小时有几个 App 访问过（和 `AppList` 的"24 小时内访问过"用同一个判断，所以点进应用页看到的个数一样）；后台流量前 5 名，按 UID 合计，几个 App 共用一个 UID 时合成一行；最近 5 条变化。流量按 UTC 的天存，所以"24 小时"取昨天加今天（`trafficSince`）。纯函数。
 - `chart`: 图表要画的内容和几何计算，全部是纯函数。`Timeline`（访问记录按数据类别分行，同一时刻的几个操作合成一个标记；按位置找最近的标记）、`BarCharts`（流量和使用时长按天分成一根根柱，没有记录的天和"是 0"的天分开；柱的位置和高度；合计）、`ChartZoom`（缩放和拖动以后看的是哪一段时间，不会超出整个范围）、`ValueAxes`（竖轴取哪几个整数）、`AxisLabels` 和 `TimeTicks`（横轴的字怎么放才不重叠、间隔一样）、`Share`（占比）。界面只负责把算好的结果画出来。
+- `notify`: 一次定时快照之后该不该发通知、发什么（`SnapshotNotice.decide`）。纯函数。只认 `NoticeKind` 里的六种情况；已经信任的、被降级的（系统核心组件）、关掉的类型、已经通知过的都不算。输出是"要说的几件事"（最要紧的在前）和这次通知了哪几条提示的记号。
+- `json`: 手写的 JSON 读写（没有引入 JSON 库）。`Json.encode` 给出字符串；`Json.write` 直接写进一个输出流，导出数据时一行一行写，不先拼成一整块。
 - `parse`: `appops` 和 `dumpsys` 文本的解析器（用不到就不实现）。
 - `net`: IPv4 / IPv6 / TCP / UDP 头的解析和改写、校验和、DNS 报文解析、TLS ClientHello 的 SNI 提取、HTTP Host 提取、NAT 会话表。
 - `update`: 应用内更新里所有不需要 Android 的部分（流程见 `docs/RELEASE.md`）。
@@ -69,6 +71,14 @@
   - 访问记录、流量这些 Flow 给的是"上一次读到的值"。现在读不读得到要看 `sources`，界面必须两个一起看，不能把读不到显示成"没有"。
 - `RefreshPipeline`: 刷新流程（见下）。
 - `SnapshotJobService`: 定时快照任务（每 6 小时）。
+- `notify/`（通知里不碰系统通知接口的部分）:
+  - `SnapshotNoticePlanner`: 把 `:core` 的 `SnapshotNotice` 要的事实凑齐（这次刷新新增的变化和新出现的提示、信任标记、哪些是系统核心组件、设置里开着哪几种、已经通知过哪些），给出要发的内容和应用的名字。绝大多数快照什么都没发现，这时不读数据库。
+  - `NotifyingSnapshot`: 定时快照要做的事外面包的一层。快照跑完、并且真的刷新了，才看要不要发。
+  - `NoticePoster`: "把通知交给系统"的接口，`:app` 实现。
+  - `NoticeStore`: 哪几条提示已经通知过。存在 DataStore 里单独的一个文件 `notices`，和设置分开放；文件坏了就换成空的；不进备份。提示会因为某次数据读不到而消失、之后又原样出现，靠它认出是同一件事。只留最近 31 天的。
+- `export/`:
+  - `DataExporter`: 把数据库里的每一张表和设置写成一个 JSON 文件。表和列在 `TABLES` 里逐个写明（测试核对它和数据库的结构一致，加了表或列而没写明怎么导出时测试不通过）。全部在一个数据库事务里读，一行一行写进输出流。
+  - `LocalData`: 导出和清除全部数据。两件事都在后台线程做，并且都和刷新互斥（`RefreshPipeline.exclusive`）: 有刷新在跑就等它写完；它们进行期间来的刷新这一次不跑。清除是清空数据库的每一张表，加上 `NoticeStore`；设置不动。
 - `Clock` 和 `Dispatchers` 通过构造函数注入，测试里可以替换。
 
 ## 数据库表（Room）
@@ -114,7 +124,8 @@
   5. 对有变化的 App 重新计算规则，更新 `finding`。
   6. 写一条 `snapshot` 和相应的 `change_event`，放在同一个数据库事务里。
 - 实现（`refresh/RefreshPipeline.kt`）:
-  - `refresh(trigger)` 是挂起函数，在后台线程上跑。返回 `Done(结果)` 或 `AlreadyRunning`。结果里有: 新增几条变化、哪些数据源没读到和原因、每张表写了几行。
+  - `refresh(trigger)` 是挂起函数，在后台线程上跑。返回 `Done(结果)` 或 `AlreadyRunning`。结果里有: 新增几条变化和这几条变化本身、这次新出现的提示（给通知用；第一次刷新时是空的）、哪些数据源没读到和原因、每张表写了几行。
+  - `exclusive { }`: 做一件不能和刷新同时进行的事（导出、清除全部数据）。和刷新用同一把锁。
   - 顺序: 先读上一次的状态 → 读各数据源 → 比对出变化 → 算规则 → 最后在一个事务里写完。事务开始前被取消，数据库不改。
   - 先比对、后算规则: 规则拿到的变化记录包含这次刚发现的。
   - 每个数据源读到没有，记在 `read_state`: 最近一次尝试、最近一次读到、这一段连续读到的开头（中间断过就重新算）、读不到的原因。界面的"读不到"和规则的"从什么时候起一直看着它"都从这里来。
@@ -139,7 +150,12 @@
   - `SnapshotJobService`: 系统叫醒时启动，跑完就结束。它从 `Application`（实现 `SnapshotHost`）拿到要做的事。
   - `SnapshotRunner`: 刷新一次（触发来源记成 `scheduled`），再让 `RetentionCleaner` 看看要不要清理。
   - `RetentionCleaner`（`refresh/RetentionCleaner.kt`）: 保留期清理，一天最多一次。
-  - 汇总通知还没做。
+- 汇总通知（规则见 `docs/SPEC.md` 的"通知"）:
+  - **通知是定时快照任务自己在跑完时顺带发的，没有为它加任何后台工作**: 没有另外的任务、闹钟、前台服务、wakelock 或轮询。所以通知不是实时的，最晚要等到下一次快照。
+  - 顺序: `SnapshotRunner` 跑完 → 这次有新增的变化或新出现的提示 → 问 `:app` 的 `SnapshotNotifier` 现在发不发得出去 → `SnapshotNoticePlanner` 决定发什么 → 发一条 → 记下通知过的提示。
+  - 每次快照最多一条。只有一个通知编号，新的一条盖掉上一条。
+  - 打开 App 时的刷新和手动刷新不发通知: 它们不经过这里。
+  - 发不出去（系统里没允许通知、通知类别被关了、设置里关了）就什么都不做: 不报错，不重试，不记成通知过。从不在后台申请权限。
 - `:app` 的 `AppContainer`: 手写的依赖容器，数据库、网关、刷新流程、仓库都在这里建，全部是用到时才建。`MonitorApp` 是 `Application`，持有容器。
 
 ## `:capture` 的结构
@@ -181,11 +197,18 @@
   - 只在有事发生时看一次: `MainActivity.onStart`（回到前台）、`onWindowFocusChanged`（系统的授权弹窗或通知栏关掉以后）、用户在引导里点"检查"。没有定时，没有轮询。所以用 ADB 授权以后，要点一下"检查"或者离开再回到 App 才会更新。
   - 读数据要用的授权从没有变成有时，马上触发一次刷新（不然数据库里还是"读不到"，要等到下次进入前台超过 15 分钟）。
 - 设置: `:data` 的 `settings/SettingsStore`，存在 DataStore 里（App 私有目录下的一个小文件），和监控数据分开。
-  - 全部设置是一个 `UserSettings`: 首次引导看过没有、定时快照开不开、历史保留多久、主题（跟随系统 / 浅色 / 深色）、用不用壁纸取色。默认值写在这个类里。
+  - 全部设置是一个 `UserSettings`: 首次引导看过没有、定时快照开不开、历史保留多久、主题（跟随系统 / 浅色 / 深色）、用不用壁纸取色、发不发通知、通知哪几种变化。默认值写在这个类里。通知的种类存的是"关掉的那几种"，以后新增一种时它默认是开着的。
   - 读是一个 `Flow<UserSettings>`，改是 `update { 旧 -> 新 }`（在现有设置的基础上改，不会把别的项冲掉）。存的是名字；读不懂的名字当成没设过。文件坏了就换成空的（设置可以重设，不能让 App 打不开）。
   - 这里只管存和取。设置改了以后要做的事由盯着设置的那一处做: 定时任务的登记和取消在 `AppContainer.keepSnapshotScheduleInStep()`，主题在 `MainActivity`，保留期在清理时现读。
 - 设置页: `ui/settings/`。`SettingsViewModel` 把设置、授权状态、占用空间、信任列表的条数合成一个 `SettingsUiState`（每一项的 null 都是"还没读出来"）；设置页和信任列表页共用它。`SettingsScreen`、`TrustListScreen`、`AboutScreen` 只管显示。
   - 占用空间不是一直盯着的: 设置页每次出现时看一次数据库文件有多大（`MonitorDatabase.sizeBytes`，主文件加两个辅助文件）。没有轮询。
+  - "通知"一组: 总开关、通知哪些变化（六种各一个勾）。系统里没允许通知时多一行说明，点了去引导里通知那一步。
+  - "数据"一组（最下面）: 导出、清除。进行中和结果都写在各自那一行上（`ExportStatus`、`ClearStatus`），不另弹框报错。导出先弹一段说明，再由 `shell/Pages.kt` 的 `SettingsPage` 打开系统的文件选择器（`ACTION_CREATE_DOCUMENT`）；清除先弹确认框，确认按钮是错误色，用键盘操作时焦点一开始在"取消"上。导出和清除在跟着 ViewModel 走的范围里跑，转屏不会打断；同一时间只做一件。
+- 通知: `notify/SnapshotNotifier.kt`（实现 `:data` 的 `NoticePoster`）。
+  - 一个通知类别（`changes`，默认重要程度，锁屏上不显示内容），`MonitorApp` 启动时建；重复建没有副作用。
+  - 一件事时标题是应用的名字、正文是发生了什么；几件事时标题写有几项、正文列最要紧的两件加"还有 N 条"。文字用动态页和详情页的那一套（`FeedText`、`DetailText`）。锁屏上的版本只写有几项。
+  - 点通知用一个不可改的 `PendingIntent` 打开 `MainActivity`，带一个参数让它从 [总览, 动态] 开始。
+- 导出和清除: `export/UserData.kt`。把 `:data` 的 `LocalData` 抛出的异常变成界面能说清楚的结果（打不开 / 没写完 / 读不出来）；只有写完并关上才算成功，没成功时把写了一半的文件删掉。`DocumentTarget` 是文件选择器给的位置: 只靠这一次选择给的授权写这一个文件，不申请存储权限。
   - 信任列表来自仓库的 `trusts`（信任表配上 App 的名称）。
   - 关于页的版本号问系统要（本 App 自己的安装信息）。"源码"用浏览器打开网页，联网的是浏览器。开源库清单写在 `AboutScreen.kt` 的 `AboutLibraries`，T-DEPS 核对发布版带的每个库都列在里面。
   - 主题: `MainActivity` 按设置决定深浅和取色，状态栏、导航栏上图标的深浅跟着 App 的主题走（用户选的可以和系统的不一样）。
@@ -209,7 +232,7 @@
 | `GET_APP_OPS_STATS` | 访问记录（ADB 授予） |
 | `INTERNET` | 只用于检查和下载更新。只有正式版有（`app/src/release/AndroidManifest.xml`） |
 | `REQUEST_INSTALL_PACKAGES` | 安装更新，系统每次都弹确认框。只有正式版有 |
-| `POST_NOTIFICATIONS` | 变化通知和抓包通知。只在用户在引导或设置里点了"允许通知"以后才向系统申请 |
+| `POST_NOTIFICATIONS` | 变化通知和抓包通知。只在用户在引导里点了"允许通知"以后才向系统申请（设置页的入口也是去引导的那一步）；后台从不申请 |
 | `RECEIVE_BOOT_COMPLETED` | 让定时快照任务在重启后继续有效 |
 | `FOREGROUND_SERVICE` 和对应的类型权限 | 只给抓包会话用 |
 

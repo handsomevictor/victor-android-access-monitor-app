@@ -43,6 +43,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
@@ -87,6 +88,15 @@ data class RefreshResult(
      * 不含每次刷新固定要记的两样: 一行 `snapshot`，和各数据源的读取情况（`read_state`）。
      */
     val written: Map<String, Int>,
+
+    /** 新增的那几条变化记录本身。定时快照用它决定要不要发通知。 */
+    val events: List<ChangeEvent> = emptyList(),
+
+    /**
+     * 这次刷新新出现的提示（刷新之前不存在的）。只是依据或级别变了的不算。
+     * 第一次刷新（起点）时是空的: 那时所有提示都是"第一次看到"，不是新发生的事。
+     */
+    val newFindings: List<Finding> = emptyList(),
 )
 
 sealed interface RefreshOutcome {
@@ -146,6 +156,14 @@ class RefreshPipeline(
         }
     }
 
+    /**
+     * 做一件不能和刷新同时进行的事（导出、清除全部数据）。
+     *
+     * 有一次刷新在跑时先等它跑完。[block] 运行期间，新来的刷新直接返回 [RefreshOutcome.AlreadyRunning]:
+     * 刷新是先读后写的，中间数据库被清掉的话，它会把清除之前的旧状态又写回去。
+     */
+    suspend fun <T> exclusive(block: suspend () -> T): T = running.withLock { block() }
+
     /** 一次刷新。[checkActive] 在每一步之间调用，刷新被取消时它会抛异常。 */
     private inner class Run(private val trigger: RefreshTrigger, private val now: Long, private val checkActive: () -> Unit) {
         private val state = db.stateDao()
@@ -160,6 +178,9 @@ class RefreshPipeline(
 
         /** 等事务开始后再执行的写入，按加入的顺序。 */
         private val writes = ArrayList<() -> Unit>()
+
+        /** 这次新出现的提示。 */
+        private val newFindings = ArrayList<Finding>()
 
         fun execute(): RefreshResult {
             // ---- 上一次的状态
@@ -236,7 +257,7 @@ class RefreshPipeline(
             val events = stateEvents + backgroundEvents
             if (fresh != null) {
                 val findings = evaluate(current, oldEntities, events, currentOps, newOpEvents, deniedSince, netRows, usageRows, specialReadings)
-                diffFindings(findings)
+                diffFindings(findings, reportNew = !baseline)
             }
 
             // ---- 第 6 步: 一个事务里写完
@@ -261,7 +282,7 @@ class RefreshPipeline(
                 }
                 state.upsertReadStates(newReads)
             }
-            return RefreshResult(now, events.size, unavailable, written)
+            return RefreshResult(now, events.size, unavailable, written, events, newFindings)
         }
 
         // ---------------------------------------------------------------- 读取情况
@@ -603,7 +624,7 @@ class RefreshPipeline(
         private fun effectiveDenied(deniedSince: Map<String, Long>, knownSince: Long?): Map<String, Long> =
             if (knownSince == null) deniedSince else deniedSince.mapValues { maxOf(it.value, knownSince) }
 
-        private fun diffFindings(findings: List<Finding>) {
+        private fun diffFindings(findings: List<Finding>, reportNew: Boolean) {
             val existing = feed.findings().associateBy { it.packageName to it.ruleId }
             val upserts = ArrayList<FindingEntity>()
             val keep = HashSet<Pair<String, String>>()
@@ -611,6 +632,7 @@ class RefreshPipeline(
                 val key = finding.packageName to finding.rule.name
                 keep += key
                 val old = existing[key]
+                if (old == null && reportNew) newFindings += finding
                 val evidence = EvidenceCodec.encode(finding.evidence)
                 if (old == null || old.severity != finding.severity.name || old.evidenceJson != evidence) {
                     upserts += FindingEntity(key.first, key.second, finding.severity.name, evidence, firstSeen = old?.firstSeen ?: now, lastSeen = now)

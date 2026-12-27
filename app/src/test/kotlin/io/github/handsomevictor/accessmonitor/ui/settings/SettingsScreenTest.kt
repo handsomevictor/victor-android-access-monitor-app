@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -25,9 +27,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.handsomevictor.accessmonitor.core.notify.NoticeKind
 import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import io.github.handsomevictor.accessmonitor.data.settings.ThemeMode
 import io.github.handsomevictor.accessmonitor.data.settings.UserSettings
+import io.github.handsomevictor.accessmonitor.export.ExportFailure
 import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingStep
 import io.github.handsomevictor.accessmonitor.ui.theme.AccessMonitorTheme
 import org.junit.Assert.assertEquals
@@ -56,6 +61,10 @@ class SettingsScreenTest {
         onThemeMode = { mode -> events += "theme $mode" },
         onLanguage = { language -> events += "language $language" },
         onDynamicColor = { on -> events += "dynamic $on" },
+        onNotifications = { on -> events += "notify $on" },
+        onNoticeKind = { kind, on -> events += "kind $kind $on" },
+        onExport = { events += "export" },
+        onClear = { events += "clear" },
         onUpdate = { events += "update" },
         onDiagnostics = { events += "diagnostics" },
         onAbout = { events += "about" },
@@ -151,8 +160,8 @@ class SettingsScreenTest {
     @Test
     fun `还没读出来 - 写正在查看，不拿默认值冒充；开关不显示也点不了`() {
         show(SettingsSamples.loading)
-        // 三项授权、定时快照、保留期、信任列表、占用空间、语言、主题。
-        assertEquals(9, composeRule.onAllNodes(hasText("Checking…")).fetchSemanticsNodes().size)
+        // 三项授权、定时快照、保留期、信任列表、占用空间、通知的开关、通知哪些变化、语言、主题。
+        assertEquals(11, composeRule.onAllNodes(hasText("Checking…")).fetchSemanticsNodes().size)
         assertEquals("开关", 0, composeRule.onAllNodes(isToggleable()).fetchSemanticsNodes().size)
         composeRule.onNodeWithText("90 days").assertDoesNotExist()
         composeRule.onNodeWithText("Follow system").assertDoesNotExist()
@@ -307,6 +316,219 @@ class SettingsScreenTest {
         option("Follow system").assertIsSelected()
         option("Dark").performClick()
         assertEquals(listOf("theme DARK"), events)
+    }
+
+    // ---------------------------------------------------------------- 通知
+
+    private fun allowed(state: SettingsUiState = SettingsSamples.loaded) =
+        state.copy(grants = SettingsSamples.grants.copy(notifications = true))
+
+    private fun checkbox(label: String) = composeRule.onNode(hasText(label) and isToggleable() and hasAnyAncestor(isDialog()))
+
+    @Test
+    fun `通知 - 开关开着，旁边写明不是实时的；默认六种都通知`() {
+        show(allowed())
+        switch("Notify me about changes").assertIsOn()
+        composeRule.onNode(hasText("Not instant: Watchful checks about every 6 hours, while the phone is idle", substring = true))
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText("can wait until the next check", substring = true)).assertIsDisplayed()
+        row("What to notify about", "All 6 kinds of change").assertIsDisplayed()
+        // 系统里已经允许了: 没有"还没允许"那一行。
+        composeRule.onNodeWithText("Notifications aren't allowed yet").assertDoesNotExist()
+    }
+
+    @Test
+    fun `通知 - 系统里还没允许 - 多一行说明，点了去引导里通知那一步；开关照常能拨`() {
+        show(SettingsSamples.loaded)
+        row("Notifications aren't allowed yet", "Nothing is sent until you allow them. Tap to set it up.").assertIsDisplayed().performClick()
+        assertEquals(listOf("grant NOTIFICATIONS"), events)
+        switch("Notify me about changes").assertIsOn().performClick()
+        assertEquals("notify false", events.last())
+    }
+
+    @Test
+    fun `通知 - 还不知道系统里允许了没有 - 不说还没允许`() {
+        show(SettingsSamples.loaded.copy(grants = null))
+        composeRule.onNodeWithText("Notifications aren't allowed yet").assertDoesNotExist()
+    }
+
+    @Test
+    fun `通知 - 关了、定时快照关了、一种都没选 - 都直接写出来不会收到`() {
+        var state by mutableStateOf(allowed(with { it.copy(notificationsEnabled = false) }))
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { SettingsScreen(state, actions) }
+        }
+        switch("Notify me about changes").assertIsOff()
+        row("Notify me about changes", "Off. Nothing is sent.").assertIsDisplayed().performClick()
+        assertEquals(listOf("notify true"), events)
+
+        state = allowed(with { it.copy(snapshotEnabled = false) })
+        row("Notify me about changes", "Scheduled snapshot is off, so there is nothing to send. Turn it on under Monitoring first.").assertIsDisplayed()
+
+        state = allowed(with { it.copy(noticeKinds = emptySet()) })
+        row("What to notify about", "Nothing chosen, so nothing is sent").assertIsDisplayed()
+
+        state = allowed(with { it.copy(noticeKinds = setOf(NoticeKind.DENIED_ACCESS, NoticeKind.SMS_SENT)) })
+        row("What to notify about", "2 of 6 kinds of change").assertIsDisplayed()
+    }
+
+    @Test
+    fun `通知哪些变化 - 六种都列出来，勾着的是设置里开着的；点一行就改那一种，框不关`() {
+        var state by mutableStateOf(allowed(with { it.copy(noticeKinds = NoticeKind.entries.toSet() - NoticeKind.SMS_SENT) }))
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { SettingsScreen(state, actions) }
+        }
+        composeRule.onNode(hasText("What to notify about") and hasClickAction()).performScrollTo().performClick()
+        val labels = listOf(
+            "A permission is off, yet access was recorded" to NoticeKind.DENIED_ACCESS,
+            "An app that isn't the default SMS app sent an SMS" to NoticeKind.SMS_SENT,
+            "An app's signature was replaced" to NoticeKind.SIGNATURE_REPLACED,
+            "Accessibility, notification access, device admin or a keyboard was turned on" to NoticeKind.SPECIAL_ACCESS,
+            "A sensitive permission was newly granted" to NoticeKind.PERMISSION_GRANTED,
+            "Sensitive data was accessed in the background for the first time" to NoticeKind.BACKGROUND_ACCESS,
+        )
+        assertEquals(NoticeKind.entries, labels.map { it.second })
+        for ((label, kind) in labels) {
+            if (kind == NoticeKind.SMS_SENT) checkbox(label).assertIsOff() else checkbox(label).assertIsOn()
+        }
+        composeRule.onNode(hasText("Anything else is only shown in the app", substring = true)).assertExists()
+
+        checkbox(labels[1].first).performClick()
+        checkbox(labels[0].first).performClick()
+        assertEquals(listOf("kind SMS_SENT true", "kind DENIED_ACCESS false"), events)
+        // 设置变了以后勾跟着变。
+        state = allowed(with { it.copy(noticeKinds = NoticeKind.entries.toSet() - NoticeKind.DENIED_ACCESS) })
+        checkbox(labels[0].first).assertIsOff()
+        checkbox(labels[1].first).assertIsOn()
+
+        composeRule.onNode(hasText("Done") and hasClickAction()).performClick()
+        noDialog()
+    }
+
+    // ---------------------------------------------------------------- 导出
+
+    @Test
+    fun `导出 - 先弹说明（文件里是隐私信息、只写到选的位置）；点取消什么都不做`() {
+        show(SettingsSamples.loaded)
+        row("Export data", "Save everything Watchful has recorded as a JSON file").assertIsDisplayed().performClick()
+        composeRule.onNode(hasText("That is private information.", substring = true) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNode(hasText("their permissions, and when and how much each one is used", substring = true)).assertIsDisplayed()
+        composeRule.onNode(hasText("only to the place you choose next. It isn't uploaded or shared anywhere.", substring = true)).assertIsDisplayed()
+        assertEquals("只是打开说明，还没开始", emptyList<String>(), events)
+
+        composeRule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+        noDialog()
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `导出 - 点了选择保存位置才去选位置，说明关掉`() {
+        show(SettingsSamples.loaded)
+        composeRule.onNode(hasText("Export data") and hasClickAction()).performScrollTo().performClick()
+        composeRule.onNode(hasText("Choose where to save") and hasClickAction()).performClick()
+        assertEquals(listOf("export"), events)
+        noDialog()
+    }
+
+    @Test
+    fun `导出 - 进行中、成功、每一种失败都直接写在那一行上`() {
+        var state by mutableStateOf(SettingsSamples.loaded.copy(export = ExportStatus.Running))
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { SettingsScreen(state, actions) }
+        }
+        row("Export data", "Exporting…").assertIsDisplayed()
+        state = SettingsSamples.loaded.copy(export = ExportStatus.Done(1_234))
+        row("Export data", "Exported: 1234 records").assertIsDisplayed()
+        state = SettingsSamples.loaded.copy(export = ExportStatus.Done(1))
+        row("Export data", "Exported: 1 record").assertIsDisplayed()
+        state = SettingsSamples.loaded.copy(export = ExportStatus.Done(0))
+        row("Export data", "Exported: 0 records").assertIsDisplayed()
+        val failures = mapOf(
+            ExportFailure.OPEN to "Couldn't open the place you picked. Nothing was exported. Try again and pick another place.",
+            ExportFailure.WRITE to "Couldn't finish writing the file; the storage may be full or unavailable. Nothing was exported. If an incomplete file was left there, delete it.",
+            ExportFailure.READ to "Couldn't read the monitoring data. Nothing was exported.",
+        )
+        assertEquals(ExportFailure.entries.toSet(), failures.keys)
+        for ((reason, text) in failures) {
+            state = SettingsSamples.loaded.copy(export = ExportStatus.Failed(reason))
+            row("Export data", text).assertIsDisplayed()
+            composeRule.onNodeWithText("Exported", substring = true).assertDoesNotExist()
+        }
+        noDialog()
+    }
+
+    // ---------------------------------------------------------------- 清除
+
+    private fun openClearDialog() {
+        composeRule.onNode(hasText("Clear all data") and hasClickAction()).performScrollTo().performClick()
+    }
+
+    @Test
+    fun `清除 - 先弹确认，写明删什么、不动什么、设置不变；只是打开不会删`() {
+        show(SettingsSamples.loaded)
+        row("Clear all data", "Delete everything Watchful has recorded on this phone").assertIsDisplayed()
+        openClearDialog()
+        composeRule.onNode(hasText("Clear all data?") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNode(
+            hasText("the apps and their permissions, access records, data usage and screen time, the change history, alerts, and your trusted alerts", substring = true),
+        ).assertIsDisplayed()
+        composeRule.onNode(hasText("It can't be undone. To keep a copy, export first.", substring = true)).assertIsDisplayed()
+        composeRule.onNode(
+            hasText("Your other apps aren't touched, and the permissions you gave Watchful aren't taken back. Your settings stay as they are."),
+        ).assertIsDisplayed()
+        composeRule.onNode(hasText("The next check starts again from scratch.") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `清除 - 点取消 - 什么都不删，框关掉`() {
+        show(SettingsSamples.loaded)
+        openClearDialog()
+        composeRule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+        noDialog()
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `清除 - 用键盘操作时焦点一开始在取消上，不在全部清除上`() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        show(SettingsSamples.loaded)
+        openClearDialog()
+        composeRule.onNode(hasText("Cancel") and hasClickAction()).assertIsFocused()
+        composeRule.onNode(hasText("Clear everything") and hasClickAction()).assertIsNotFocused()
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `清除 - 点了全部清除才清，只清一次`() {
+        show(SettingsSamples.loaded)
+        openClearDialog()
+        composeRule.onNode(hasText("Clear everything") and hasClickAction()).performClick()
+        assertEquals(listOf("clear"), events)
+        noDialog()
+    }
+
+    @Test
+    fun `清除 - 进行中、成功、失败都直接写在那一行上`() {
+        var state by mutableStateOf(SettingsSamples.loaded.copy(clear = ClearStatus.RUNNING))
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { SettingsScreen(state, actions) }
+        }
+        row("Clear all data", "Clearing…").assertIsDisplayed()
+        state = SettingsSamples.loaded.copy(clear = ClearStatus.DONE)
+        row("Clear all data", "Cleared. The next check starts again from scratch.").assertIsDisplayed()
+        state = SettingsSamples.loaded.copy(clear = ClearStatus.FAILED)
+        row("Clear all data", "Couldn't clear the data. Nothing was deleted. Try again.").assertIsDisplayed()
+        composeRule.onNodeWithText("Cleared.", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `导出的说明和清除的确认 - 设置还没读出来也能弹`() {
+        show(SettingsSamples.loading)
+        composeRule.onNode(hasText("Export data") and hasClickAction()).performScrollTo().performClick()
+        composeRule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+        openClearDialog()
+        composeRule.onNode(hasText("Clear everything") and hasClickAction()).assertIsDisplayed()
     }
 
     // ---------------------------------------------------------------- 去别的页面

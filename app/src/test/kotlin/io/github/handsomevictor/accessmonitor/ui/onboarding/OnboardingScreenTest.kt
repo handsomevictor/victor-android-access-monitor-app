@@ -169,7 +169,7 @@ class OnboardingScreenTest {
         show(OnboardingStep.NOTIFICATIONS)
         present("Step 4 of 4")
         present("For one thing only")
-        present("still being built")
+        present("At most one notification per check")
         present("Notifications are not instant.")
         present("every 6 hours")
         present("Not allowed yet")

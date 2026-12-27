@@ -3,6 +3,7 @@ package io.github.handsomevictor.accessmonitor.ui.settings
 import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.handsomevictor.accessmonitor.core.model.RuleId
+import io.github.handsomevictor.accessmonitor.core.notify.NoticeKind
 import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import io.github.handsomevictor.accessmonitor.data.gateway.Grants
 import io.github.handsomevictor.accessmonitor.data.repo.TrustedRule
@@ -10,8 +11,13 @@ import io.github.handsomevictor.accessmonitor.data.settings.InMemorySettings
 import io.github.handsomevictor.accessmonitor.data.settings.SettingsStore
 import io.github.handsomevictor.accessmonitor.data.settings.ThemeMode
 import io.github.handsomevictor.accessmonitor.data.settings.UserSettings
+import io.github.handsomevictor.accessmonitor.export.ExportFailure
+import io.github.handsomevictor.accessmonitor.export.ExportResult
+import io.github.handsomevictor.accessmonitor.export.ExportTarget
 import io.github.handsomevictor.accessmonitor.stopAndWait
 import java.io.IOException
+import java.io.OutputStream
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,6 +52,19 @@ class SettingsViewModelTest {
 
     private val updateRow = MutableStateFlow<UpdateRow?>(null)
 
+    // 导出和清除: 记下被调了几次；默认马上给结果，要看"进行中"时先把门关上。
+    private val exports = mutableListOf<ExportTarget>()
+    private var exportResult: ExportResult = ExportResult.Done(42)
+    private var exportGate = CompletableDeferred(Unit)
+    private var clears = 0
+    private var clearResult = true
+    private var clearGate = CompletableDeferred(Unit)
+
+    private object NoTarget : ExportTarget {
+        override fun open(): OutputStream? = null
+        override fun discard() = Unit
+    }
+
     private fun model(settings: SettingsStore = store): SettingsViewModel {
         val created = SettingsViewModel(
             store = settings,
@@ -59,6 +78,16 @@ class SettingsViewModelTest {
             setTrusted = { packageName, rule, trusted -> trustChanges += Triple(packageName, rule, trusted) },
             language = language,
             update = updateRow,
+            exportData = { target ->
+                exports += target
+                exportGate.await()
+                exportResult
+            },
+            clearData = {
+                clears++
+                clearGate.await()
+                clearResult
+            },
         )
         viewModel = created
         // 页面在的时候一直有人订阅；这里模拟它。
@@ -188,6 +217,114 @@ class SettingsViewModelTest {
             viewModel.setThemeMode(ThemeMode.DARK)
         }
         assertEquals(UserSettings(), viewModel.state.value.settings)
+    }
+
+    // ---------------------------------------------------------------- 通知
+
+    @Test
+    fun `通知 - 总开关和每一种都写进存储；关一种、开一种只动那一种`() {
+        val viewModel = model()
+        viewModel.setNotificationsEnabled(false)
+        idle()
+        assertEquals(UserSettings(notificationsEnabled = false), stored())
+        viewModel.setNotificationsEnabled(true)
+        idle()
+
+        viewModel.setNoticeKind(NoticeKind.SMS_SENT, false)
+        idle()
+        viewModel.setNoticeKind(NoticeKind.BACKGROUND_ACCESS, false)
+        idle()
+        assertEquals(NoticeKind.entries.toSet() - NoticeKind.SMS_SENT - NoticeKind.BACKGROUND_ACCESS, stored().noticeKinds)
+        // 已经关着的再关一次、已经开着的再开一次: 不变。
+        viewModel.setNoticeKind(NoticeKind.SMS_SENT, false)
+        viewModel.setNoticeKind(NoticeKind.DENIED_ACCESS, true)
+        idle()
+        assertEquals(NoticeKind.entries.toSet() - NoticeKind.SMS_SENT - NoticeKind.BACKGROUND_ACCESS, stored().noticeKinds)
+        viewModel.setNoticeKind(NoticeKind.SMS_SENT, true)
+        idle()
+        assertEquals(UserSettings(noticeKinds = NoticeKind.entries.toSet() - NoticeKind.BACKGROUND_ACCESS), viewModel.state.value.settings)
+    }
+
+    // ---------------------------------------------------------------- 导出和清除
+
+    @Test
+    fun `导出 - 进行中、成功都看得到；导出到的是用户选的那个位置`() {
+        val viewModel = model()
+        assertEquals(ExportStatus.Idle, viewModel.state.value.export)
+        exportGate = CompletableDeferred()
+        viewModel.export(NoTarget)
+        idle()
+        assertEquals(ExportStatus.Running, viewModel.state.value.export)
+        // 还在导出时再点: 不重复开始；也不能同时清除。
+        viewModel.export(NoTarget)
+        viewModel.clearAll()
+        idle()
+        assertEquals(listOf<ExportTarget>(NoTarget), exports)
+        assertEquals(0, clears)
+
+        exportGate.complete(Unit)
+        idle()
+        assertEquals(ExportStatus.Done(42), viewModel.state.value.export)
+        // 做完以后可以再导出一次。
+        viewModel.export(NoTarget)
+        idle()
+        assertEquals(2, exports.size)
+    }
+
+    @Test
+    fun `导出失败 - 每一种原因都原样到界面，不会显示成已导出`() {
+        val viewModel = model()
+        for (reason in ExportFailure.entries) {
+            exportResult = ExportResult.Failed(reason)
+            viewModel.export(NoTarget)
+            idle()
+            assertEquals(ExportStatus.Failed(reason), viewModel.state.value.export)
+        }
+    }
+
+    @Test
+    fun `清除 - 进行中、成功都看得到；清完重新看占用空间；上一次导出的结果收起来；设置不动`() {
+        runBlocking { store.update { it.copy(themeMode = ThemeMode.DARK, onboardingDone = true) } }
+        val viewModel = model()
+        viewModel.export(NoTarget)
+        idle()
+        check(viewModel.state.value.export == ExportStatus.Done(42))
+        assertEquals(ClearStatus.IDLE, viewModel.state.value.clear)
+
+        clearGate = CompletableDeferred()
+        viewModel.clearAll()
+        idle()
+        assertEquals(ClearStatus.RUNNING, viewModel.state.value.clear)
+        assertEquals(ExportStatus.Idle, viewModel.state.value.export)
+        // 还在清除时再点、或者点导出: 都不开始。
+        viewModel.clearAll()
+        viewModel.export(NoTarget)
+        idle()
+        assertEquals(1, clears)
+        assertEquals(1, exports.size)
+        assertEquals(0, storageReads)
+
+        bytes = 100
+        clearGate.complete(Unit)
+        idle()
+        assertEquals(ClearStatus.DONE, viewModel.state.value.clear)
+        assertEquals(100L, viewModel.state.value.storageBytes)
+        assertEquals(UserSettings(onboardingDone = true, themeMode = ThemeMode.DARK), stored())
+    }
+
+    @Test
+    fun `清除失败 - 说没成功，不说已清除`() {
+        val viewModel = model()
+        clearResult = false
+        viewModel.clearAll()
+        idle()
+        assertEquals(ClearStatus.FAILED, viewModel.state.value.clear)
+        // 可以再试。
+        clearResult = true
+        viewModel.clearAll()
+        idle()
+        assertEquals(ClearStatus.DONE, viewModel.state.value.clear)
+        assertEquals(2, clears)
     }
 
     @Test

@@ -11,6 +11,7 @@ import io.github.handsomevictor.accessmonitor.core.model.AppRecord
 import io.github.handsomevictor.accessmonitor.core.model.AppState
 import io.github.handsomevictor.accessmonitor.core.model.ChangeEvent
 import io.github.handsomevictor.accessmonitor.core.model.DataCategory
+import io.github.handsomevictor.accessmonitor.core.model.Finding
 import io.github.handsomevictor.accessmonitor.core.model.NetUsage
 import io.github.handsomevictor.accessmonitor.core.model.NetworkType
 import io.github.handsomevictor.accessmonitor.core.model.OpAccess
@@ -19,6 +20,7 @@ import io.github.handsomevictor.accessmonitor.core.model.OpMode
 import io.github.handsomevictor.accessmonitor.core.model.PermissionState
 import io.github.handsomevictor.accessmonitor.core.model.Protection
 import io.github.handsomevictor.accessmonitor.core.model.Reading
+import io.github.handsomevictor.accessmonitor.core.model.RuleId
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.core.model.UsageDay
 import io.github.handsomevictor.accessmonitor.core.rules.AppFacts
@@ -42,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -691,6 +694,88 @@ class RefreshPipelineTest {
     }
 
     // ---------------------------------------------------------------- 不并发、可取消
+
+    // ---------------------------------------------------------------- 给通知用的结果
+
+    @Test
+    fun `结果里带着新增的变化和这次新出现的提示 - 起点不算，还在的不算，消失以后又出现的算`() {
+        // b 不是从商店装的: 第一次刷新就命中"安装来源不是商店"（R17）。
+        val sideloaded = app(b).let { it.copy(app = it.app.copy(installer = null)) }
+        install(app(a, permissions = mapOf(camera to false)), sideloaded)
+        appOps.result = Reading.Ok(emptyMap())
+        usageUpTo()
+        val first = refresh()
+        assertTrue("R17" in findingRules(b))
+        assertEquals("第一次刷新是起点: 没有变化", emptyList<ChangeEvent>(), first.events)
+        assertEquals("第一次刷新是起点: 提示都不算新出现的", emptyList<Finding>(), first.newFindings)
+        val deniedSince = now
+
+        // a 在相机权限关着的时候访问了相机。
+        now += 2 * HOUR
+        val accessed = Reading.Ok(mapOf(a to mapOf(OpCatalog.CAMERA to OpAccess(OpMode.IGNORED, lastAccessBackground = deniedSince + HOUR))))
+        appOps.result = accessed
+        usageUpTo()
+        val second = refresh()
+        // 两条都是这次新出现的: 后台用了相机（R03），而且是在权限关着的时候（R19）。
+        assertEquals(setOf(a to RuleId.R03, a to RuleId.R19), second.newFindings.mapTo(HashSet()) { it.packageName to it.rule })
+        assertEquals(changes(), second.events)
+        assertEquals(second.events.size, second.changes)
+        assertTrue(second.events.any { it is ChangeEvent.FirstBackgroundAccess && it.packageName == a })
+
+        // 什么都没变: 提示还在，但不是新出现的。
+        now += HOUR
+        usageUpTo()
+        val third = refresh()
+        assertEquals(emptyList<ChangeEvent>(), third.events)
+        assertEquals(emptyList<Finding>(), third.newFindings)
+
+        // 又访问了一次: 依据变了，提示还是同一条，不算新出现的。
+        now += HOUR
+        appOps.result = Reading.Ok(mapOf(a to mapOf(OpCatalog.CAMERA to OpAccess(OpMode.IGNORED, lastAccessBackground = now - MINUTE))))
+        usageUpTo()
+        val fourth = refresh()
+        check(fourth.written.getValue("finding") >= 1)
+        assertEquals(emptyList<Finding>(), fourth.newFindings)
+
+        // App 列表这次没读到: 提示保持原样，没有新出现的。
+        now += HOUR
+        packages.result = Reading.Unavailable(Reading.Reason.FAILED)
+        usageUpTo()
+        assertEquals(emptyList<Finding>(), refresh().newFindings)
+
+        // 使用情况读不到: 不知道中间有没有打开过，提示消失。下次又读到了，它原样回来，算"新出现的"。
+        // 所以通知那边要自己记住通知过哪些事（见 NoticeStore）。
+        now += HOUR
+        install(app(a, permissions = mapOf(camera to false)), sideloaded)
+        usage.result = Reading.Unavailable(Reading.Reason.NOT_GRANTED)
+        assertEquals(emptyList<Finding>(), refresh().newFindings)
+        assertTrue("R19" !in findingRules(a))
+        now += HOUR
+        usageUpTo()
+        assertEquals(listOf(a to RuleId.R19), refresh().newFindings.map { it.packageName to it.rule })
+    }
+
+    @Test
+    fun `独占 - 进行期间刷新不跑；有刷新在跑时等它跑完`() = runBlocking {
+        val blocking = BlockingPackages(Reading.Ok(listOf(app(a))))
+        val pipeline = pipeline(blocking, Dispatchers.IO)
+        blocking.release.countDown()
+        assertEquals(RefreshOutcome.AlreadyRunning, pipeline.exclusive { pipeline.refresh(RefreshTrigger.SCHEDULED) })
+        assertEquals(0, db.feedDao().snapshotCount())
+        // 做完以后刷新照常。抛了异常也一样放开。
+        assertTrue(runCatching { pipeline.exclusive { error("boom") } }.isFailure)
+        assertTrue(pipeline.refresh(RefreshTrigger.MANUAL) is RefreshOutcome.Done)
+
+        val slow = BlockingPackages(Reading.Ok(listOf(app(a))))
+        val second = pipeline(slow, Dispatchers.IO)
+        val running = async(Dispatchers.IO) { second.refresh(RefreshTrigger.SCHEDULED) }
+        check(slow.entered.await(10, TimeUnit.SECONDS))
+        val waiting = async(Dispatchers.IO) { second.exclusive { db.feedDao().snapshotCount() } }
+        assertNull("刷新还没跑完: 独占的事还在等", withTimeoutOrNull(200) { waiting.await() })
+        slow.release.countDown()
+        assertTrue(running.await() is RefreshOutcome.Done)
+        assertEquals("等到的是刷新写完以后的数据库", 2, waiting.await())
+    }
 
     /** 调用时停住，等测试放行。 */
     private class BlockingPackages(private val result: Reading<List<AppState>>) : PackageGateway {

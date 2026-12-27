@@ -8,8 +8,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import io.github.handsomevictor.accessmonitor.captureDialog
 import io.github.handsomevictor.accessmonitor.captureScreen
+import io.github.handsomevictor.accessmonitor.core.notify.NoticeKind
 import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import io.github.handsomevictor.accessmonitor.data.settings.ThemeMode
+import io.github.handsomevictor.accessmonitor.export.ExportFailure
 import io.github.handsomevictor.accessmonitor.ui.theme.AccessMonitorTheme
 import org.junit.Rule
 import org.junit.Test
@@ -90,6 +92,69 @@ class SettingsScreenshotTest {
     @Config(fontScale = 2.0f)
     fun settings_language_dialog_light_en_font200() =
         dialog("settings_language_dialog_light_en_font200", dark = false, SettingsDialog.LANGUAGE)
+
+    // ---------------------------------------------------------------- 通知、导出、清除
+
+    /** 系统里已经允许了通知。 */
+    private val allowed = SettingsSamples.loaded.copy(grants = SettingsSamples.grants.copy(notifications = true))
+
+    /** 系统里还没允许通知: "通知"那一组最上面多一行说明。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun settings_notifications_blocked_light_zh() =
+        capture("settings_notifications_blocked_light_zh", dark = false, scrollTo = "通知哪些变化") { SettingsScreen(SettingsSamples.loaded, SettingsActions()) }
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun settings_notifications_dark_en_font200() =
+        capture("settings_notifications_dark_en_font200", dark = true, scrollTo = "What to notify about") { SettingsScreen(allowed, SettingsActions()) }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun settings_data_light_zh() =
+        capture("settings_data_light_zh", dark = false, scrollTo = "清除所有数据") { SettingsScreen(allowed, SettingsActions()) }
+
+    /** 导出失败、清除成功: 结果直接写在各自那一行上。 */
+    @Test
+    @Config(fontScale = 2.0f)
+    fun settings_data_result_dark_en_font200() =
+        capture("settings_data_result_dark_en_font200", dark = true, scrollTo = "Clear all data") {
+            SettingsScreen(allowed.copy(export = ExportStatus.Failed(ExportFailure.WRITE), clear = ClearStatus.DONE), SettingsActions())
+        }
+
+    @Test
+    fun settings_data_exported_light_en() =
+        capture("settings_data_exported_light_en", dark = false, scrollTo = "Clear all data") {
+            SettingsScreen(allowed.copy(export = ExportStatus.Done(12_480)), SettingsActions())
+        }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun settings_notice_kinds_dialog_light_zh() = dialog("settings_notice_kinds_dialog_light_zh", dark = false, SettingsDialog.NOTICE_KINDS)
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun settings_notice_kinds_dialog_dark_en_font200() = dialog(
+        "settings_notice_kinds_dialog_dark_en_font200",
+        dark = true,
+        SettingsDialog.NOTICE_KINDS,
+        allowed.copy(settings = allowed.settings!!.copy(noticeKinds = setOf(NoticeKind.DENIED_ACCESS, NoticeKind.SPECIAL_ACCESS))),
+    )
+
+    @Test
+    fun settings_export_dialog_light_en() = dialog("settings_export_dialog_light_en", dark = false, SettingsDialog.EXPORT)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun settings_export_dialog_dark_zh_font200() = dialog("settings_export_dialog_dark_zh_font200", dark = true, SettingsDialog.EXPORT)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun settings_clear_dialog_dark_zh() = dialog("settings_clear_dialog_dark_zh", dark = true, SettingsDialog.CLEAR)
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun settings_clear_dialog_light_en_font200() = dialog("settings_clear_dialog_light_en_font200", dark = false, SettingsDialog.CLEAR)
 
     // ---------------------------------------------------------------- 信任列表
 

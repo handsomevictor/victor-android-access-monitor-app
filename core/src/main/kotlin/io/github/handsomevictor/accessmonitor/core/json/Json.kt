@@ -34,20 +34,15 @@ object Json {
 
     fun encode(value: JsonValue): String = StringBuilder().also { write(value, it) }.toString()
 
-    fun parse(text: String): JsonValue {
-        val parser = Parser(text)
-        parser.skipSpace()
-        val value = parser.value(0)
-        parser.skipSpace()
-        if (!parser.atEnd()) parser.fail("结尾有多余的内容")
-        return value
-    }
-
-    private fun write(value: JsonValue, out: StringBuilder) {
+    /**
+     * 把 [value] 直接写到 [out] 里，不先拼成一整个字符串。内容很多时（导出数据）一段一段地写，不占内存。
+     * 写出来的和 [encode] 一字不差。[out] 写不进去时抛它自己的异常（比如 `IOException`）。
+     */
+    fun write(value: JsonValue, out: Appendable) {
         when (value) {
             JsonValue.Null -> out.append("null")
             is JsonValue.Bool -> out.append(if (value.value) "true" else "false")
-            is JsonValue.Num -> out.append(value.value)
+            is JsonValue.Num -> out.append(value.value.toString())
             is JsonValue.Decimal -> out.append(value.text)
             is JsonValue.Str -> writeString(value.value, out)
             is JsonValue.Arr -> {
@@ -73,7 +68,16 @@ object Json {
         }
     }
 
-    private fun writeString(text: String, out: StringBuilder) {
+    fun parse(text: String): JsonValue {
+        val parser = Parser(text)
+        parser.skipSpace()
+        val value = parser.value(0)
+        parser.skipSpace()
+        if (!parser.atEnd()) parser.fail("结尾有多余的内容")
+        return value
+    }
+
+    private fun writeString(text: String, out: Appendable) {
         out.append('"')
         for (c in text) {
             when {

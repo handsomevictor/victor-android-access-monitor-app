@@ -8,12 +8,16 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.handsomevictor.accessmonitor.core.model.RuleId
+import io.github.handsomevictor.accessmonitor.core.notify.NoticeKind
 import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import io.github.handsomevictor.accessmonitor.data.gateway.Grants
 import io.github.handsomevictor.accessmonitor.data.repo.TrustedRule
 import io.github.handsomevictor.accessmonitor.data.settings.SettingsStore
 import io.github.handsomevictor.accessmonitor.data.settings.ThemeMode
 import io.github.handsomevictor.accessmonitor.data.settings.UserSettings
+import io.github.handsomevictor.accessmonitor.export.ExportFailure
+import io.github.handsomevictor.accessmonitor.export.ExportResult
+import io.github.handsomevictor.accessmonitor.export.ExportTarget
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +50,27 @@ data class SettingsUiState(
 
     /** 设置页上"更新"那一行。null 是这个版本没有应用内更新（调试版），那一行不出现。 */
     val update: UpdateRow? = null,
+
+    /** 导出进行到哪了。 */
+    val export: ExportStatus = ExportStatus.Idle,
+
+    /** 清除全部数据进行到哪了。 */
+    val clear: ClearStatus = ClearStatus.IDLE,
 )
+
+/** "导出数据"那一行现在的状态。结果一直留在那一行上，直到下一次导出或离开设置页。 */
+@Immutable
+sealed interface ExportStatus {
+    data object Idle : ExportStatus
+    data object Running : ExportStatus
+
+    /** 写完了。[rows] 是导出了几行记录。 */
+    data class Done(val rows: Int) : ExportStatus
+    data class Failed(val reason: ExportFailure) : ExportStatus
+}
+
+/** "清除所有数据"那一行现在的状态。 */
+enum class ClearStatus { IDLE, RUNNING, DONE, FAILED }
 
 /**
  * 设置页上"更新"那一行要显示的。
@@ -67,6 +91,8 @@ data class UpdateRow(val current: String?, val available: String?)
  * @param setTrusted 改信任标记。
  * @param language 读、改本 App 的语言（由系统记着，不在 [store] 里）。
  * @param update "更新"那一行。一直是 null 就是这个版本没有应用内更新。
+ * @param exportData 把全部数据导出到用户选的位置。自己负责放到后台线程。
+ * @param clearData 清除全部监控数据，返回成没成功。自己负责放到后台线程。
  */
 // 整个 App 只有一个，不会被换掉；对外只有不会变的 Flow 和方法。标成稳定，界面拿着它不会因此多重画。
 @Stable
@@ -78,10 +104,14 @@ class SettingsViewModel(
     private val setTrusted: suspend (packageName: String, rule: RuleId, trusted: Boolean) -> Unit,
     private val language: LanguageSwitch,
     update: Flow<UpdateRow?> = flowOf(null),
+    private val exportData: suspend (ExportTarget) -> ExportResult,
+    private val clearData: suspend () -> Boolean,
 ) : ViewModel() {
 
     private val storageBytes = MutableStateFlow<Long?>(null)
     private val selectedLanguage = MutableStateFlow<AppLanguage?>(null)
+    private val exportStatus = MutableStateFlow<ExportStatus>(ExportStatus.Idle)
+    private val clearStatus = MutableStateFlow(ClearStatus.IDLE)
 
     /** 信任列表。null 是还没读出来。 */
     val trusted: StateFlow<List<TrustedRule>?> =
@@ -90,7 +120,10 @@ class SettingsViewModel(
     val state: StateFlow<SettingsUiState> =
         combine(store.settings, grants, storageBytes, trusted, selectedLanguage) { settings, granted, bytes, list, chosen ->
             SettingsUiState(settings = settings, grants = granted, storageBytes = bytes, trustCount = list?.size, language = chosen)
-        }.combine(update) { state, row -> state.copy(update = row) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), SettingsUiState())
+        }.combine(update) { state, row -> state.copy(update = row) }
+            .combine(exportStatus) { state, status -> state.copy(export = status) }
+            .combine(clearStatus) { state, status -> state.copy(clear = status) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), SettingsUiState())
 
     /** 设置页出现时调用: 看一次数据库现在有多大。 */
     fun refreshStorage() {
@@ -122,6 +155,42 @@ class SettingsViewModel(
 
     fun setDynamicColor(enabled: Boolean) = change { it.copy(dynamicColor = enabled) }
 
+    fun setNotificationsEnabled(enabled: Boolean) = change { it.copy(notificationsEnabled = enabled) }
+
+    /** 某一种变化通知还是不通知。 */
+    fun setNoticeKind(kind: NoticeKind, enabled: Boolean) =
+        change { it.copy(noticeKinds = if (enabled) it.noticeKinds + kind else it.noticeKinds - kind) }
+
+    /**
+     * 把全部数据导出到 [target]（用户刚在系统的文件选择器里选的位置）。
+     *
+     * 在跟着 ViewModel 走的范围里跑: 转屏不会打断。正在导出或正在清除时再点一次不会重复开始。
+     */
+    fun export(target: ExportTarget) {
+        if (busy()) return
+        exportStatus.value = ExportStatus.Running
+        val _ = viewModelScope.launch {
+            exportStatus.value = when (val result = exportData(target)) {
+                is ExportResult.Done -> ExportStatus.Done(result.rows)
+                is ExportResult.Failed -> ExportStatus.Failed(result.reason)
+            }
+        }
+    }
+
+    /** 清除全部监控数据（用户已经在确认框里点了确认）。设置不动。 */
+    fun clearAll() {
+        if (busy()) return
+        clearStatus.value = ClearStatus.RUNNING
+        // 上一次导出的结果说的是已经不存在的数据了。
+        exportStatus.value = ExportStatus.Idle
+        val _ = viewModelScope.launch {
+            clearStatus.value = if (clearData()) ClearStatus.DONE else ClearStatus.FAILED
+            refreshStorage()
+        }
+    }
+
+    private fun busy(): Boolean = exportStatus.value == ExportStatus.Running || clearStatus.value == ClearStatus.RUNNING
+
     /** 从信任列表里移除一项: 这条提示以后重新计入。 */
     fun removeTrust(packageName: String, rule: RuleId) {
         val _ = viewModelScope.launch { setTrusted(packageName, rule, false) }
@@ -149,8 +218,10 @@ class SettingsViewModel(
             setTrusted: suspend (String, RuleId, Boolean) -> Unit,
             language: LanguageSwitch,
             update: Flow<UpdateRow?> = flowOf(null),
+            exportData: suspend (ExportTarget) -> ExportResult,
+            clearData: suspend () -> Boolean,
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { SettingsViewModel(store, grants, trusts, storage, setTrusted, language, update) }
+            initializer { SettingsViewModel(store, grants, trusts, storage, setTrusted, language, update, exportData, clearData) }
         }
     }
 }

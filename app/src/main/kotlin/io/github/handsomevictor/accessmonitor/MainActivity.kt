@@ -71,6 +71,8 @@ class MainActivity : ComponentActivity() {
             setTrusted = container.repository::setTrusted,
             language = SystemLanguageSwitch(applicationContext),
             update = updateRow(),
+            exportData = container.userData::export,
+            clearData = container.userData::clear,
         )
     }
     private val updateViewModel: UpdateViewModel by viewModels {
@@ -93,6 +95,8 @@ class MainActivity : ComponentActivity() {
         // 正式版里别的 App 不能靠带参数启动来让本 App 干活。
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val openDiagnostics = debuggable && intent.getBooleanExtra(EXTRA_SELFCHECK, false)
+        // 点通知进来的: 直接到动态页。只是换一个起始页面，谁带这个参数启动都不会让本 App 多做任何事。
+        val openFeed = intent.getBooleanExtra(EXTRA_OPEN_FEED, false)
         setContent {
             // 设置（引导看过没有、外观）要从文件里读，刚启动的一瞬间还不知道（null）。知道之前先不画页面:
             // 不然第一次打开会先闪一下总览再跳到引导，选了深色的用户会先看到一下浅色。这一瞬间屏幕上是窗口的背景色。
@@ -108,8 +112,9 @@ class MainActivity : ComponentActivity() {
             AccessMonitorTheme(darkTheme = dark, dynamicColor = settings.dynamicColor) {
                 val start = when {
                     openDiagnostics -> listOf(Route.Overview, Route.Settings, Route.Diagnostics)
-                    settings.onboardingDone -> listOf(Route.Overview)
-                    else -> listOf(Route.Overview, Route.Onboarding())
+                    !settings.onboardingDone -> listOf(Route.Overview, Route.Onboarding())
+                    openFeed -> listOf(Route.Overview, Route.Feed)
+                    else -> listOf(Route.Overview)
                 }
                 val navigator = rememberNavigator(start)
                 FinishOnboardingWhenLeft(navigator, container::finishOnboarding)
@@ -170,6 +175,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** `am start -n <调试包名>/io.github.handsomevictor.accessmonitor.MainActivity --ez selfcheck true` */
         const val EXTRA_SELFCHECK: String = "selfcheck"
+
+        /** 通知带的参数: 打开以后直接显示动态页。 */
+        const val EXTRA_OPEN_FEED: String = "open_feed"
     }
 }
 

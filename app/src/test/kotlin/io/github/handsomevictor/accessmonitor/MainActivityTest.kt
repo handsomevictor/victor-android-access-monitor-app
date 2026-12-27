@@ -6,6 +6,7 @@ import android.app.job.JobScheduler
 import android.content.Intent
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -24,6 +25,7 @@ import io.github.handsomevictor.accessmonitor.data.db.SnapshotEntity
 import io.github.handsomevictor.accessmonitor.data.job.SnapshotSchedule
 import io.github.handsomevictor.accessmonitor.data.refresh.Sources
 import io.github.handsomevictor.accessmonitor.data.settings.ThemeMode
+import io.github.handsomevictor.accessmonitor.notify.SnapshotNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -326,6 +328,74 @@ class MainActivityTest {
         val _ = seedOldSnapshot(daysAgo = 40)
         val report = runBlocking { container.snapshotWork.run() }
         assertEquals(1, report.cleanedRows)
+    }
+
+    // ---------------------------------------------------------------- 通知、清除
+
+    @Test
+    fun `点通知进来 - 直接到动态页；按返回回到总览`() {
+        runBlocking { container.settings.update { it.copy(onboardingDone = true) } }
+        launch(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_FEED, true)).use { scenario ->
+            overview().assertDoesNotExist()
+            // 底部导航在，亮着的是动态。
+            composeRule.onNode(hasText("Activity") and hasClickAction()).assertIsSelected()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            composeRule.waitForIdle()
+            overview().assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `还没看过引导时点通知进来 - 还是先看引导`() {
+        launch(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_FEED, true)).use {
+            composeRule.onNodeWithText("Step 1 of 4").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `启动应用 - 通知类别已经建好，但不会自己发通知`() {
+        val manager = app.getSystemService(NotificationManager::class.java)
+        await { manager.getNotificationChannel(SnapshotNotifier.CHANNEL_ID) != null }
+        launch().use {
+            await { !container.refresher.state.value.running }
+            assertEquals("打开应用时的刷新不发通知", 0, shadowOf(manager).allNotifications.size)
+        }
+    }
+
+    @Test
+    fun `清除所有数据 - 点取消什么都不删；点全部清除后数据库清空，设置留着，页面还能用`() {
+        runBlocking { container.settings.update { it.copy(retention = RetentionPeriod.DAYS_30) } }
+        runBlocking { container.repository.setTrusted("com.example.gone", RuleId.R17, trusted = true) }
+        launchIntoSettings().use {
+            await { !container.refresher.state.value.running && snapshotCount() > 0 }
+            val before = snapshotCount()
+
+            // 确认框里的按钮不在能滚动的内容里，直接点。
+            fun press(label: String) {
+                composeRule.onNode(hasText(label) and hasClickAction()).performClick()
+                composeRule.waitForIdle()
+            }
+            tap("Clear all data")
+            press("Cancel")
+            assertEquals(before, snapshotCount())
+            assertEquals(1, runBlocking { container.repository.trusts.first() }.size)
+
+            tap("Clear all data")
+            press("Clear everything")
+            await { shows("Cleared. The next check starts again from scratch.") }
+            assertEquals(0, snapshotCount())
+            assertEquals(0, runBlocking(Dispatchers.IO) { container.database.stateDao().apps().size })
+            assertEquals(emptyList<Any>(), runBlocking { container.repository.trusts.first() })
+            await { shows("None") }
+            // 设置没有被重置。
+            val settings = runBlocking { container.settings.settings.first() }
+            assertEquals(true to RetentionPeriod.DAYS_30, settings.onboardingDone to settings.retention)
+
+            // 回到总览: 不崩，是"还没检查过"的样子。
+            composeRule.onNodeWithContentDescription("Back").performClick()
+            composeRule.waitForIdle()
+            overview().assertIsDisplayed()
+        }
     }
 
     private fun allowNotifications(allowed: Boolean) {

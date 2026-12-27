@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.handsomevictor.accessmonitor.core.notify.NoticeKind
 import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,8 @@ class DataStoreSettingsTest {
         assertEquals(ThemeMode.SYSTEM, settings.themeMode)
         assertEquals(true, settings.dynamicColor)
         assertEquals(true, settings.autoUpdateCheck)
+        assertEquals(true, settings.notificationsEnabled)
+        assertEquals(NoticeKind.entries.toSet(), settings.noticeKinds)
     }
 
     @Test
@@ -55,6 +58,8 @@ class DataStoreSettingsTest {
             themeMode = ThemeMode.DARK,
             dynamicColor = false,
             autoUpdateCheck = false,
+            notificationsEnabled = false,
+            noticeKinds = setOf(NoticeKind.DENIED_ACCESS, NoticeKind.SPECIAL_ACCESS),
         )
         withStore("kept") { store ->
             store.update { changed }
@@ -85,6 +90,12 @@ class DataStoreSettingsTest {
             withStore("each") { it.update { s -> s.copy(themeMode = mode) } }
             assertEquals(mode, stored("each").themeMode)
         }
+        for (kind in NoticeKind.entries) {
+            withStore("each") { it.update { s -> s.copy(noticeKinds = setOf(kind)) } }
+            assertEquals(setOf(kind), stored("each").noticeKinds)
+        }
+        withStore("each") { it.update { s -> s.copy(noticeKinds = emptySet()) } }
+        assertEquals(emptySet<NoticeKind>(), stored("each").noticeKinds)
     }
 
     @Test

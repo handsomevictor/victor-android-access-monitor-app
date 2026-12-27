@@ -287,7 +287,7 @@ private fun Access(state: OnboardingUiState, actions: OnboardingActions) {
 private fun Notifications(grants: Grants?, actions: OnboardingActions) {
     Body(R.string.onboarding_notify_body)
     Status(granted = grants?.notifications, yes = R.string.grant_allowed, no = R.string.grant_not_allowed)
-    Body(R.string.onboarding_notify_soon)
+    Body(R.string.onboarding_notify_choose)
     Body(R.string.onboarding_notify_delay)
     Fact(R.string.onboarding_label_without, R.string.onboarding_notify_skip)
     if (grants?.notifications != true) {

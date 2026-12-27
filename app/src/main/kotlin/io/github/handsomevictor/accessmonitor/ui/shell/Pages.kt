@@ -45,6 +45,8 @@ import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.core.model.DataCategory
 import io.github.handsomevictor.accessmonitor.core.update.UpdateSource
 import io.github.handsomevictor.accessmonitor.data.gateway.Grants
+import io.github.handsomevictor.accessmonitor.export.DocumentTarget
+import io.github.handsomevictor.accessmonitor.export.UserData
 import io.github.handsomevictor.accessmonitor.ui.apps.AppsActions
 import io.github.handsomevictor.accessmonitor.ui.apps.AppsScreen
 import io.github.handsomevictor.accessmonitor.ui.apps.AppsViewModel
@@ -78,6 +80,7 @@ import io.github.handsomevictor.accessmonitor.ui.settings.UpdateViewModel
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
 import io.github.handsomevictor.accessmonitor.ui.theme.monospace
 import io.github.handsomevictor.accessmonitor.update.UpdateStatus
+import java.time.LocalDate
 
 /**
  * 总览页接上 ViewModel 和导航。
@@ -339,7 +342,12 @@ fun SettingsPage(viewModel: SettingsViewModel, nav: ShellNav) {
         viewModel.refreshLanguage()
         onPauseOrDispose { }
     }
-    val actions = remember(viewModel, nav) {
+    val context = LocalContext.current
+    // 系统的文件选择器: 用户选好位置，系统只把那一个文件的写权限交给本 App。用户取消时什么都不做。
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(UserData.MIME_TYPE)) { uri ->
+        if (uri != null) viewModel.export(DocumentTarget(context.applicationContext.contentResolver, uri))
+    }
+    val actions = remember(viewModel, nav, picker) {
         SettingsActions(
             onBack = nav.back,
             onGrant = nav.openOnboarding,
@@ -349,6 +357,16 @@ fun SettingsPage(viewModel: SettingsViewModel, nav: ShellNav) {
             onThemeMode = viewModel::setThemeMode,
             onLanguage = viewModel::setLanguage,
             onDynamicColor = viewModel::setDynamicColor,
+            onNotifications = viewModel::setNotificationsEnabled,
+            onNoticeKind = viewModel::setNoticeKind,
+            onExport = {
+                try {
+                    picker.launch(UserData.fileName(LocalDate.now()))
+                } catch (_: ActivityNotFoundException) {
+                    // 这台手机上没有文件选择器: 没有地方可选，什么都不做。
+                }
+            },
+            onClear = viewModel::clearAll,
             onUpdate = nav.openUpdate,
             onDiagnostics = nav.openDiagnostics,
             onAbout = nav.openAbout,

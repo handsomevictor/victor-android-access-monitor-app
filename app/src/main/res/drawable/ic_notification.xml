@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 状态栏里的小图标: 和启动图标同一个图形（盾牌里四个应用），单色。系统只用它的形状，颜色由系统上。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <group
+        android:translateX="-18"
+        android:translateY="-18.5">
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M54,23 L79,32 V54 C79,70 68,81 54,86 C40,81 29,70 29,54 V32 Z"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineJoin="round"
+            android:strokeWidth="5" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M45.3,40 h4.4 a2.8,2.8 0 0 1 2.8,2.8 v4.4 a2.8,2.8 0 0 1 -2.8,2.8 h-4.4 a2.8,2.8 0 0 1 -2.8,-2.8 v-4.4 a2.8,2.8 0 0 1 2.8,-2.8 Z M58.3,40 h4.4 a2.8,2.8 0 0 1 2.8,2.8 v4.4 a2.8,2.8 0 0 1 -2.8,2.8 h-4.4 a2.8,2.8 0 0 1 -2.8,-2.8 v-4.4 a2.8,2.8 0 0 1 2.8,-2.8 Z M45.3,53 h4.4 a2.8,2.8 0 0 1 2.8,2.8 v4.4 a2.8,2.8 0 0 1 -2.8,2.8 h-4.4 a2.8,2.8 0 0 1 -2.8,-2.8 v-4.4 a2.8,2.8 0 0 1 2.8,-2.8 Z M58.3,53 h4.4 a2.8,2.8 0 0 1 2.8,2.8 v4.4 a2.8,2.8 0 0 1 -2.8,2.8 h-4.4 a2.8,2.8 0 0 1 -2.8,-2.8 v-4.4 a2.8,2.8 0 0 1 2.8,-2.8 Z" />
+    </group>
+</vector>
