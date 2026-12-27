@@ -154,6 +154,15 @@ class AppsViewModel(
 
     fun toggleAccessed(category: DataCategory) = filter.update { it.copy(accessed = it.accessed.toggle(category)) }
 
+    /**
+     * 只看最近访问过 [category] 这一类数据的 App，别的筛选和搜索都清掉。
+     * 总览页点一类敏感数据时用: 那里数出来几个 App，这里就正好列出那几个。
+     */
+    fun showAccessed(category: DataCategory) {
+        query = ""
+        filter.value = AppFilter(accessed = setOf(category))
+    }
+
     /** 清掉全部筛选和搜索。 */
     fun clearFilters() {
         query = ""

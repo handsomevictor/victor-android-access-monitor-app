@@ -183,7 +183,7 @@ class FeedViewModel(
             loading = false,
             everRefreshed = stored.everRefreshed,
             hasRecords = stored.recent.isNotEmpty(),
-            days = shown.map { row(it, stored.installed, known) }.groupBy { FeedEntries.dayOf(it.time, zone) }.map { (day, rows) -> FeedDayUi(day, rows) },
+            days = shown.map { feedRow(it, stored.installed, known) }.groupBy { FeedEntries.dayOf(it.time, zone) }.map { (day, rows) -> FeedDayUi(day, rows) },
             today = FeedEntries.dayOf(clock(), zone),
             kinds = chosen.kinds,
             app = chosen.app?.let { name -> apps.firstOrNull { it.packageName == name } ?: appOf(name, stored.installed, known) },
@@ -212,31 +212,6 @@ class FeedViewModel(
 
     private fun recorded(item: FeedItem) = RecordedChange(item.id, item.time, item.event)
 
-    private fun row(entry: FeedEntry, installed: Map<String, AppRecord>, known: Map<String, AppRecord>): FeedRowUi {
-        val name = entry.packageName
-        val record = installed[name] ?: known[name]
-        return FeedRowUi(
-            id = entry.id,
-            time = entry.time,
-            packageName = name,
-            appName = record?.label?.ifBlank { name } ?: name,
-            versionCode = record?.versionCode ?: 0,
-            installed = name in installed,
-            change = entry.change,
-            severity = severityOf(entry.change, name, record),
-        )
-    }
-
-    /**
-     * 只有"换了签名"标严重程度，和提示里的那条规则（签名换了）标的一样:
-     * 系统核心组件是"信息"，别的是"高"。其他变化只是事实，不标。
-     */
-    private fun severityOf(change: FeedChange, packageName: String, record: AppRecord?): Severity? = when {
-        change !is FeedChange.Signature || change.shift != SignatureShift.REPLACED -> null
-        PackageCatalog.isCoreComponent(packageName, record?.isSystem == true) -> Severity.INFO
-        else -> Severity.HIGH
-    }
-
     private fun appOf(packageName: String, installed: Map<String, AppRecord>, known: Map<String, AppRecord>): FeedAppUi {
         val record = installed[packageName] ?: known[packageName]
         return FeedAppUi(packageName, record?.label?.ifBlank { packageName } ?: packageName, installed = packageName in installed)
@@ -261,4 +236,35 @@ class FeedViewModel(
         fun factory(repository: MonitorRepository, refresher: Refresher): ViewModelProvider.Factory =
             viewModelFactory { initializer { FeedViewModel(repository, refresher) } }
     }
+}
+
+/**
+ * 把整理好的一条变化配上 App 的名称和图标，成为列表里的一行。动态页和总览页的"最近变化"共用，两处写出来的一样。
+ *
+ * @param installed 还装着的 App。
+ * @param known 记录里出现过的 App（已经卸载的名称只能从这里找）。
+ */
+internal fun feedRow(entry: FeedEntry, installed: Map<String, AppRecord>, known: Map<String, AppRecord>): FeedRowUi {
+    val name = entry.packageName
+    val record = installed[name] ?: known[name]
+    return FeedRowUi(
+        id = entry.id,
+        time = entry.time,
+        packageName = name,
+        appName = record?.label?.ifBlank { name } ?: name,
+        versionCode = record?.versionCode ?: 0,
+        installed = name in installed,
+        change = entry.change,
+        severity = severityOf(entry.change, name, record),
+    )
+}
+
+/**
+ * 只有"换了签名"标严重程度，和提示里的那条规则（签名换了）标的一样:
+ * 系统核心组件是"信息"，别的是"高"。其他变化只是事实，不标。
+ */
+private fun severityOf(change: FeedChange, packageName: String, record: AppRecord?): Severity? = when {
+    change !is FeedChange.Signature || change.shift != SignatureShift.REPLACED -> null
+    PackageCatalog.isCoreComponent(packageName, record?.isSystem == true) -> Severity.INFO
+    else -> Severity.HIGH
 }

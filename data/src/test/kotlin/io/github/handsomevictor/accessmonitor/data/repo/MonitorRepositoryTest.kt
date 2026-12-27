@@ -21,6 +21,7 @@ import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.model.RuleId
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.core.model.UsageDay
+import io.github.handsomevictor.accessmonitor.core.overview.UidTraffic
 import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets.DAY
 import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets.HOUR
 import io.github.handsomevictor.accessmonitor.data.db.ChangeEventEntity
@@ -166,6 +167,33 @@ class MonitorRepositoryTest {
             for (item in summary) repository.setTrusted(b, item.finding.rule, true)
             assertEquals(0, repository.appList().first().first { it.packageName == b }.findings.count)
         }
+    }
+
+    @Test
+    fun `每个 UID 的流量 - 后台和全部分开合计，只算起点那天以后的；存档从哪天开始`() = runBlocking {
+        assertEquals(emptyList<UidTraffic>(), repository.trafficByUid(0).first())
+        assertNull(repository.trafficRecordedSince.first())
+        packages.result = Reading.Ok(listOf(app(a, 10_001), app(b, 10_002)))
+        net.result = Reading.Ok(
+            listOf(
+                NetUsage(10_001, day0, day0 + DAY, NetworkType.WIFI, rxBackground = 300, txBackground = 200, rxForeground = 9_000, txForeground = 500),
+                NetUsage(10_001, day0, day0 + DAY, NetworkType.MOBILE, txBackground = 40),
+                NetUsage(10_001, day0 - DAY, day0, NetworkType.WIFI, txBackground = 7, rxForeground = 3),
+                NetUsage(10_001, day0 - 3 * DAY, day0 - 2 * DAY, NetworkType.WIFI, txBackground = 70_000),
+                NetUsage(10_002, day0, day0 + DAY, NetworkType.WIFI, rxForeground = 8),
+            ),
+        )
+        refresh()
+        assertEquals(
+            listOf(UidTraffic(10_001, background = 540, total = 10_040), UidTraffic(10_002, background = 0, total = 8)),
+            repository.trafficByUid(day0).first(),
+        )
+        assertEquals(
+            listOf(UidTraffic(10_001, background = 547, total = 10_050), UidTraffic(10_002, background = 0, total = 8)),
+            repository.trafficByUid(day0 - DAY).first(),
+        )
+        assertEquals(emptyList<UidTraffic>(), repository.trafficByUid(day0 + DAY).first())
+        assertEquals(day0 - 3 * DAY, repository.trafficRecordedSince.first())
     }
 
     @Test

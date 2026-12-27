@@ -11,19 +11,15 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.ReportDrawn
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +42,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.handsomevictor.accessmonitor.GrantMonitor
 import io.github.handsomevictor.accessmonitor.R
+import io.github.handsomevictor.accessmonitor.core.model.DataCategory
 import io.github.handsomevictor.accessmonitor.core.update.UpdateSource
 import io.github.handsomevictor.accessmonitor.data.gateway.Grants
 import io.github.handsomevictor.accessmonitor.ui.apps.AppsActions
@@ -62,10 +59,14 @@ import io.github.handsomevictor.accessmonitor.ui.feed.FeedActions
 import io.github.handsomevictor.accessmonitor.ui.feed.FeedScreen
 import io.github.handsomevictor.accessmonitor.ui.feed.FeedViewModel
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
+import io.github.handsomevictor.accessmonitor.ui.nav.Route
 import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingActions
 import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingScreen
 import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingStep
 import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingUiState
+import io.github.handsomevictor.accessmonitor.ui.overview.OverviewActions
+import io.github.handsomevictor.accessmonitor.ui.overview.OverviewScreen
+import io.github.handsomevictor.accessmonitor.ui.overview.OverviewViewModel
 import io.github.handsomevictor.accessmonitor.ui.settings.AboutScreen
 import io.github.handsomevictor.accessmonitor.ui.settings.SettingsActions
 import io.github.handsomevictor.accessmonitor.ui.settings.SettingsScreen
@@ -78,29 +79,38 @@ import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
 import io.github.handsomevictor.accessmonitor.ui.theme.monospace
 import io.github.handsomevictor.accessmonitor.update.UpdateStatus
 
+/**
+ * 总览页接上 ViewModel 和导航。
+ *
+ * @param onShowAccessed 点了一类敏感数据: 让应用页只列最近访问过这一类的 App。切到应用页由这里做。
+ * @param notice 标题下面的横幅（"有新版本"）。没有新版本时什么都不画。
+ */
 @Composable
-fun OverviewPage(onSettings: () -> Unit, notice: @Composable () -> Unit = {}) {
-    // 告诉系统"首页画完了"（启动基准的 timeToFullDisplay 量到这里）。
-    // 现在首页只有一段说明，所以一出现就算画完。做了真的总览以后，要改成"数据显示出来了"才报告。
-    ReportDrawn()
-    PageScaffold(
-        title = stringResource(R.string.tab_overview),
-        pinned = true,
-        actions = {
-            IconButton(onClick = onSettings) { Icon(AppIcons.Settings, contentDescription = stringResource(R.string.settings_title)) }
-        },
-    ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            // "有新版本"的横幅（没有新版本时这里什么都不画）。
-            notice()
-            // 总览还没做: 说明这里以后是什么、现在可以去哪里看。
-            EmptyPage(
-                icon = AppIcons.Overview,
-                title = stringResource(R.string.overview_later_title),
-                text = stringResource(R.string.overview_later),
-            )
-        }
+fun OverviewPage(
+    viewModel: OverviewViewModel,
+    nav: ShellNav,
+    onShowAccessed: (DataCategory) -> Unit,
+    notice: @Composable () -> Unit = {},
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    // 告诉系统"首页画完了"（启动基准的 timeToFullDisplay 量到这里）: 数据库里的内容显示出来了才算，只画出一个空壳不算。
+    ReportDrawnWhen { !state.loading }
+    val actions = remember(viewModel, nav, onShowAccessed) {
+        OverviewActions(
+            onRefresh = viewModel::refresh,
+            onSettings = nav.openSettings,
+            onOpenApp = nav.openApp,
+            onToggleAlerts = viewModel::toggleAlerts,
+            onShowAccessed = { category ->
+                onShowAccessed(category)
+                nav.openTab(Route.Apps)
+            },
+            onSelectRange = viewModel::selectRange,
+            onOpenFeed = { nav.openTab(Route.Feed) },
+            onSetUp = nav.openOnboarding,
+        )
     }
+    OverviewScreen(state = state, actions = actions, notice = notice)
 }
 
 /** 总览顶上"有新版本"的横幅。关掉以后这次打开 App 不再出现；下次打开还有新版本就再出现。 */

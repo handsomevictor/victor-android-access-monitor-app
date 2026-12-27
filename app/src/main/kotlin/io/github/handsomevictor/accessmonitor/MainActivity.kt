@@ -23,6 +23,7 @@ import io.github.handsomevictor.accessmonitor.ui.icons.LocalAppIconLoader
 import io.github.handsomevictor.accessmonitor.ui.nav.Navigator
 import io.github.handsomevictor.accessmonitor.ui.nav.Route
 import io.github.handsomevictor.accessmonitor.ui.nav.rememberNavigator
+import io.github.handsomevictor.accessmonitor.ui.overview.OverviewViewModel
 import io.github.handsomevictor.accessmonitor.ui.settings.SettingsViewModel
 import io.github.handsomevictor.accessmonitor.ui.settings.SystemLanguageSwitch
 import io.github.handsomevictor.accessmonitor.ui.settings.UpdateRow
@@ -32,6 +33,7 @@ import io.github.handsomevictor.accessmonitor.ui.shell.AppShell
 import io.github.handsomevictor.accessmonitor.ui.shell.AppsPage
 import io.github.handsomevictor.accessmonitor.ui.shell.FeedPage
 import io.github.handsomevictor.accessmonitor.ui.shell.OnboardingPage
+import io.github.handsomevictor.accessmonitor.ui.shell.OverviewPage
 import io.github.handsomevictor.accessmonitor.ui.shell.SettingsPage
 import io.github.handsomevictor.accessmonitor.ui.shell.TrustListPage
 import io.github.handsomevictor.accessmonitor.ui.shell.UpdateNotice
@@ -49,6 +51,10 @@ class MainActivity : ComponentActivity() {
 
     private val container: AppContainer get() = (application as MonitorApp).container
 
+    // 总览页选的流量范围、"需要关注"展没展开在这里面，转屏和切到别的标签再回来都不丢。
+    private val overviewViewModel: OverviewViewModel by viewModels {
+        OverviewViewModel.factory(container.repository, container.refresher, container.grantMonitor)
+    }
     // 跟着 Activity 走，转屏不丢: 筛选、排序、搜索的文字都在里面。
     private val appsViewModel: AppsViewModel by viewModels {
         AppsViewModel.factory(container.repository, container.refresher, container.grantMonitor)
@@ -111,6 +117,17 @@ class MainActivity : ComponentActivity() {
                     AppShell(
                         navigator = navigator,
                         runSelfCheck = container::runSelfCheck,
+                        overview = { nav ->
+                            OverviewPage(
+                                viewModel = overviewViewModel,
+                                nav = nav,
+                                onShowAccessed = appsViewModel::showAccessed,
+                                notice = {
+                                    val status by container.updates.status.collectAsStateWithLifecycle()
+                                    UpdateNotice(status = status, onOpen = nav.openUpdate)
+                                },
+                            )
+                        },
                         apps = { nav -> AppsPage(viewModel = appsViewModel, nav = nav) },
                         feed = { nav -> FeedPage(viewModel = feedViewModel, nav = nav) },
                         detail = { packageName, nav -> AppDetailPage(viewModel = detailViewModel, packageName = packageName, nav = nav) },
@@ -118,10 +135,6 @@ class MainActivity : ComponentActivity() {
                         settings = { nav -> SettingsPage(viewModel = settingsViewModel, nav = nav) },
                         trustList = { nav -> TrustListPage(viewModel = settingsViewModel, nav = nav) },
                         update = { nav -> UpdatePage(viewModel = updateViewModel, nav = nav) },
-                        overviewNotice = { nav ->
-                            val status by container.updates.status.collectAsStateWithLifecycle()
-                            UpdateNotice(status = status, onOpen = nav.openUpdate)
-                        },
                     )
                 }
             }

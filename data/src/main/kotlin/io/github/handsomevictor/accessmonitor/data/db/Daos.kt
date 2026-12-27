@@ -21,6 +21,9 @@ data class GrantedPermissionRow(val packageName: String, val permission: String)
 /** 查询结果: 一个 UID 的流量合计。 */
 data class UidBytesRow(val uid: Int, val bytes: Long)
 
+/** 查询结果: 一个 UID 的后台流量和全部流量的合计。 */
+data class UidTrafficRow(val uid: Int, val background: Long, val total: Long)
+
 /** App 的当前状态: 基本信息、权限、特殊权限，以及各数据源的读取情况。 */
 @Dao
 interface StateDao {
@@ -169,6 +172,17 @@ interface UsageDao {
     /** 每个 UID 从 [since] 那天起的后台流量合计（收加发）。 */
     @Query("SELECT uid, SUM(rxBg + txBg) AS bytes FROM net_daily WHERE day >= :since GROUP BY uid ORDER BY uid")
     fun observeBackgroundBytes(since: Long): Flow<List<UidBytesRow>>
+
+    /** 每个 UID 从 [since] 那天起的后台流量和全部流量（前台加后台，收加发）的合计。 */
+    @Query(
+        "SELECT uid, SUM(rxBg + txBg) AS background, SUM(rxFg + txFg + rxBg + txBg) AS total " +
+            "FROM net_daily WHERE day >= :since GROUP BY uid ORDER BY uid",
+    )
+    fun observeTraffic(since: Long): Flow<List<UidTrafficRow>>
+
+    /** 存档里最早的一天。一行都没有时是 null。 */
+    @Query("SELECT MIN(day) FROM net_daily")
+    fun observeEarliestNetDay(): Flow<Long?>
 
     @Query("DELETE FROM net_daily WHERE day < :cutoff")
     fun deleteNetBefore(cutoff: Long): Int

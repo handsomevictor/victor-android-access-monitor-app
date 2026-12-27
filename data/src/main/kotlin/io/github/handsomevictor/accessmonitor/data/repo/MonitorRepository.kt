@@ -19,6 +19,7 @@ import io.github.handsomevictor.accessmonitor.core.model.RuleId
 import io.github.handsomevictor.accessmonitor.core.model.Severity
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.core.model.UsageDay
+import io.github.handsomevictor.accessmonitor.core.overview.UidTraffic
 import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets
 import io.github.handsomevictor.accessmonitor.data.db.ChangeEventEntity
 import io.github.handsomevictor.accessmonitor.data.db.MonitorDatabase
@@ -217,6 +218,16 @@ class MonitorRepository(
     /** 一个 UID 从 [since] 起按天（UTC）的流量。共用 UID 的 App 分不开。 */
     fun traffic(uid: Int, since: Long): Flow<List<NetUsage>> =
         usage.observeNetOf(uid, since).map { rows -> rows.mapNotNull(Rows::net) }.flowOn(dispatcher)
+
+    /**
+     * 每个 UID 从 [since]（一个 UTC 天的零点）起的后台流量和全部流量，按 UID 排序。总览页的"后台流量前几名"用。
+     * 读不到流量时这里只是上一次读到的值，界面要看 [sources]。
+     */
+    fun trafficByUid(since: Long): Flow<List<UidTraffic>> =
+        usage.observeTraffic(since).map { rows -> rows.map { UidTraffic(it.uid, it.background, it.total) } }.flowOn(dispatcher)
+
+    /** 流量的存档从哪一天（UTC 零点）开始有。一行都没有时是 null。统计范围比它早时，界面用它说明"更早的没有记录"。 */
+    val trafficRecordedSince: Flow<Long?> = usage.observeEarliestNetDay()
 
     /** 一个 App 从 [since] 起按天的使用情况。 */
     fun usage(packageName: String, since: Long): Flow<List<UsageDay>> =

@@ -215,12 +215,24 @@ private fun FeedList(state: FeedUiState, actions: FeedActions) {
  * 一条变化: 图标、应用名、一句话说发生了什么，右边是时间。
  *
  * 点一下去这个 App 的详情页。已经卸载的也能点: 详情页会写明它已卸载，以前的记录还在。
+ *
+ * 总览页的"最近变化"也用它，所以两个页面上同一条变化长得一样。
+ *
+ * @param stamp 右边写的时间。不给时只写几点几分（动态页按天分组，哪一天已经写在组的标题里）。
+ * @param onClick 点这一行做什么。不给时去这个 App 的详情页。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FeedRow(row: FeedRowUi, position: GroupPosition, text: FeedText, onOpen: (String) -> Unit) {
+internal fun FeedRow(
+    row: FeedRowUi,
+    position: GroupPosition,
+    text: FeedText,
+    onOpen: (String) -> Unit,
+    stamp: String? = null,
+    onClick: (() -> Unit)? = null,
+) {
     val sentence = remember(row.change, text) { text.change(row.change) }
-    val time = remember(row.time, text) { text.clock(row.time) }
+    val time = stamp ?: remember(row.time, text) { text.clock(row.time) }
     val severity = row.severity
     // "已卸载"这一行本身已经说了，不用再贴一个标签。
     val removed = !row.installed && row.change != FeedChange.Removed
@@ -245,7 +257,7 @@ private fun FeedRow(row: FeedRowUi, position: GroupPosition, text: FeedText, onO
             Text(time, style = MaterialTheme.typography.labelMedium.tabularNumbers(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         },
         trailingBelow = isLargeText(),
-        onClick = { onOpen(row.packageName) },
+        onClick = onClick ?: { onOpen(row.packageName) },
     )
 }
 

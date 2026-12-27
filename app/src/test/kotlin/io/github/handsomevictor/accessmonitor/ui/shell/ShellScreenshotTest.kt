@@ -7,7 +7,13 @@ import io.github.handsomevictor.accessmonitor.captureScreen
 import io.github.handsomevictor.accessmonitor.data.gateway.Grants
 import io.github.handsomevictor.accessmonitor.ui.nav.Navigator
 import io.github.handsomevictor.accessmonitor.ui.nav.Route
+import io.github.handsomevictor.accessmonitor.ui.overview.OverviewActions
+import io.github.handsomevictor.accessmonitor.ui.overview.OverviewSamples
+import io.github.handsomevictor.accessmonitor.ui.overview.OverviewScreen
 import io.github.handsomevictor.accessmonitor.ui.theme.AccessMonitorTheme
+import java.util.TimeZone
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,7 +21,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 外壳的截图: 底部导航、顶栏、还没做的那两个标签页（总览、抓包）。动态页的截图在 FeedScreenshotTest。
+ * 外壳的截图: 底部导航、顶栏，里面是总览和还没做的抓包这两个标签页。
+ * 总览自己各种状态的截图在 OverviewScreenshotTest，动态页的在 FeedScreenshotTest。
  *
  * 拍法和基准图的位置见 [captureScreen]。
  */
@@ -27,12 +34,22 @@ class ShellScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val zone = TimeZone.getDefault()
+
+    // 总览上的时间按时区显示: 固定成 UTC，换一台电脑截出来的图才一样。
+    @Before
+    fun fixZone() = TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+
+    @After
+    fun restoreZone() = TimeZone.setDefault(zone)
+
     private fun capture(name: String, dark: Boolean, vararg stack: Route) {
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = dark, dynamicColor = false) {
                 AppShell(
                     navigator = Navigator(stack.toList()),
                     runSelfCheck = { error("截图里不进诊断页") },
+                    overview = { OverviewScreen(state = OverviewSamples.state(), actions = OverviewActions()) },
                     apps = { error("应用页的截图在 AppsScreenshotTest") },
                     feed = { error("动态页的截图在 FeedScreenshotTest") },
                     detail = { _, _ -> error("详情页的截图在 AppDetailScreenshotTest") },

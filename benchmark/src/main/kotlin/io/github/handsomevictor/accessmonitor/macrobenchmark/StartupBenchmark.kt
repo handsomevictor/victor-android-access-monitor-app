@@ -12,8 +12,8 @@ import org.junit.runner.RunWith
  * 冷启动（docs/TESTING.md 的 PF-01、PF-02）。
  *
  * - `timeToInitialDisplayMs`: 到第一帧。
- * - `timeToFullDisplayMs`: 到首页报告"画完了"。现在首页是总览的占位页，所以这个数现在只说明"外壳起来了"；
- *   做了真的总览以后才是"到内容可用"。
+ * - `timeToFullDisplayMs`: 到首页报告"画完了"。首页是总览，它等数据库里已有的内容读出来才报告，
+ *   所以这个数是"到内容可用"。
  */
 @RunWith(AndroidJUnit4::class)
 class StartupBenchmark {

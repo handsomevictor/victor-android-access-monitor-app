@@ -54,6 +54,7 @@ import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingStep
 fun AppShell(
     navigator: Navigator,
     runSelfCheck: suspend () -> SelfCheckReport,
+    overview: @Composable (nav: ShellNav) -> Unit,
     apps: @Composable (nav: ShellNav) -> Unit,
     feed: @Composable (nav: ShellNav) -> Unit,
     detail: @Composable (packageName: String, nav: ShellNav) -> Unit,
@@ -61,7 +62,6 @@ fun AppShell(
     settings: @Composable (nav: ShellNav) -> Unit,
     trustList: @Composable (nav: ShellNav) -> Unit,
     update: @Composable (nav: ShellNav) -> Unit = {},
-    overviewNotice: @Composable (nav: ShellNav) -> Unit = {},
 ) {
     val nav = remember(navigator) {
         ShellNav(
@@ -72,6 +72,8 @@ fun AppShell(
             openTrustList = { navigator.open(Route.TrustList) },
             openAbout = { navigator.open(Route.About) },
             openUpdate = { navigator.open(Route.Update) },
+            openSettings = { navigator.open(Route.Settings) },
+            openTab = navigator::selectTab,
         )
     }
     Scaffold(
@@ -102,9 +104,7 @@ fun AppShell(
             popTransitionSpec = { PagePush.back },
             predictivePopTransitionSpec = { PagePush.back },
             entryProvider = entryProvider {
-                entry<Route.Overview>(metadata = TabTransitions) {
-                    OverviewPage(onSettings = { navigator.open(Route.Settings) }, notice = { overviewNotice(nav) })
-                }
+                entry<Route.Overview>(metadata = TabTransitions) { overview(nav) }
                 entry<Route.Apps>(metadata = TabTransitions) { apps(nav) }
                 entry<Route.Feed>(metadata = TabTransitions) { feed(nav) }
                 entry<Route.Capture>(metadata = TabTransitions) { CapturePage() }
@@ -132,6 +132,10 @@ class ShellNav(
     val openTrustList: () -> Unit = {},
     val openAbout: () -> Unit = {},
     val openUpdate: () -> Unit = {},
+    val openSettings: () -> Unit = {},
+
+    /** 换到底部的另一个标签。 */
+    val openTab: (Route.Tab) -> Unit = {},
 )
 
 /**

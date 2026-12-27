@@ -15,10 +15,47 @@
     <string name="loading">Loading</string>
     <string name="settings_title">Settings</string>
     <string name="settings_diag_summary">Check whether each data source can be read</string>
-    <string name="overview_later_title">The overview isn\'t ready yet</string>
-    <string name="overview_later">It will show at a glance what deserves your attention. For now, open the Apps tab to see what each app is allowed to do.</string>
     <string name="capture_later_title">Capture isn\'t ready yet</string>
     <string name="capture_later">It will show which servers each app connects to. It arrives in a later version.</string>
+
+    <!-- 总览页 -->
+    <plurals name="overview_monitoring">
+        <item quantity="one">Watching %1$d app</item>
+        <item quantity="other">Watching %1$d apps</item>
+    </plurals>
+    <string name="overview_last_check">Last checked: %1$s</string>
+    <string name="overview_time_today">today at %1$s</string>
+    <string name="overview_time_yesterday">yesterday at %1$s</string>
+    <string name="overview_alerts_title">Needs attention</string>
+    <string name="overview_alerts_none">Nothing needs your attention right now.</string>
+    <string name="overview_alerts_none_partial">Nothing stands out in what could be read. Some data can\'t be read, so alerts that rely on it can\'t appear.</string>
+    <string name="overview_alerts_unknown">The list of apps can\'t be read, so there is no telling yet whether anything needs attention.</string>
+    <plurals name="overview_alerts_expand">
+        <item quantity="one">Show all %1$d alert</item>
+        <item quantity="other">Show all %1$d alerts</item>
+    </plurals>
+    <string name="overview_alerts_collapse">Show fewer</string>
+    <string name="overview_access_title">Sensitive access in the last 24 hours</string>
+    <string name="overview_access_none">No app used your location, camera, microphone or other sensitive data in the last 24 hours.</string>
+    <string name="overview_access_needs_grant">To see which apps used your location, camera or microphone, Access Monitor needs the access-records permission.</string>
+    <string name="overview_traffic_title">Top 5 by background data</string>
+    <string name="overview_range_day">24 hours</string>
+    <string name="overview_range_week">7 days</string>
+    <string name="overview_range_month">30 days</string>
+    <string name="overview_traffic_row">%1$s in the background · %2$d%% of all its data</string>
+    <plurals name="overview_traffic_shared">
+        <item quantity="one">%1$s and %2$d other app</item>
+        <item quantity="other">%1$s and %2$d other apps</item>
+    </plurals>
+    <string name="overview_traffic_shared_note">The phone counts these apps\' data together, so it can\'t be split between them.</string>
+    <string name="overview_traffic_none">No app used data in the background in this period.</string>
+    <string name="overview_traffic_since">Total since %1$s.</string>
+    <string name="overview_traffic_day_note">Data usage is recorded per day, not per hour. This is the total since %1$s, a little more than 24 hours.</string>
+    <string name="overview_traffic_since_partial">The data-usage records only begin on %1$s. This is the total since then.</string>
+    <string name="overview_traffic_needs_grant">To see how much data each app uses in the background, turn on usage access for Access Monitor.</string>
+    <string name="overview_changes_title">Recent changes</string>
+    <string name="overview_changes_none">No changes recorded yet. Installs, updates and permission changes will show up here.</string>
+    <string name="overview_see_all">See all</string>
 
     <!-- 应用页 -->
     <string name="apps_search_hint">Search apps</string>

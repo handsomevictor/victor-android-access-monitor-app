@@ -88,6 +88,8 @@ val RowIconSize: Dp = 40.dp
  *
  * @param below 摘要下面再放一排东西（比如小标签）。可以没有。
  * @param trailingBelow 把右边的东西改放到文字下面。字体放得很大时用（见 [isLargeText]）: 不然它会把文字挤成很窄的一条。
+ * @param shape 这一行的外形。默认按 [position] 来；放在卡片里时由卡片给（卡片的圆角和列表组的不一样）。
+ * @param divider 下面画不画分隔线。默认按 [position] 来。
  */
 @Composable
 fun ListRow(
@@ -100,12 +102,14 @@ fun ListRow(
     below: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     trailingBelow: Boolean = false,
+    shape: Shape = position.shape(),
+    divider: Boolean = position == GroupPosition.FIRST || position == GroupPosition.MIDDLE,
     onClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
             .pageWidth()
-            .clip(position.shape())
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier.semantics(mergeDescendants = true) {}),
     ) {
@@ -133,7 +137,7 @@ fun ListRow(
             }
             if (trailing != null && !trailingBelow) trailing()
         }
-        if (position == GroupPosition.FIRST || position == GroupPosition.MIDDLE) {
+        if (divider) {
             // 分隔线从文字的左边开始，不穿过图标。
             val inset = if (leading != null) Spacing.l + RowIconSize + Spacing.l else Spacing.l
             HorizontalDivider(modifier = Modifier.padding(start = inset), color = MaterialTheme.colorScheme.outlineVariant)

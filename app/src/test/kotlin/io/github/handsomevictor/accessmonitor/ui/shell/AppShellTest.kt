@@ -31,6 +31,9 @@ import io.github.handsomevictor.accessmonitor.data.gateway.Grants
 import io.github.handsomevictor.accessmonitor.data.settings.UserSettings
 import io.github.handsomevictor.accessmonitor.ui.nav.Navigator
 import io.github.handsomevictor.accessmonitor.ui.nav.Route
+import io.github.handsomevictor.accessmonitor.ui.overview.OverviewActions
+import io.github.handsomevictor.accessmonitor.ui.overview.OverviewSamples
+import io.github.handsomevictor.accessmonitor.ui.overview.OverviewScreen
 import io.github.handsomevictor.accessmonitor.ui.settings.SettingsActions
 import io.github.handsomevictor.accessmonitor.ui.settings.AppLanguage
 import io.github.handsomevictor.accessmonitor.ui.settings.SettingsScreen
@@ -77,6 +80,14 @@ class AppShellTest {
                 AppShell(
                     navigator = navigator,
                     runSelfCheck = { selfChecks++; report },
+                    // 总览用真的界面: 右上角的设置入口和"有新版本"横幅的位置都在它上面。
+                    overview = { nav ->
+                        OverviewScreen(
+                            state = OverviewSamples.state(),
+                            actions = OverviewActions(onSettings = nav.openSettings),
+                            notice = { TextButton(onClick = nav.openUpdate) { Text("update notice") } },
+                        )
+                    },
                     apps = { apps() },
                     feed = { nav -> feed(nav) },
                     detail = { packageName, _ -> detail(packageName) },
@@ -104,7 +115,6 @@ class AppShellTest {
                     },
                     trustList = { nav -> TextButton(onClick = { nav.openApp("com.example.trusted") }) { Text("trust list page") } },
                     update = { nav -> TextButton(onClick = nav.back) { Text("update page") } },
-                    overviewNotice = { nav -> TextButton(onClick = nav.openUpdate) { Text("update notice") } },
                 )
             }
         }
@@ -243,9 +253,9 @@ class AppShellTest {
         show(Navigator())
         for (label in listOf("Overview", "Apps", "Activity", "Capture")) tab(label).assertIsDisplayed()
         tab("Overview").assertIsSelected()
-        // 总览还没做: 一个居中的说明，写着这里以后是什么、现在可以去哪里看。
-        composeRule.onNodeWithText("The overview isn't ready yet").assertIsDisplayed()
-        composeRule.onNodeWithText("open the Apps tab", substring = true).assertIsDisplayed()
+        // 总览的内容在: 最上面的状态和第一张卡片。
+        composeRule.onNodeWithText("Watching 128 apps").assertIsDisplayed()
+        composeRule.onNodeWithText("Needs attention").assertIsDisplayed()
         assertEquals("没进诊断页就不跑诊断", 0, selfChecks)
     }
 

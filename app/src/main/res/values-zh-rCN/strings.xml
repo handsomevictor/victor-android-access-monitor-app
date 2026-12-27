@@ -15,10 +15,44 @@
     <string name="loading">正在加载</string>
     <string name="settings_title">设置</string>
     <string name="settings_diag_summary">检查每个数据源读不读得到</string>
-    <string name="overview_later_title">总览还没做好</string>
-    <string name="overview_later">以后这里会让你一眼看到哪些事值得留意。现在可以先到“应用”里看每个应用能做什么。</string>
     <string name="capture_later_title">抓包还没做好</string>
     <string name="capture_later">以后可以在这里看每个应用连到了哪些服务器。会在后面的版本里加上。</string>
+
+    <!-- 总览页 -->
+    <plurals name="overview_monitoring">
+        <item quantity="other">正在监控 %1$d 个应用</item>
+    </plurals>
+    <string name="overview_last_check">上次检查：%1$s</string>
+    <string name="overview_time_today">今天 %1$s</string>
+    <string name="overview_time_yesterday">昨天 %1$s</string>
+    <string name="overview_alerts_title">需要关注</string>
+    <string name="overview_alerts_none">现在没有需要关注的事。</string>
+    <string name="overview_alerts_none_partial">在读得到的数据里，没有发现需要关注的事。有些数据读不到，依赖它们的提示不会出现。</string>
+    <string name="overview_alerts_unknown">读不到手机上的应用，所以还没法判断有没有需要关注的事。</string>
+    <plurals name="overview_alerts_expand">
+        <item quantity="other">展开全部 %1$d 条</item>
+    </plurals>
+    <string name="overview_alerts_collapse">收起</string>
+    <string name="overview_access_title">最近 24 小时的敏感访问</string>
+    <string name="overview_access_none">最近 24 小时，没有应用用过位置、相机、麦克风这类敏感数据。</string>
+    <string name="overview_access_needs_grant">要看到哪些应用用了位置、相机、麦克风，需要先给访问监控“访问记录”这项授权。</string>
+    <string name="overview_traffic_title">后台流量前 5 名</string>
+    <string name="overview_range_day">24 小时</string>
+    <string name="overview_range_week">7 天</string>
+    <string name="overview_range_month">30 天</string>
+    <string name="overview_traffic_row">后台 %1$s，占它全部流量的 %2$d%%</string>
+    <plurals name="overview_traffic_shared">
+        <item quantity="other">%1$s 和另外 %2$d 个应用</item>
+    </plurals>
+    <string name="overview_traffic_shared_note">手机把这几个应用的流量记在一起，分不开。</string>
+    <string name="overview_traffic_none">这段时间没有应用在后台用流量。</string>
+    <string name="overview_traffic_since">从 %1$s 到现在的合计。</string>
+    <string name="overview_traffic_day_note">流量是按天记的，分不到小时。这里是从 %1$s 到现在的合计，比 24 小时多一些。</string>
+    <string name="overview_traffic_since_partial">流量的记录从 %1$s 才开始。这里是从那时到现在的合计。</string>
+    <string name="overview_traffic_needs_grant">要看到每个应用在后台用了多少流量，需要先给访问监控打开“使用情况访问”。</string>
+    <string name="overview_changes_title">最近变化</string>
+    <string name="overview_changes_none">还没有记录到变化。应用安装、更新，或者权限变了，都会出现在这里。</string>
+    <string name="overview_see_all">查看全部</string>
 
     <!-- 应用页 -->
     <string name="apps_search_hint">搜索应用</string>

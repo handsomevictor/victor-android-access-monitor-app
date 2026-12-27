@@ -96,6 +96,12 @@ class MainActivityTest {
         tap(if (skip) "Not now" else "Next")
     }
 
+    /**
+     * 总览页的标记: 右上角的设置按钮。只有总览页有它，而且不管总览里现在是什么内容
+     * （还在加载、还没检查过、四张卡片），它都在。
+     */
+    private fun overview() = composeRule.onNodeWithContentDescription("Settings")
+
     /** 等"看过了"真的写进文件。 */
     private fun awaitDone() = await { container.userSettings.value?.onboardingDone == true }
 
@@ -119,13 +125,13 @@ class MainActivityTest {
             advance()
             assertEquals("走到最后一步还没完成", false, stored())
             tap("Done")
-            composeRule.onNodeWithText("The overview isn't ready yet").assertIsDisplayed()
+            overview().assertIsDisplayed()
             composeRule.onNode(hasText("Apps") and hasClickAction()).assertIsDisplayed()
             awaitDone()
             assertEquals(true, stored())
         }
         launch().use {
-            composeRule.onNodeWithText("The overview isn't ready yet").assertIsDisplayed()
+            overview().assertIsDisplayed()
             composeRule.onNodeWithText("Step 1 of 4").assertDoesNotExist()
         }
     }
@@ -135,7 +141,7 @@ class MainActivityTest {
         launch().use {
             composeRule.onNodeWithContentDescription("Back").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("The overview isn't ready yet").assertIsDisplayed()
+            overview().assertIsDisplayed()
             awaitDone()
             assertEquals(true, stored())
         }
@@ -146,7 +152,7 @@ class MainActivityTest {
         launch().use { scenario ->
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("The overview isn't ready yet").assertIsDisplayed()
+            overview().assertIsDisplayed()
             awaitDone()
         }
     }
@@ -191,7 +197,7 @@ class MainActivityTest {
         runBlocking { container.settings.update { it.copy(onboardingDone = true) } }
         launch(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_SELFCHECK, true)).use {
             composeRule.onNodeWithText("Diagnostics").assertIsDisplayed()
-            composeRule.onNodeWithText("The overview isn't ready yet").assertDoesNotExist()
+            overview().assertDoesNotExist()
         }
     }
 

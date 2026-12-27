@@ -170,6 +170,30 @@ class DaoTest {
     }
 
     @Test
+    fun `流量存档 - 每个 UID 的后台和全部流量的合计，只算起点那天以后的；最早的一天`() = runBlocking {
+        val dao = db.usageDao()
+        assertEquals(emptyList<UidTrafficRow>(), dao.observeTraffic(0).first())
+        assertNull(dao.observeEarliestNetDay().first())
+        fun row(uid: Int, day: Long, network: String, fg: Long, bg: Long) = NetDailyEntity(uid, day, network, rxFg = fg, txFg = 2 * fg, rxBg = bg, txBg = 3 * bg)
+        dao.upsertNet(
+            listOf(
+                row(10_001, 1_000, "WIFI", fg = 100, bg = 1),
+                row(10_001, 2_000, "WIFI", fg = 10, bg = 2),
+                row(10_001, 2_000, "MOBILE", fg = 0, bg = 5),
+                row(10_001, 3_000, "WIFI", fg = 1, bg = 0),
+                row(10_002, 2_000, "WIFI", fg = 7, bg = 0),
+            ),
+        )
+        assertEquals(
+            listOf(UidTrafficRow(10_001, background = 28, total = 61), UidTrafficRow(10_002, background = 0, total = 21)),
+            dao.observeTraffic(2_000).first(),
+        )
+        assertEquals(listOf(UidTrafficRow(10_001, background = 0, total = 3)), dao.observeTraffic(2_001).first())
+        assertEquals(emptyList<UidTrafficRow>(), dao.observeTraffic(3_001).first())
+        assertEquals(1_000L, dao.observeEarliestNetDay().first())
+    }
+
+    @Test
     fun `使用情况存档 - 按一天的结束时间查和清理`() {
         val dao = db.usageDao()
         fun day(start: Long, fg: Long = 5, pkg: String = "com.example.one") = UsageDailyEntity(pkg, start, start + 100, fg, 0, null)

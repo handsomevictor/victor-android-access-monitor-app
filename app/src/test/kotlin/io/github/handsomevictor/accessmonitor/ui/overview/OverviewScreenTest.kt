@@ -1,0 +1,408 @@
+package io.github.handsomevictor.accessmonitor.ui.overview
+
+import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.handsomevictor.accessmonitor.core.model.Reading
+import io.github.handsomevictor.accessmonitor.core.overview.TrafficRange
+import io.github.handsomevictor.accessmonitor.ui.TestTags
+import io.github.handsomevictor.accessmonitor.ui.onboarding.MissingGrants
+import io.github.handsomevictor.accessmonitor.ui.theme.AccessMonitorTheme
+import java.util.TimeZone
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** 总览页: 显示什么，点了以后通知谁。状态是直接给的，不经过数据库。 */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h914dp-xxhdpi")
+class OverviewScreenTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val events = ArrayList<String>()
+    private val actions = OverviewActions(
+        onRefresh = { events += "refresh" },
+        onSettings = { events += "settings" },
+        onOpenApp = { events += "open:$it" },
+        onToggleAlerts = { events += "toggle" },
+        onShowAccessed = { events += "accessed:$it" },
+        onSelectRange = { events += "range:$it" },
+        onOpenFeed = { events += "feed" },
+        onSetUp = { events += "setup:$it" },
+    )
+    private val zone = TimeZone.getDefault()
+
+    @Before
+    fun fixZone() = TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+
+    @After
+    fun restoreZone() = TimeZone.setDefault(zone)
+
+    private fun show(state: OverviewUiState) {
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) {
+                OverviewScreen(state = state, actions = actions, notice = { Text("update notice") })
+            }
+        }
+    }
+
+    private fun list() = composeRule.onNodeWithTag(TestTags.OVERVIEW_LIST)
+
+    /** 把符合 [matcher] 的那一项滚到屏幕上。 */
+    private fun scrollTo(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        list().performScrollToNode(matcher)
+        return composeRule.onNode(matcher)
+    }
+
+    private fun scrollToText(text: String) = scrollTo(hasText(text, substring = true))
+
+    private fun heading(text: String) = hasText(text) and isHeading()
+
+    // 英文里时间的"AM"前面是一个窄空格。
+    private fun String.plain() = replace('\u202f', ' ')
+
+    private fun SemanticsNodeInteraction.textsOf(): List<String> =
+        fetchSemanticsNode().config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text.plain() }
+
+    private val cardTitles = listOf("Needs attention", "Sensitive access in the last 24 hours", "Top 5 by background data", "Recent changes")
+
+    // ---- 状态 ----
+
+    @Test
+    fun `最上面 - 监控着多少个应用、上次什么时候检查的；横幅的位置在内容上面`() {
+        show(OverviewSamples.state())
+        composeRule.onNode(heading("Watching 128 apps")).assertIsDisplayed()
+        assertEquals(listOf("Last checked: today at 11:48 AM"), composeRule.onNode(hasText("Last checked", substring = true)).textsOf())
+        composeRule.onNodeWithText("update notice").assertIsDisplayed()
+        // 不缺授权、都读得到时，不说缺什么。
+        composeRule.onNode(hasText("missing", substring = true)).assertDoesNotExist()
+        composeRule.onNode(hasText("Can't read", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `上次检查 - 昨天的写昨天，再早的写日期和时间；只有一个应用时用单数`() {
+        show(OverviewSamples.state(appCount = 1, lastRefresh = OverviewSamples.NOW - 26 * 3_600_000L, lastRefreshDay = OverviewSamples.TODAY - 1))
+        composeRule.onNode(heading("Watching 1 app")).assertIsDisplayed()
+        assertEquals(listOf("Last checked: yesterday at 10:00 AM"), composeRule.onNode(hasText("Last checked", substring = true)).textsOf())
+    }
+
+    @Test
+    fun `上次检查 - 更早的写日期和时间`() {
+        show(OverviewSamples.state(lastRefresh = OverviewSamples.NOW - 5 * 24 * 3_600_000L, lastRefreshDay = OverviewSamples.TODAY - 5))
+        assertEquals(listOf("Last checked: Jun 10, 2026, 12:00 PM"), composeRule.onNode(hasText("Last checked", substring = true)).textsOf())
+    }
+
+    @Test
+    fun `四张卡片都在，标题读成标题`() {
+        show(OverviewSamples.state())
+        for (title in cardTitles) scrollTo(heading(title)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `右上角的设置 - 点了通知出去`() {
+        show(OverviewSamples.state())
+        composeRule.onNodeWithContentDescription("Settings").performClick()
+        assertEquals(listOf("settings"), events)
+    }
+
+    @Test
+    fun `刷新失败 - 说出来，带重试`() {
+        show(OverviewSamples.state(refreshFailed = true))
+        composeRule.onNodeWithText("Couldn't refresh.").assertIsDisplayed()
+        composeRule.onNodeWithText("Try again").performClick()
+        assertEquals(listOf("refresh"), events)
+    }
+
+    // ---- 需要关注 ----
+
+    @Test
+    fun `需要关注 - 每条有应用名、规则的标题和严重程度的文字；点了去那个应用的详情`() {
+        show(OverviewSamples.state())
+        val first = composeRule.onNode(hasText("Example Chat") and hasText("Its signature changed") and hasClickAction())
+        first.assertIsDisplayed()
+        assertEquals(listOf("Example Chat", "Its signature changed", "High"), first.textsOf())
+        first.performClick()
+        scrollToText("Not opened for a week, yet uploads in the background almost daily").performClick()
+        assertEquals(listOf("open:com.example.chat", "open:com.example.service"), events)
+        // 界面上不出现规则的编号。
+        composeRule.onNode(hasText("R04", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `需要关注 - 多于 5 条时只显示 5 条，带展开全部；点了通知出去`() {
+        show(OverviewSamples.state())
+        scrollToText("Show all 7 alerts").assertIsDisplayed()
+        composeRule.onNode(hasText("Can see the list of installed apps")).assertDoesNotExist()
+        composeRule.onNode(hasText("Not installed from an app store")).assertDoesNotExist()
+        composeRule.onNodeWithText("Show all 7 alerts").performClick()
+        assertEquals(listOf("toggle"), events)
+    }
+
+    @Test
+    fun `需要关注 - 展开以后全部都在，按钮变成收起`() {
+        show(OverviewSamples.state(alerts = OverviewSamples.alerts, alertsExpanded = true))
+        scrollToText("Can see the list of installed apps").assertIsDisplayed()
+        scrollTo(hasText("Not installed from an app store") and hasText("Info")).assertIsDisplayed()
+        composeRule.onNodeWithText("Show all 7 alerts").assertDoesNotExist()
+        scrollToText("Show fewer").performClick()
+        assertEquals(listOf("toggle"), events)
+    }
+
+    @Test
+    fun `需要关注 - 不多于 5 条时没有展开的按钮`() {
+        show(OverviewSamples.state(alerts = OverviewSamples.alerts.take(5), alertCount = 5))
+        composeRule.onAllNodesWithTag(TestTags.OVERVIEW_ALERT).assertCountEquals(5)
+        scrollTo(heading("Sensitive access in the last 24 hours"))
+        composeRule.onNode(hasText("Show all", substring = true)).assertDoesNotExist()
+        composeRule.onNodeWithText("Show fewer").assertDoesNotExist()
+    }
+
+    @Test
+    fun `需要关注 - 没有提示、都读得到时说一句让人放心的话`() {
+        show(OverviewSamples.allClear)
+        composeRule.onNodeWithText("Nothing needs your attention right now.").assertIsDisplayed()
+        composeRule.onAllNodesWithTag(TestTags.OVERVIEW_ALERT).assertCountEquals(0)
+    }
+
+    @Test
+    fun `需要关注 - 没有提示但有数据读不到时，不说得那么满`() {
+        show(OverviewSamples.state(alerts = emptyList(), alertCount = 0, accessUnreadable = Reading.Reason.NOT_GRANTED))
+        composeRule.onNodeWithText("Nothing needs your attention right now.").assertDoesNotExist()
+        composeRule.onNode(hasText("Some data can't be read, so alerts that rely on it can't appear.", substring = true)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `读不到应用列表、一个应用都没有时 - 不写 0 个，不说没有需要关注的事`() {
+        show(OverviewSamples.state(alerts = emptyList(), alertCount = 0, appCount = 0, appsUnreadable = Reading.Reason.FAILED, changes = emptyList()))
+        composeRule.onNode(hasText("Watching", substring = true)).assertDoesNotExist()
+        composeRule.onNodeWithText("Can't read the list of apps: the call failed").assertIsDisplayed()
+        composeRule.onNode(hasText("there is no telling yet whether anything needs attention", substring = true)).assertIsDisplayed()
+        composeRule.onNode(hasText("Nothing needs your attention", substring = true)).assertDoesNotExist()
+    }
+
+    // ---- 敏感访问 ----
+
+    @Test
+    fun `敏感访问 - 每类数据写几个应用；点了通知出去是哪一类`() {
+        show(OverviewSamples.state())
+        val location = scrollTo(hasText("Location") and hasText("3 apps") and hasClickAction())
+        location.assertIsDisplayed()
+        location.performClick()
+        scrollTo(hasText("Camera") and hasText("1 app") and hasClickAction()).assertIsDisplayed()
+        scrollTo(hasText("Clipboard") and hasText("4 apps") and hasClickAction()).performClick()
+        assertEquals(listOf("accessed:LOCATION", "accessed:CLIPBOARD"), events)
+    }
+
+    @Test
+    fun `敏感访问 - 没授权时说要哪一项授权，带去设置，不显示成 0`() {
+        show(OverviewSamples.noGrants)
+        scrollToText("Access Monitor needs the access-records permission").assertIsDisplayed()
+        composeRule.onAllNodesWithTag(TestTags.OVERVIEW_ACCESS).assertCountEquals(0)
+        composeRule.onNode(hasText("0 apps", substring = true)).assertDoesNotExist()
+        composeRule.onNode(hasText("No app used your location", substring = true)).assertDoesNotExist()
+        // 流量那张卡片也有一个"去设置"，在下面: 上面的这个是访问记录的。
+        composeRule.onAllNodes(hasText("Set up") and hasClickAction()).onFirst().performClick()
+        assertEquals(listOf("setup:ACCESS"), events)
+    }
+
+    @Test
+    fun `敏感访问 - 因为别的原因读不到时说原因，没有去设置`() {
+        show(OverviewSamples.state(accessUnreadable = Reading.Reason.UNSUPPORTED))
+        scrollToText("Can't read recent access: not supported on this system").assertIsDisplayed()
+        composeRule.onNodeWithText("Set up").assertDoesNotExist()
+        composeRule.onAllNodesWithTag(TestTags.OVERVIEW_ACCESS).assertCountEquals(0)
+    }
+
+    @Test
+    fun `敏感访问 - 读得到、确实没有时才说没有`() {
+        show(OverviewSamples.state(access = emptyList()))
+        scrollToText("No app used your location, camera, microphone or other sensitive data in the last 24 hours.").assertIsDisplayed()
+    }
+
+    // ---- 后台流量 ----
+
+    @Test
+    fun `后台流量 - 每行有名称、后台用了多少、占全部的百分之几；点了去那个应用的详情`() {
+        show(OverviewSamples.state())
+        val maps = scrollTo(hasText("Example Maps") and hasText("412 MB in the background · 86% of all its data") and hasClickAction())
+        maps.assertIsDisplayed()
+        maps.performClick()
+        scrollTo(hasText("示例笔记") and hasText("18 MB in the background · 100% of all its data")).assertIsDisplayed()
+        scrollTo(hasText("Example Weather") and hasText("640 KB in the background · 1% of all its data")).assertIsDisplayed()
+        assertEquals(listOf("open:com.example.maps"), events)
+        assertEquals(5, OverviewSamples.traffic.size)
+    }
+
+    @Test
+    fun `后台流量 - 几个应用记在一起的写成一行，说明分不开，不出现 UID 这个词`() {
+        show(OverviewSamples.state())
+        val shared = scrollTo(hasText("Example Chat and 2 other apps") and hasClickAction())
+        shared.assertIsDisplayed()
+        assertEquals(
+            listOf("Example Chat and 2 other apps", "120 MB in the background · 34% of all its data", "The phone counts these apps' data together, so it can't be split between them."),
+            shared.textsOf(),
+        )
+        // 别的行没有这句话。
+        assertEquals(2, scrollTo(hasText("Example Maps") and hasText("412 MB", substring = true)).textsOf().size)
+        composeRule.onNode(hasText("UID", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `后台流量 - 三个时间范围，选中的那个标着；点了通知出去`() {
+        show(OverviewSamples.state())
+        scrollTo(heading("Top 5 by background data"))
+        composeRule.onNode(hasText("7 days") and hasClickAction()).assertIsSelected()
+        composeRule.onNode(hasText("24 hours") and hasClickAction()).assertIsNotSelected()
+        composeRule.onNode(hasText("30 days") and hasClickAction()).performClick()
+        composeRule.onNode(hasText("24 hours") and hasClickAction()).performClick()
+        assertEquals(listOf("range:MONTH", "range:DAY"), events)
+    }
+
+    @Test
+    fun `后台流量 - 下面写明从什么时候算起`() {
+        show(OverviewSamples.state())
+        assertEquals(listOf("Total since Jun 9, 2026, 12:00 AM."), scrollToText("Total since").textsOf())
+    }
+
+    @Test
+    fun `后台流量 - 24 小时那一档说明流量按天记、实际从什么时候算起`() {
+        show(OverviewSamples.state(range = TrafficRange.DAY, trafficSince = (OverviewSamples.TODAY - 1) * 86_400_000L))
+        scrollTo(heading("Top 5 by background data"))
+        composeRule.onNode(hasText("24 hours") and hasClickAction()).assertIsSelected()
+        composeRule.onNode(hasText("7 days") and hasClickAction()).assertIsNotSelected()
+        assertEquals(
+            listOf("Data usage is recorded per day, not per hour. This is the total since Jun 14, 2026, 12:00 AM, a little more than 24 hours."),
+            scrollToText("recorded per day").textsOf(),
+        )
+    }
+
+    @Test
+    fun `后台流量 - 记录开始得比范围晚时说记录从什么时候才开始`() {
+        show(OverviewSamples.state(range = TrafficRange.MONTH, trafficSince = (OverviewSamples.TODAY - 29) * 86_400_000L, trafficRecordedSince = (OverviewSamples.TODAY - 3) * 86_400_000L))
+        assertEquals(
+            listOf("The data-usage records only begin on Jun 12, 2026, 12:00 AM. This is the total since then."),
+            scrollToText("records only begin").textsOf(),
+        )
+    }
+
+    @Test
+    fun `后台流量 - 没打开使用情况访问时说要打开它，带去设置，没有时间范围可选`() {
+        show(OverviewSamples.state(trafficUnreadable = Reading.Reason.NOT_GRANTED, missingGrants = MissingGrants(usageAccess = true, accessRecords = false)))
+        scrollToText("turn on usage access for Access Monitor").assertIsDisplayed()
+        composeRule.onAllNodesWithTag(TestTags.OVERVIEW_TRAFFIC).assertCountEquals(0)
+        composeRule.onNode(hasText("7 days") and hasClickAction()).assertDoesNotExist()
+        composeRule.onNode(hasText("Total since", substring = true)).assertDoesNotExist()
+        composeRule.onNode(hasText("No app used data in the background", substring = true)).assertDoesNotExist()
+        composeRule.onNodeWithText("Set up").performClick()
+        assertEquals(listOf("setup:USAGE"), events)
+    }
+
+    @Test
+    fun `后台流量 - 因为别的原因读不到时说原因`() {
+        show(OverviewSamples.state(trafficUnreadable = Reading.Reason.FAILED))
+        scrollToText("Can't read data usage: the call failed").assertIsDisplayed()
+        composeRule.onNodeWithText("Set up").assertDoesNotExist()
+    }
+
+    @Test
+    fun `后台流量 - 读得到、确实没有时才说没有，时间范围还能换`() {
+        show(OverviewSamples.state(traffic = emptyList()))
+        scrollToText("No app used data in the background in this period.").assertIsDisplayed()
+        composeRule.onNode(hasText("30 days") and hasClickAction()).performClick()
+        assertEquals(listOf("range:MONTH"), events)
+    }
+
+    // ---- 最近变化 ----
+
+    @Test
+    fun `最近变化 - 和动态页一样的一句话，右边是时间；点一条或者点查看全部都去动态页`() {
+        show(OverviewSamples.state())
+        val update = scrollTo(hasText("Example Maps") and hasText("Updated from 4.1 to 4.2") and hasClickAction())
+        assertEquals(listOf("Example Maps", "Updated from 4.1 to 4.2", "11:00 AM"), update.textsOf())
+        update.performClick()
+        // 昨天的那一条右边写"昨天"。
+        val older = scrollTo(hasText("Turned on: Accessibility service") and hasClickAction())
+        assertEquals(listOf("Example Chat", "Turned on: Accessibility service", "Yesterday"), older.textsOf())
+        scrollToText("See all").performClick()
+        assertEquals(listOf("feed", "feed"), events)
+    }
+
+    @Test
+    fun `最近变化 - 更早的右边写日期`() {
+        show(OverviewSamples.state(changes = listOf(OverviewSamples.oldChange)))
+        val row = scrollTo(hasText("Newly granted: Read contacts") and hasClickAction())
+        assertEquals("6/10/26", row.textsOf().last())
+    }
+
+    @Test
+    fun `最近变化 - 没有时说一句，没有查看全部`() {
+        show(OverviewSamples.state(changes = emptyList()))
+        scrollToText("No changes recorded yet.").assertIsDisplayed()
+        composeRule.onNodeWithText("See all").assertDoesNotExist()
+    }
+
+    // ---- 缺授权、没检查过、还在加载 ----
+
+    @Test
+    fun `缺授权 - 最上面说缺什么、因此读不到什么；两张卡片各有自己的去设置`() {
+        show(OverviewSamples.noGrants)
+        composeRule.onNodeWithText("Two permissions are missing: recent access, data usage and screen time can't be read.").assertIsDisplayed()
+        scrollToText("turn on usage access for Access Monitor")
+        composeRule.onAllNodes(hasText("Set up") and hasClickAction()).assertCountEquals(2)
+    }
+
+    @Test
+    fun `一次都没检查过 - 整页只说还没有检查过，带刷新，没有四张卡片`() {
+        show(OverviewSamples.unchecked)
+        composeRule.onNode(heading("Nothing checked yet")).assertIsDisplayed()
+        composeRule.onNodeWithTag(TestTags.OVERVIEW_LIST).assertDoesNotExist()
+        for (title in cardTitles) composeRule.onNodeWithText(title).assertDoesNotExist()
+        composeRule.onNode(hasText("Watching", substring = true)).assertDoesNotExist()
+        composeRule.onNode(hasText("Nothing needs your attention", substring = true)).assertDoesNotExist()
+        composeRule.onNodeWithText("Refresh").performClick()
+        assertEquals(listOf("refresh"), events)
+        // 设置的入口和横幅还在。
+        composeRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("update notice").assertIsDisplayed()
+    }
+
+    @Test
+    fun `还在加载、或者第一次检查正在进行 - 不下任何结论`() {
+        show(OverviewSamples.unchecked.copy(refreshing = true))
+        composeRule.onNodeWithText("Nothing checked yet").assertDoesNotExist()
+        composeRule.onNodeWithTag(TestTags.OVERVIEW_LIST).assertDoesNotExist()
+        composeRule.onNode(hasText("Nothing needs your attention", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `数据库的第一批结果还没到 - 不下任何结论`() {
+        show(OverviewUiState())
+        composeRule.onNodeWithText("Nothing checked yet").assertDoesNotExist()
+        composeRule.onNodeWithTag(TestTags.OVERVIEW_LIST).assertDoesNotExist()
+    }
+}

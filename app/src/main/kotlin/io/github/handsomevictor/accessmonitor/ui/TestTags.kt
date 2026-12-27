@@ -17,6 +17,16 @@ object TestTags {
 
     /** 动态页里的每一条变化都叫这个名字。 */
     const val FEED_ROW: String = "feed_row"
+    const val OVERVIEW_LIST: String = "overview_list"
+
+    /** 总览页"需要关注"里的每一条提示。 */
+    const val OVERVIEW_ALERT: String = "overview_alert"
+
+    /** 总览页"敏感访问"里的每一类数据。 */
+    const val OVERVIEW_ACCESS: String = "overview_access"
+
+    /** 总览页"后台流量"里的每一行。 */
+    const val OVERVIEW_TRAFFIC: String = "overview_traffic"
     const val DETAIL_LIST: String = "detail_list"
     const val DETAIL_SUMMARY: String = "detail_summary"
     const val ONBOARDING: String = "onboarding"
