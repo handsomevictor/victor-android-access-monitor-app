@@ -1,6 +1,6 @@
 # Changelog
 
-What changed in each version of Access Monitor. Newest first.
+What changed in each version of Watchful (called Access Monitor up to 0.1.1). Newest first.
 
 - Versions follow `major.minor.patch`. The git tag of a release is `v` plus the version.
 - The section for a version is what the release page and the in-app update screen show as release notes.
@@ -8,11 +8,13 @@ What changed in each version of Access Monitor. Newest first.
 
 ## 0.2.0
 
-- Setup: every setup page now says what the permission lets Access Monitor see, what it still can't do, what happens without it, and where to add it later. The access-records page says up front that it needs a computer and that the app works without it. The "Skip" button is now "Not now".
+- New name and icon: the app is now called Watchful (it was Access Monitor, which did not fit under the icon on the home screen). The icon is a shield around four apps. The Chinese name, the package name and the download file name stay the same, so the app updates in place.
+- Setup: every setup page now says what the permission lets Watchful see, what it still can't do, what happens without it, and where to add it later. The access-records page says up front that it needs a computer and that the app works without it. The "Skip" button is now "Not now".
 - Settings: the first group is now "Permissions & setup". Each row opens the page that explains that permission, and a new "Setup guide" row shows the setup pages again from the start.
 - Updates: the access-token field is gone. The app never needed it to update from the public releases page.
 - Activity: the tab now lists what changed on the phone, newest first and grouped by day: apps installed, updated or removed, permissions requested, granted or revoked, special access turned on or off, signature changes (a replaced signature is marked) and the first background access to each kind of data. Filter by kind of change or show a single app; tap a change to open that app. The Capture tab, which is not ready yet, now says so in the middle of the page.
 - Overview: the first tab now shows what deserves a look. On top, how many apps are watched and when they were last checked. Below, four cards: the alerts that need attention, most serious first (five, or all of them); how many apps used each kind of sensitive data in the last 24 hours, where a tap opens the list of those apps; the five apps that used the most data in the background over 24 hours, 7 days or 30 days, each with the share of its own data; and the five latest changes. A card whose data can't be read says so and offers to set up the missing permission; it never shows zero instead.
+- App details: three new sections with charts. The access timeline shows when the app used your location, camera, microphone and other sensitive data over 24 hours, 7 days or 30 days, with foreground and background access drawn as different shapes. Data usage shows the total, the share used in the background and a bar for each day, split by foreground and background or by Wi-Fi and mobile data. Time in use shows how long the app was on screen each day. Tap a mark or a bar to read its time and value, tap a legend entry to hide or show that series, pinch or use the zoom buttons to zoom, and double-tap or tap "Reset" to go back. Days without a record are marked as such and are not drawn as zero, and a section whose data can't be read says why and offers to set up the missing permission.
 
 ## 0.1.1 - 2026-12-26
 

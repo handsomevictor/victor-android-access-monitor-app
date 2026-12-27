@@ -196,6 +196,10 @@ interface UsageDao {
     @Query("SELECT * FROM usage_daily WHERE packageName = :packageName AND endTime > :since ORDER BY startTime")
     fun observeUsageOf(packageName: String, since: Long): Flow<List<UsageDailyEntity>>
 
+    /** 使用情况的存档里最早的一段从什么时候开始。一行都没有时是 null。 */
+    @Query("SELECT MIN(startTime) FROM usage_daily")
+    fun observeEarliestUsage(): Flow<Long?>
+
     @Query("DELETE FROM usage_daily WHERE endTime <= :cutoff")
     fun deleteUsageBefore(cutoff: Long): Int
 }

@@ -221,7 +221,7 @@ class OverviewScreenTest {
     @Test
     fun `敏感访问 - 没授权时说要哪一项授权，带去设置，不显示成 0`() {
         show(OverviewSamples.noGrants)
-        scrollToText("Access Monitor needs the access-records permission").assertIsDisplayed()
+        scrollToText("Watchful needs the access-records permission").assertIsDisplayed()
         composeRule.onAllNodesWithTag(TestTags.OVERVIEW_ACCESS).assertCountEquals(0)
         composeRule.onNode(hasText("0 apps", substring = true)).assertDoesNotExist()
         composeRule.onNode(hasText("No app used your location", substring = true)).assertDoesNotExist()
@@ -313,7 +313,7 @@ class OverviewScreenTest {
     @Test
     fun `后台流量 - 没打开使用情况访问时说要打开它，带去设置，没有时间范围可选`() {
         show(OverviewSamples.state(trafficUnreadable = Reading.Reason.NOT_GRANTED, missingGrants = MissingGrants(usageAccess = true, accessRecords = false)))
-        scrollToText("turn on usage access for Access Monitor").assertIsDisplayed()
+        scrollToText("turn on usage access for Watchful").assertIsDisplayed()
         composeRule.onAllNodesWithTag(TestTags.OVERVIEW_TRAFFIC).assertCountEquals(0)
         composeRule.onNode(hasText("7 days") and hasClickAction()).assertDoesNotExist()
         composeRule.onNode(hasText("Total since", substring = true)).assertDoesNotExist()
@@ -372,7 +372,7 @@ class OverviewScreenTest {
     fun `缺授权 - 最上面说缺什么、因此读不到什么；两张卡片各有自己的去设置`() {
         show(OverviewSamples.noGrants)
         composeRule.onNodeWithText("Two permissions are missing: recent access, data usage and screen time can't be read.").assertIsDisplayed()
-        scrollToText("turn on usage access for Access Monitor")
+        scrollToText("turn on usage access for Watchful")
         composeRule.onAllNodes(hasText("Set up") and hasClickAction()).assertCountEquals(2)
     }
 

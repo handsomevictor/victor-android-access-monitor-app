@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Access Monitor</string>
+    <string name="app_name">Watchful</string>
     <string name="tab_overview">Overview</string>
     <string name="tab_apps">Apps</string>
     <string name="tab_feed">Activity</string>
@@ -37,7 +37,7 @@
     <string name="overview_alerts_collapse">Show fewer</string>
     <string name="overview_access_title">Sensitive access in the last 24 hours</string>
     <string name="overview_access_none">No app used your location, camera, microphone or other sensitive data in the last 24 hours.</string>
-    <string name="overview_access_needs_grant">To see which apps used your location, camera or microphone, Access Monitor needs the access-records permission.</string>
+    <string name="overview_access_needs_grant">To see which apps used your location, camera or microphone, Watchful needs the access-records permission.</string>
     <string name="overview_traffic_title">Top 5 by background data</string>
     <string name="overview_range_day">24 hours</string>
     <string name="overview_range_week">7 days</string>
@@ -52,7 +52,7 @@
     <string name="overview_traffic_since">Total since %1$s.</string>
     <string name="overview_traffic_day_note">Data usage is recorded per day, not per hour. This is the total since %1$s, a little more than 24 hours.</string>
     <string name="overview_traffic_since_partial">The data-usage records only begin on %1$s. This is the total since then.</string>
-    <string name="overview_traffic_needs_grant">To see how much data each app uses in the background, turn on usage access for Access Monitor.</string>
+    <string name="overview_traffic_needs_grant">To see how much data each app uses in the background, turn on usage access for Watchful.</string>
     <string name="overview_changes_title">Recent changes</string>
     <string name="overview_changes_none">No changes recorded yet. Installs, updates and permission changes will show up here.</string>
     <string name="overview_see_all">See all</string>
@@ -131,9 +131,9 @@
     <string name="feed_app_removed">%1$s (uninstalled)</string>
     <string name="feed_tag_removed">Uninstalled</string>
     <string name="feed_empty_title">No changes yet</string>
-    <string name="feed_empty">Access Monitor records changes from the moment it was installed. When an app is installed or updated, or its permissions change, it shows up here.</string>
+    <string name="feed_empty">Watchful records changes from the moment it was installed. When an app is installed or updated, or its permissions change, it shows up here.</string>
     <string name="feed_unchecked_title">Nothing checked yet</string>
-    <string name="feed_unchecked">Access Monitor hasn\'t looked at the apps on this phone yet. Pull down or tap Refresh to check now.</string>
+    <string name="feed_unchecked">Watchful hasn\'t looked at the apps on this phone yet. Pull down or tap Refresh to check now.</string>
     <string name="feed_no_match_title">No changes match</string>
     <string name="feed_no_match">Try different filters, or clear them to see every change.</string>
     <plurals name="feed_limit_note">
@@ -167,12 +167,12 @@
     <!-- 首次引导和授权状态 -->
     <string name="onboarding_step">Step %1$d of %2$d</string>
     <string name="onboarding_intro_title">Welcome</string>
-    <string name="onboarding_intro_headline">What Access Monitor does</string>
+    <string name="onboarding_intro_headline">What Watchful does</string>
     <string name="onboarding_intro_1">It shows what every app on this phone is allowed to do, whether it recently used the camera, microphone or location, and how much data it used.</string>
     <string name="onboarding_intro_2">It only looks. It can\'t uninstall or disable an app, and it never changes a system setting.</string>
-    <string name="onboarding_intro_3">Everything stays on this phone. Nothing is uploaded. It goes online for one thing only: checking for its own updates. If your phone lets you block an app\'s network access, you can block Access Monitor and everything else keeps working.</string>
+    <string name="onboarding_intro_3">Everything stays on this phone. Nothing is uploaded. It goes online for one thing only: checking for its own updates. If your phone lets you block an app\'s network access, you can block Watchful and everything else keeps working.</string>
     <string name="onboarding_intro_4">When something can\'t be read, it says so instead of showing it as empty.</string>
-    <string name="onboarding_intro_next">Next come three permissions for Access Monitor itself. Each page says what it lets the app see, what it still can\'t do, and what happens without it. You can say no to all three and still use the app, then add them later in Settings → Permissions &amp; setup.</string>
+    <string name="onboarding_intro_next">Next come three permissions for Watchful itself. Each page says what it lets the app see, what it still can\'t do, and what happens without it. You can say no to all three and still use the app, then add them later in Settings → Permissions &amp; setup.</string>
     <string name="onboarding_start">Get started</string>
     <string name="onboarding_next">Next</string>
     <string name="onboarding_skip">Not now</string>
@@ -184,11 +184,11 @@
     <string name="onboarding_label_why">Why a computer</string>
     <string name="onboarding_label_later">Later</string>
     <string name="onboarding_usage_title">Usage access</string>
-    <string name="onboarding_usage_body">Lets Access Monitor see how much each app is used. Android calls this “Usage access”.</string>
+    <string name="onboarding_usage_body">Lets Watchful see how much each app is used. Android calls this “Usage access”.</string>
     <string name="onboarding_usage_with">How much data each app used, in the foreground and in the background, and how long you used it.</string>
     <string name="onboarding_usage_cannot">It can\'t see anything inside your apps: no messages, photos or pages. It can\'t change anything.</string>
     <string name="onboarding_usage_later">Settings → Permissions &amp; setup → Usage access. The same system page turns it off again.</string>
-    <string name="onboarding_usage_how">1. Tap “Open system settings”, turn on the switch for Access Monitor, then come back.</string>
+    <string name="onboarding_usage_how">1. Tap “Open system settings”, turn on the switch for Watchful, then come back.</string>
     <string name="onboarding_usage_skip">The app still works. Permissions and most alerts are unaffected. Only data usage and screen time are missing, and the few alerts that depend on them stay quiet.</string>
     <string name="onboarding_usage_open">Open system settings</string>
     <string name="onboarding_usage_restricted">2. Switch greyed out, or a message about a “restricted setting”? Nothing is wrong: Android does this for every app that was not installed from an app store. Tap “Open app info”, then the three dots at the top right, then “Allow restricted settings”, and confirm with your fingerprint or PIN. Then do step 1 again.</string>
@@ -197,8 +197,8 @@
     <string name="onboarding_access_body">Which app used your camera, microphone or location, and when.</string>
     <string name="onboarding_access_notice">This step needs a computer. No computer? Tap “Not now”. The app still works.</string>
     <string name="onboarding_access_with">The time each app last used the camera, microphone, location and similar data.</string>
-    <string name="onboarding_access_cannot">Times only. It can\'t see what was recorded or photographed, or where you were. The permission goes to Access Monitor alone and affects no other app.</string>
-    <string name="onboarding_access_why">Android doesn\'t let an app ask for this on the phone. It can only be granted from a computer. You do it once, and again after reinstalling Access Monitor.</string>
+    <string name="onboarding_access_cannot">Times only. It can\'t see what was recorded or photographed, or where you were. The permission goes to Watchful alone and affects no other app.</string>
+    <string name="onboarding_access_why">Android doesn\'t let an app ask for this on the phone. It can only be granted from a computer. You do it once, and again after reinstalling Watchful.</string>
     <string name="onboarding_access_later">Settings → Permissions &amp; setup → Access records shows these steps again.</string>
     <string name="onboarding_access_1">1. On the phone, turn on USB debugging (in Developer options) and connect it to the computer with a USB cable.</string>
     <string name="onboarding_access_2">2. Run this command on the computer. It needs Android\'s adb tool:</string>
@@ -232,7 +232,7 @@
     <string name="grant_banner_access">The access-records permission is missing: recent access can\'t be read.</string>
     <string name="grant_set_up">Set up</string>
     <string name="settings_grants">Permissions &amp; setup</string>
-    <string name="settings_grants_hint">Tap a row to see what it is for and how to turn it on. Access Monitor works without them; it just shows less.</string>
+    <string name="settings_grants_hint">Tap a row to see what it is for and how to turn it on. Watchful works without them; it just shows less.</string>
     <string name="settings_setup_guide">Setup guide</string>
     <string name="settings_setup_guide_summary">The four setup pages, from the start</string>
 
@@ -250,7 +250,7 @@
     <string name="detail_installer_system">Not recorded by the system (normal for preinstalled apps)</string>
     <string name="detail_first_install">First installed</string>
     <string name="detail_last_update">Last updated</string>
-    <string name="detail_first_seen">First seen by Access Monitor</string>
+    <string name="detail_first_seen">First seen by Watchful</string>
     <string name="detail_summary_no_alerts">No alerts</string>
     <plurals name="detail_summary_alerts">
         <item quantity="one">%1$d alert</item>
@@ -557,8 +557,8 @@
     <string name="update_open_releases">Open the release page in a browser</string>
     <string name="update_auto">Check when the app is opened</string>
     <string name="update_auto_summary">At most once every 24 hours. When this is off, the app only goes online when you tap \"Check for updates\".</string>
-    <string name="update_network_note">Access Monitor goes online only to check for and download its own updates, and only connects to GitHub. Nothing it has recorded is sent anywhere.</string>
-    <string name="update_banner">Version %1$s of Access Monitor is available.</string>
+    <string name="update_network_note">Watchful goes online only to check for and download its own updates, and only connects to GitHub. Nothing it has recorded is sent anywhere.</string>
+    <string name="update_banner">Version %1$s of Watchful is available.</string>
     <string name="update_banner_action">View</string>
     <string name="update_fail_no_network">Can\'t check right now. The phone is offline, or this app isn\'t allowed to use the network.</string>
     <string name="update_fail_no_release">GitHub didn\'t find a release for this app. Nothing may have been published yet. You can open the releases page in the browser.</string>
@@ -576,4 +576,68 @@
     <string name="update_fail_signer">The downloaded file is signed with a different certificate than the installed app. It was deleted.</string>
     <string name="update_fail_install">The system didn\'t install the update.</string>
     <string name="update_fail_cancelled">Cancelled.</string>
+
+    <!-- Charts -->
+    <string name="chart_zoom_in">Zoom in</string>
+    <string name="chart_zoom_out">Zoom out</string>
+    <string name="chart_reset">Reset</string>
+    <string name="chart_range_caption">%1$s to %2$s</string>
+    <string name="chart_legend_shown">Shown</string>
+    <string name="chart_legend_hidden">Hidden</string>
+    <string name="chart_legend_no_record">No record</string>
+    <string name="chart_series_foreground">In the foreground</string>
+    <string name="chart_series_background">In the background</string>
+    <string name="chart_series_mobile">Mobile data</string>
+    <string name="chart_series_wifi">Wi-Fi</string>
+    <string name="chart_series_usage">Time on screen</string>
+    <string name="chart_hint_timeline">Tap a mark to see when it happened. Pinch to zoom, double-tap to reset.</string>
+    <string name="chart_hint_bars">Tap a bar to see that day. Pinch to zoom, double-tap to reset.</string>
+    <string name="chart_hint_mini">Tap the bar to see each share.</string>
+    <string name="chart_reading_access_foreground">%1$s, in the foreground: %2$s</string>
+    <string name="chart_reading_access_background">%1$s, in the background: %2$s</string>
+    <string name="chart_reading_access_lasted">%1$s Lasted %2$s.</string>
+    <string name="chart_reading_bar_one">%1$s: %2$s</string>
+    <string name="chart_reading_bar_two">%1$s: %2$s %3$s, %4$s %5$s</string>
+    <string name="chart_reading_bar_unknown">%1$s: no record for this day</string>
+    <string name="chart_reading_share">%1$s: %2$s, %3$d%% of the total</string>
+    <string name="chart_desc_timeline">Access timeline, %1$s to %2$s. %3$s</string>
+    <string name="chart_desc_timeline_row">%1$s: %2$d in the foreground, %3$d in the background.</string>
+    <string name="chart_desc_bars">Bar chart by day, %1$s to %2$s. %3$s</string>
+    <string name="chart_desc_share">Share bar. %1$s</string>
+    <string name="chart_duration_hm">%1$d h %2$d min</string>
+    <string name="chart_duration_h">%1$d h</string>
+    <string name="chart_duration_m">%1$d min</string>
+    <string name="chart_duration_under_minute">under 1 min</string>
+
+    <!-- App details: timeline, data usage, time in use, connections -->
+    <string name="detail_section_timeline">Access timeline</string>
+    <string name="detail_section_traffic">Data usage</string>
+    <string name="detail_section_usage">Time in use</string>
+    <string name="detail_section_connections">Connections</string>
+    <string name="detail_timeline_note">Each mark is the most recent access the phone reported at one check. Watchful checks about every 6 hours and whenever you open it, so earlier accesses between two checks are not shown.</string>
+    <string name="detail_timeline_since">Watchful has recorded access without a gap since %1$s. Anything earlier may be incomplete.</string>
+    <string name="detail_timeline_none_note">Watchful checks about every 6 hours and whenever you open it. Each check shows only the most recent access to each kind of data.</string>
+    <string name="detail_timeline_none">No access to sensitive data was recorded in this period.</string>
+    <string name="detail_timeline_needs_grant">To see when this app used your location, camera or microphone, Watchful needs the access-records permission.</string>
+    <string name="detail_traffic_total">%1$s used in this period</string>
+    <string name="detail_traffic_none">This app used no data in this period.</string>
+    <string name="detail_traffic_split_ground">Foreground and background</string>
+    <string name="detail_traffic_split_network">Wi-Fi and mobile data</string>
+    <plurals name="detail_traffic_shared">
+        <item quantity="one">The phone records this app\'s data usage together with %1$d other app, and the two can\'t be told apart. These numbers are for both.</item>
+        <item quantity="other">The phone records this app\'s data usage together with %1$d other apps, and they can\'t be told apart. These numbers are for all of them.</item>
+    </plurals>
+    <string name="detail_traffic_day_note">Data usage is recorded per day, not per hour. A day here runs from %1$s to %1$s the next day.</string>
+    <string name="detail_traffic_needs_grant">To see how much data this app used, turn on usage access for Watchful.</string>
+    <plurals name="detail_usage_summary">
+        <item quantity="one">Opened on %1$d day, %2$s on screen in total</item>
+        <item quantity="other">Opened on %1$d days, %2$s on screen in total</item>
+    </plurals>
+    <string name="detail_usage_none">This app was not opened in this period.</string>
+    <string name="detail_usage_last">Last opened: %1$s</string>
+    <string name="detail_usage_service">It also kept running with an ongoing notification for %1$s.</string>
+    <string name="detail_usage_since">Usage records start on %1$s. The phone itself keeps only about a week, so there is nothing earlier.</string>
+    <string name="detail_usage_needs_grant">To see how long this app was in use, turn on usage access for Watchful.</string>
+    <string name="unreadable_usage">Can\'t read usage: %1$s</string>
+    <string name="detail_connections_later">Connection records come from a capture that you start yourself. Capture is still being built.</string>
 </resources>

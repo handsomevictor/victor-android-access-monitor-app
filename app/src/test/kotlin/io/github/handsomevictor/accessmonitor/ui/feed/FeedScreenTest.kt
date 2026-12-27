@@ -225,7 +225,7 @@ class FeedScreenTest {
     fun `检查过、没有变化 - 居中的说明，没有筛选标签，没有按钮`() {
         show(FeedSamples.state(days = emptyList()))
         composeRule.onNode(hasText("No changes yet") and isHeading()).assertIsDisplayed()
-        composeRule.onNodeWithText("Access Monitor records changes from the moment it was installed.", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Watchful records changes from the moment it was installed.", substring = true).assertIsDisplayed()
         chip("All apps").assertDoesNotExist()
         chip("Permissions").assertDoesNotExist()
         composeRule.onNodeWithText("Refresh").assertDoesNotExist()

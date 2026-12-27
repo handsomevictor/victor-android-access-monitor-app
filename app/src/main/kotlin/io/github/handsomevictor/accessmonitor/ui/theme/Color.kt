@@ -134,3 +134,35 @@ internal val DarkSeverity = SeverityColors(
 )
 
 internal val LocalSeverityColors = staticCompositionLocalOf { LightSeverity }
+
+/**
+ * 图表里各个系列的颜色。图表只从这里取色，不在各处写色值。
+ *
+ * - 后台是紫，前台是青绿；移动网络是洋红，Wi-Fi 是蓝。每一对在常见的几种色觉缺陷下都分得开，
+ *   深浅两套和卡片底色的对比都不低于 3:1（ThemeContrastTest 里核对）。
+ * - 不跟着系统动态取色变: 同一个系列在哪张图里都是同一个颜色。
+ * - 图表不只靠颜色区分: 每一对里一个画成实心，一个画成空心（见 ChartSeries）。
+ */
+@Immutable
+data class ChartColors(
+    val background: Color,
+    val foreground: Color,
+    val mobile: Color,
+    val wifi: Color,
+)
+
+internal val LightChart = ChartColors(
+    background = Color(0xFF7A4FB0),
+    foreground = Color(0xFF00796B),
+    mobile = Color(0xFFA8457C),
+    wifi = Color(0xFF2F6DB0),
+)
+
+internal val DarkChart = ChartColors(
+    background = Color(0xFFC9A9F5),
+    foreground = Color(0xFF6FD3C3),
+    mobile = Color(0xFFF0A6CF),
+    wifi = Color(0xFF9CC4F5),
+)
+
+internal val LocalChartColors = staticCompositionLocalOf { LightChart }

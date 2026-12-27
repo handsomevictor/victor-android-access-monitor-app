@@ -13,8 +13,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import io.github.handsomevictor.accessmonitor.R
+import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 
 /**
@@ -39,7 +41,9 @@ fun PageScaffold(
 ) {
     if (pinned) {
         Scaffold(
-            topBar = { TopAppBar(title = { Text(title) }, navigationIcon = { BackButton(onBack) }, actions = actions) },
+            topBar = {
+                TopAppBar(title = { Text(title) }, navigationIcon = { BackButton(onBack) }, actions = actions, modifier = Modifier.testTag(TestTags.TOP_BAR))
+            },
             content = content,
         )
         return
@@ -53,6 +57,7 @@ fun PageScaffold(
                 navigationIcon = { BackButton(onBack) },
                 actions = actions,
                 scrollBehavior = scroll,
+                modifier = Modifier.testTag(TestTags.TOP_BAR),
             )
         },
         content = content,

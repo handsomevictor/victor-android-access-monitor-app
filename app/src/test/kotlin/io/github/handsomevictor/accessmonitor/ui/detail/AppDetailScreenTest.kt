@@ -383,7 +383,8 @@ class AppDetailScreenTest {
         composeRule.onNode(expandRow("Technical details")).performClick()
         scrollTo("UID").assertIsDisplayed()
         nowhere("Permissions")
-        nowhere("Camera")
+        // 以前的访问还在时间线上（那里有"Camera"这一行），所以看权限列表里才有的那一项。
+        nowhere("Read contacts")
         nowhere("Special access")
         nowhere("Open in system settings")
         nowhere("Declared services", substring = true)

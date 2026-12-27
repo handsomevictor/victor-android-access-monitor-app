@@ -17,6 +17,8 @@ class ScreenshotCoverageTest {
     /** 每个页面的图名开头。新页面加在这里；没加的话下面的测试会报"不认识的图"。 */
     private val pages = listOf(
         "onboarding", "overview", "apps", "feed", "detail", "settings", "trust", "about", "diagnostics", "components", "update",
+        // 三种图表单独摆出来拍的。
+        "charts",
         // 带着外壳（顶栏和底部导航）拍的两个标签页各算一个页面: 总览，和还没做的抓包。
         "shell_overview", "shell_capture",
     )

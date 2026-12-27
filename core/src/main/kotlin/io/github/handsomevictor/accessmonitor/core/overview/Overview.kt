@@ -1,5 +1,6 @@
 package io.github.handsomevictor.accessmonitor.core.overview
 
+import io.github.handsomevictor.accessmonitor.core.chart.Share
 import io.github.handsomevictor.accessmonitor.core.feed.FeedEntries
 import io.github.handsomevictor.accessmonitor.core.feed.FeedEntry
 import io.github.handsomevictor.accessmonitor.core.feed.RecordedChange
@@ -12,7 +13,6 @@ import io.github.handsomevictor.accessmonitor.core.rules.Findings
 import io.github.handsomevictor.accessmonitor.core.rules.Trust
 import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets
 import java.util.EnumMap
-import kotlin.math.roundToInt
 
 /** "需要关注"里的一条: 哪个 App 的哪条提示。 */
 data class AlertEntry(val app: AppListItem, val finding: Finding)
@@ -55,23 +55,10 @@ data class TrafficEntry(
     val uid: Int get() = app.uid
 
     /** 后台占全部流量的比例，0 到 1。 */
-    val share: Float get() = if (total <= 0 || background <= 0) 0f else (background.toDouble() / total).toFloat().coerceIn(0f, 1f)
+    val share: Float get() = Share.fraction(background, total)
 
-    /**
-     * 后台占全部流量的百分之几。
-     *
-     * 有一点的最少写 1，没到全部的最多写 99: 四舍五入不能把"有"写成"没有"，也不能把"几乎全部"写成"全部"。
-     */
-    val percent: Int
-        get() = when {
-            total <= 0 || background <= 0 -> 0
-            background >= total -> FULL
-            else -> (background.toDouble() / total * FULL).roundToInt().coerceIn(1, FULL - 1)
-        }
-
-    private companion object {
-        const val FULL = 100
-    }
+    /** 后台占全部流量的百分之几。有一点的最少写 1，没到全部的最多写 99（见 [Share.percent]）。 */
+    val percent: Int get() = Share.percent(background, total)
 }
 
 /** 总览页四张卡片的计算。纯函数，结果和输入的顺序无关。 */

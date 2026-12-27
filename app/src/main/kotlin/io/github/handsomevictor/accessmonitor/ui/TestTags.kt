@@ -34,4 +34,45 @@ object TestTags {
 
     /** 更新页上"现在进行到哪了"的那一块。 */
     const val UPDATE_STATUS: String = "update_status"
+
+    /** 页面顶上的标题栏。列表是铺到它下面的: 测试里要知道它的下沿在哪，才知道列表里的哪一项被它盖着。 */
+    const val TOP_BAR: String = "top_bar"
+
+    /** 详情页上放访问时间线、流量合计、每天的流量、使用时长的四张卡片，和连接记录的那句说明。 */
+    const val DETAIL_TIMELINE: String = "detail_timeline"
+    const val DETAIL_TRAFFIC_SUMMARY: String = "detail_traffic_summary"
+    const val DETAIL_TRAFFIC: String = "detail_traffic"
+    const val DETAIL_USAGE: String = "detail_usage"
+    const val DETAIL_CONNECTIONS: String = "detail_connections"
+
+    /** 选时间范围的按钮: [section] 是它管的那张卡片的名字，[range] 是范围的名字，比如 `detail_timeline:range_WEEK`。 */
+    fun rangeChip(section: String, range: String): String = "$section:range_$range"
+
+    /** 选流量怎么分的按钮。后面接分法的名字，比如 `split_NETWORK`。 */
+    const val SPLIT_CHIP: String = "split_"
+
+    /** 三种图各自最外面的一层。 */
+    const val CHART_TIMELINE: String = "chart_timeline"
+    const val CHART_BARS: String = "chart_bars"
+    const val CHART_MINI: String = "chart_mini"
+
+    /** 图里画数据的那一块: 手势落在它上面，读屏时念整张图的摘要。 */
+    const val CHART_CANVAS: String = "chart_canvas"
+
+    /** 时间线上的每一个标记、柱状图里的每一天、比例条里的每一段。 */
+    const val CHART_MARK: String = "chart_mark"
+    const val CHART_BAR: String = "chart_bar"
+    const val CHART_SEGMENT: String = "chart_segment"
+
+    /** 图例里的一项。后面接系列的编号，比如 `chart_legend_0`。 */
+    const val CHART_LEGEND_ITEM: String = "chart_legend_"
+
+    /** 点了以后显示数值和时间的那一行。 */
+    const val CHART_READOUT: String = "chart_readout"
+
+    /** 现在看的是哪一段时间。 */
+    const val CHART_CAPTION: String = "chart_caption"
+    const val CHART_ZOOM_IN: String = "chart_zoom_in"
+    const val CHART_ZOOM_OUT: String = "chart_zoom_out"
+    const val CHART_RESET: String = "chart_reset"
 }

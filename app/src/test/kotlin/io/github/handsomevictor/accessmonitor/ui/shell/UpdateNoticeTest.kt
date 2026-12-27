@@ -77,7 +77,7 @@ class UpdateNoticeTest {
     fun `有新版本 - 写着版本号，点查看去更新页`() {
         status.value = UpdateStatus.Available(release(1))
         show()
-        composeRule.onNodeWithText("Version 0.1.1 of Access Monitor is available.").assertIsDisplayed()
+        composeRule.onNodeWithText("Version 0.1.1 of Watchful is available.").assertIsDisplayed()
         composeRule.onNode(hasText("View") and hasClickAction()).performClick()
         assertEquals(1, opened)
     }
@@ -98,7 +98,7 @@ class UpdateNoticeTest {
 
         status.value = UpdateStatus.Available(release(2))
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Version 0.1.2 of Access Monitor is available.").assertIsDisplayed()
+        composeRule.onNodeWithText("Version 0.1.2 of Watchful is available.").assertIsDisplayed()
         assertEquals(0, opened)
     }
 }

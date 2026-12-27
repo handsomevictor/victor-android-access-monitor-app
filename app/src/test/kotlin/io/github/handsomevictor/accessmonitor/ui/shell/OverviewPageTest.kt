@@ -258,7 +258,7 @@ class OverviewPageTest {
     fun `缺访问记录的授权 - 卡片上说要授权；点去设置，打开引导里的那一步`() {
         seed(accessReadable = false)
         show()
-        composeRule.onNodeWithTag(TestTags.OVERVIEW_LIST).performScrollToNode(hasText("Access Monitor needs the access-records permission", substring = true))
+        composeRule.onNodeWithTag(TestTags.OVERVIEW_LIST).performScrollToNode(hasText("Watchful needs the access-records permission", substring = true))
         composeRule.onNodeWithText("Set up").performClick()
         composeRule.waitForIdle()
         assertEquals(Route.Onboarding(OnboardingStep.ACCESS.ordinal), navigator.current)

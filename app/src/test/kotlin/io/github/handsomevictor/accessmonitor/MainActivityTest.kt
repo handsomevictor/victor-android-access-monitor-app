@@ -111,7 +111,7 @@ class MainActivityTest {
     fun `第一次打开 - 直接是引导，没有底部导航`() {
         launch().use {
             composeRule.onNodeWithText("Step 1 of 4").assertIsDisplayed()
-            composeRule.onNodeWithText("What Access Monitor does").assertIsDisplayed()
+            composeRule.onNodeWithText("What Watchful does").assertIsDisplayed()
             composeRule.onNode(hasText("Apps") and hasClickAction()).assertDoesNotExist()
             assertEquals("还没离开引导，不能记成看过", false, stored())
         }

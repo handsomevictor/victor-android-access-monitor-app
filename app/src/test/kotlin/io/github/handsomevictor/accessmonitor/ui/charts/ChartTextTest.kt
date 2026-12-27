@@ -1,0 +1,190 @@
+package io.github.handsomevictor.accessmonitor.ui.charts
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.handsomevictor.accessmonitor.core.chart.Bar
+import io.github.handsomevictor.accessmonitor.core.chart.TimeTick
+import io.github.handsomevictor.accessmonitor.core.chart.TimeWindow
+import io.github.handsomevictor.accessmonitor.core.chart.TimelineMark
+import io.github.handsomevictor.accessmonitor.core.chart.TimelineRow
+import io.github.handsomevictor.accessmonitor.core.chart.ValueUnit
+import io.github.handsomevictor.accessmonitor.core.model.DataCategory
+import io.github.handsomevictor.accessmonitor.ui.charts.ChartSamples.DAY
+import io.github.handsomevictor.accessmonitor.ui.charts.ChartSamples.HOUR
+import io.github.handsomevictor.accessmonitor.ui.charts.ChartSamples.MINUTE
+import io.github.handsomevictor.accessmonitor.ui.charts.ChartSamples.NOW
+import io.github.handsomevictor.accessmonitor.ui.charts.ChartSamples.TODAY
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** 图表上的字: 日期、时间、数值、点一下以后显示的话、读屏用的摘要。中英文各查一遍。 */
+@RunWith(AndroidJUnit4::class)
+class ChartTextTest {
+
+    private fun text(zone: ZoneId = ZoneOffset.UTC) = ChartText(ApplicationProvider.getApplicationContext<Context>().resources, zone)
+
+    // 时间里的空格在新的系统上是窄空格，比较前统一掉。
+    private fun String.plain() = replace('\u202f', ' ')
+
+    private val today = TODAY / DAY
+    private val gb = 1_000_000_000L
+    private fun mark(time: Long, background: Boolean, vararg ops: String, end: Long = time) = TimelineMark(time, end, background, ops.toList(), inferred = true)
+    private fun bar(values: List<Long>, known: Boolean = true) = Bar(today, TODAY, TODAY + DAY, values, known)
+
+    @Test
+    fun `日期只写月和日，不带年；时间按手机的时区`() {
+        assertEquals("Jun 15", text().date(today))
+        assertEquals("12:00 PM", text().clock(NOW).plain())
+        assertEquals("Jun 15 12:00 PM", text().moment(NOW).plain())
+        // 同一个时刻，在东八区是晚上 8 点；过了当地的半夜就是第二天。
+        val shanghai = text(ZoneId.of("Asia/Shanghai"))
+        assertEquals("8:00 PM", shanghai.clock(NOW).plain())
+        assertEquals("Jun 16 2:00 AM", shanghai.moment(NOW + 6 * HOUR).plain())
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 日期和时间`() {
+        assertEquals("6月15日", text().date(today))
+        assertEquals("6月15日 12:00", text().moment(NOW).plain())
+    }
+
+    @Test
+    fun `月日的写法是从各个语言自己的日期写法里去掉年得来的`() {
+        assertEquals("MMM d", ChartText.monthDayPattern(Locale.US))
+        assertEquals("d MMM", ChartText.monthDayPattern(Locale.UK))
+        assertEquals("M月d日", ChartText.monthDayPattern(Locale.SIMPLIFIED_CHINESE))
+        assertEquals("dd.MM", ChartText.monthDayPattern(Locale.GERMANY))
+    }
+
+    @Test
+    fun `时间轴的刻度 - 一天的开头写日期，别的写几点`() {
+        assertEquals("Jun 15", text().tick(TimeTick(TODAY, dayStart = true)))
+        assertEquals("6:00 AM", text().tick(TimeTick(TODAY + 6 * HOUR, dayStart = false)).plain())
+    }
+
+    @Test
+    fun `现在看的是哪一段 - 不到两天写到几点，再长的只写日期`() {
+        assertEquals("Jun 8 to Jun 15", text().caption(TimeWindow(NOW - 7 * DAY, NOW + 1)))
+        assertEquals("Jun 14 12:00 PM to Jun 15 12:00 PM", text().caption(TimeWindow(NOW - DAY, NOW + 1)).plain())
+        assertEquals("Jun 9 to Jun 15", text().caption(today - 6, today))
+    }
+
+    @Test
+    fun `时长 - 按分钟四舍五入；不到一分钟的不写成 0`() {
+        val text = text()
+        assertEquals("0 min", text.duration(0))
+        assertEquals("under 1 min", text.duration(1))
+        assertEquals("under 1 min", text.duration(59_999))
+        assertEquals("1 min", text.duration(MINUTE))
+        assertEquals("45 min", text.duration(45 * MINUTE + 20_000))
+        assertEquals("1 h", text.duration(59 * MINUTE + 40_000))
+        assertEquals("2 h 5 min", text.duration(2 * HOUR + 5 * MINUTE))
+        assertEquals("30 h", text.duration(30 * HOUR))
+        assertEquals("0 min", text.duration(-5))
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 时长`() {
+        val text = text()
+        assertEquals("不到 1 分钟", text.duration(30_000))
+        assertEquals("45 分钟", text.duration(45 * MINUTE))
+        assertEquals("2 小时", text.duration(2 * HOUR))
+        assertEquals("2 小时 5 分钟", text.duration(2 * HOUR + 5 * MINUTE))
+    }
+
+    @Test
+    fun `竖轴上的字 - 0 不带单位，整数不带小数`() {
+        val text = text()
+        assertEquals("0", text.axis(ValueUnit.BYTES, 0))
+        assertEquals("1 KB", text.axis(ValueUnit.BYTES, 1_000))
+        assertEquals("1.5 GB", text.axis(ValueUnit.BYTES, gb * 3 / 2))
+        assertEquals("6 GB", text.axis(ValueUnit.BYTES, 6 * gb))
+        assertEquals("0", text.axis(ValueUnit.DURATION, 0))
+        assertEquals("30 min", text.axis(ValueUnit.DURATION, 30 * MINUTE))
+        assertEquals("2 h", text.axis(ValueUnit.DURATION, 2 * HOUR))
+    }
+
+    @Test
+    fun `点一下标记 - 什么时候、前台还是后台、是什么；有时长的写持续了多久`() {
+        val text = text()
+        val label = { op: String -> op.substringAfter(':') }
+        assertEquals("Jun 15 9:00 AM, in the background: camera", text.access(mark(TODAY + 9 * HOUR, true, "android:camera"), label).plain())
+        assertEquals(
+            "Jun 14 8:30 PM, in the foreground: fine_location · coarse_location",
+            text.access(mark(TODAY - DAY + 20 * HOUR + 30 * MINUTE, false, "android:fine_location", "android:coarse_location"), label).plain(),
+        )
+        // 同一个名字的操作只写一次。
+        assertEquals("Jun 15 9:00 AM, in the foreground: x", text.access(mark(TODAY + 9 * HOUR, false, "a:x", "b:x"), label).plain())
+        assertEquals(
+            "Jun 15 9:00 AM, in the foreground: camera Lasted 12 min.",
+            text.access(mark(TODAY + 9 * HOUR, false, "android:camera", end = TODAY + 9 * HOUR + 12 * MINUTE), label).plain(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 点一下标记`() {
+        val label = { _: String -> "相机" }
+        assertEquals("6月15日 09:00，后台访问：相机", text().access(mark(TODAY + 9 * HOUR, true, "android:camera"), label).plain())
+        assertEquals(
+            "6月15日 09:00，前台访问：相机。持续了 12 分钟。",
+            text().access(mark(TODAY + 9 * HOUR, false, "android:camera", end = TODAY + 9 * HOUR + 12 * MINUTE), label).plain(),
+        )
+    }
+
+    @Test
+    fun `点一下柱子 - 每个系列各是多少；没有记录的那一天不写成 0`() {
+        val text = text()
+        val ground = listOf("In the background", "In the foreground")
+        assertEquals("Jun 15: In the background 1.0 KB, In the foreground 5.0 GB", text.bar(bar(listOf(1_000, 5 * gb)), ValueUnit.BYTES, ground))
+        assertEquals("Jun 15: In the background 0 B, In the foreground 0 B", text.bar(bar(listOf(0, 0)), ValueUnit.BYTES, ground))
+        assertEquals("Jun 15: no record for this day", text.bar(bar(listOf(0, 0), known = false), ValueUnit.BYTES, ground))
+        assertEquals("Jun 15: 1 h 30 min", text.bar(bar(listOf(90 * MINUTE)), ValueUnit.DURATION, listOf("On screen")))
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 点一下柱子`() {
+        val ground = listOf("后台", "前台")
+        assertEquals("6月15日 这一天：后台 1.0 KB，前台 5.0 GB", text().bar(bar(listOf(1_000, 5 * gb)), ValueUnit.BYTES, ground))
+        assertEquals("6月15日 这一天没有记录", text().bar(bar(listOf(0, 0), known = false), ValueUnit.BYTES, ground))
+        assertEquals("6月15日 这一天：1 小时 30 分钟", text().bar(bar(listOf(90 * MINUTE)), ValueUnit.DURATION, listOf("在屏幕上")))
+    }
+
+    @Test
+    fun `比例条的一段 - 不是 0 的不写成百分之零，不是全部的不写成百分之百`() {
+        val text = text()
+        assertEquals("In the background: 1.0 KB, 1% of the total", text.share("In the background", 1_000, 5 * gb))
+        assertEquals("In the foreground: 5.0 GB, 99% of the total", text.share("In the foreground", 5 * gb - 1_000, 5 * gb))
+        assertEquals("In the background: 0 B, 0% of the total", text.share("In the background", 0, 5 * gb))
+        assertEquals("On screen: 30 min, 50% of the total", text.share("On screen", 30 * MINUTE, HOUR, ValueUnit.DURATION))
+    }
+
+    @Test
+    fun `读屏用的摘要`() {
+        val text = text()
+        val row = TimelineRow(DataCategory.CAMERA, listOf(mark(NOW - HOUR, true, "android:camera"), mark(NOW - 2 * HOUR, false, "android:camera"), mark(NOW - 3 * HOUR, false, "android:camera")))
+        assertEquals(
+            "Access timeline, Jun 8 to Jun 15. Camera: 2 in the foreground, 1 in the background.",
+            text.timelineSummary(TimeWindow(NOW - 7 * DAY, NOW + 1), listOf(row)) { "Camera" },
+        )
+        assertEquals("Bar chart by day, Jun 9 to Jun 15. 2.4 GB in total", text.barsSummary(today - 6, today, "2.4 GB in total"))
+        assertEquals("Share bar. a, b", text.shareSummary("a, b"))
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 摘要`() {
+        val row = TimelineRow(DataCategory.CAMERA, listOf(mark(NOW - HOUR, true, "android:camera")))
+        assertEquals("访问时间线，6月8日 到 6月15日。相机：前台 0 次，后台 1 次。", text().timelineSummary(TimeWindow(NOW - 7 * DAY, NOW + 1), listOf(row)) { "相机" })
+        assertEquals("6月9日 到 6月15日", text().caption(today - 6, today))
+    }
+}

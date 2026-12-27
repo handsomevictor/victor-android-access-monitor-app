@@ -525,8 +525,8 @@
     <string name="update_open_releases">在浏览器中打开发布页</string>
     <string name="update_auto">打开应用时自动检查</string>
     <string name="update_auto_summary">最多每 24 小时一次。关掉以后，只有你点“检查更新”时才联网。</string>
-    <string name="update_network_note">Access Monitor 只在检查和下载自己的更新时联网，并且只连 GitHub。它记录的内容不会发到任何地方。</string>
-    <string name="update_banner">Access Monitor 有新版本 %1$s。</string>
+    <string name="update_network_note">访问监控只在检查和下载自己的更新时联网，并且只连 GitHub。它记录的内容不会发到任何地方。</string>
+    <string name="update_banner">访问监控有新版本 %1$s。</string>
     <string name="update_banner_action">查看</string>
     <string name="update_fail_no_network">无法检查。手机没有联网，或者这个应用不被允许联网。</string>
     <string name="update_fail_no_release">GitHub 上没有找到这个应用的发布，可能还没有发布过。可以在浏览器里打开发布页看看。</string>
@@ -544,4 +544,66 @@
     <string name="update_fail_signer">下载的文件的签名证书和现在装的不一样，已删除。</string>
     <string name="update_fail_install">系统没有安装这个更新。</string>
     <string name="update_fail_cancelled">已取消。</string>
+
+    <!-- 图表 -->
+    <string name="chart_zoom_in">放大</string>
+    <string name="chart_zoom_out">缩小</string>
+    <string name="chart_reset">还原</string>
+    <string name="chart_range_caption">%1$s 到 %2$s</string>
+    <string name="chart_legend_shown">显示中</string>
+    <string name="chart_legend_hidden">已隐藏</string>
+    <string name="chart_legend_no_record">没有记录</string>
+    <string name="chart_series_foreground">前台</string>
+    <string name="chart_series_background">后台</string>
+    <string name="chart_series_mobile">移动网络</string>
+    <string name="chart_series_wifi">Wi-Fi 网络</string>
+    <string name="chart_series_usage">在屏幕上的时长</string>
+    <string name="chart_hint_timeline">点一下标记，看是什么时候的访问。双指可以缩放，双击还原。</string>
+    <string name="chart_hint_bars">点一下柱子，看那一天的数。双指可以缩放，双击还原。</string>
+    <string name="chart_hint_mini">点一下比例条，看各占多少。</string>
+    <string name="chart_reading_access_foreground">%1$s，前台访问：%2$s</string>
+    <string name="chart_reading_access_background">%1$s，后台访问：%2$s</string>
+    <string name="chart_reading_access_lasted">%1$s。持续了 %2$s。</string>
+    <string name="chart_reading_bar_one">%1$s 这一天：%2$s</string>
+    <string name="chart_reading_bar_two">%1$s 这一天：%2$s %3$s，%4$s %5$s</string>
+    <string name="chart_reading_bar_unknown">%1$s 这一天没有记录</string>
+    <string name="chart_reading_share">%1$s：%2$s，占全部的 %3$d%%</string>
+    <string name="chart_desc_timeline">访问时间线，%1$s 到 %2$s。%3$s</string>
+    <string name="chart_desc_timeline_row">%1$s：前台 %2$d 次，后台 %3$d 次。</string>
+    <string name="chart_desc_bars">按天的柱状图，%1$s 到 %2$s。%3$s</string>
+    <string name="chart_desc_share">比例条。%1$s</string>
+    <string name="chart_duration_hm">%1$d 小时 %2$d 分钟</string>
+    <string name="chart_duration_h">%1$d 小时</string>
+    <string name="chart_duration_m">%1$d 分钟</string>
+    <string name="chart_duration_under_minute">不到 1 分钟</string>
+
+    <!-- 应用详情：访问时间线、流量、使用时长、连接记录 -->
+    <string name="detail_section_timeline">访问时间线</string>
+    <string name="detail_section_traffic">流量</string>
+    <string name="detail_section_usage">使用时长</string>
+    <string name="detail_section_connections">连接记录</string>
+    <string name="detail_timeline_note">每个标记是某一次检查时，手机报告的最近一次访问。访问监控大约每 6 小时检查一次，打开时也会检查，所以两次检查之间更早的访问看不到。</string>
+    <string name="detail_timeline_since">访问监控从 %1$s 起才不间断地记录访问，更早的可能不全。</string>
+    <string name="detail_timeline_none_note">访问监控大约每 6 小时检查一次，打开时也会检查。每次检查只能看到每类数据最近的一次访问。</string>
+    <string name="detail_timeline_none">这段时间没有记录到对敏感数据的访问。</string>
+    <string name="detail_timeline_needs_grant">要看到这个应用什么时候用了位置、相机、麦克风，需要先给访问监控“访问记录”这项授权。</string>
+    <string name="detail_traffic_total">这段时间一共用了 %1$s</string>
+    <string name="detail_traffic_none">这段时间这个应用没有用流量。</string>
+    <string name="detail_traffic_split_ground">前台和后台</string>
+    <string name="detail_traffic_split_network">Wi-Fi 和移动网络</string>
+    <plurals name="detail_traffic_shared">
+        <item quantity="other">手机把这个应用和另外 %1$d 个应用的流量记在一起，分不开。这里的数是它们加在一起的。</item>
+    </plurals>
+    <string name="detail_traffic_day_note">流量是按天记的，分不到小时。这里的一天是从 %1$s 到第二天的 %1$s。</string>
+    <string name="detail_traffic_needs_grant">要看到这个应用用了多少流量，需要先给访问监控打开“使用情况访问”。</string>
+    <plurals name="detail_usage_summary">
+        <item quantity="other">有 %1$d 天打开过，一共在屏幕上 %2$s</item>
+    </plurals>
+    <string name="detail_usage_none">这段时间没有打开过这个应用。</string>
+    <string name="detail_usage_last">最近一次打开：%1$s</string>
+    <string name="detail_usage_service">另外，它带着常驻通知持续运行了 %1$s。</string>
+    <string name="detail_usage_since">使用情况的记录从 %1$s 才开始。手机自己只留大约一周，更早的没有。</string>
+    <string name="detail_usage_needs_grant">要看到这个应用用了多久，需要先给访问监控打开“使用情况访问”。</string>
+    <string name="unreadable_usage">读不到使用情况：%1$s</string>
+    <string name="detail_connections_later">连接记录要靠你手动开启的抓包才有。抓包功能还在做。</string>
 </resources>

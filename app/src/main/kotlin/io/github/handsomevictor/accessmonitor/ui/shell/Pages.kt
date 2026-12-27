@@ -216,6 +216,11 @@ fun AppDetailPage(viewModel: AppDetailViewModel, packageName: String, nav: Shell
         DetailActions(
             onBack = nav.back,
             onSetUpAccess = { nav.openOnboarding(OnboardingStep.ACCESS) },
+            onSetUpUsage = { nav.openOnboarding(OnboardingStep.USAGE) },
+            onTimelineRange = viewModel::setTimelineRange,
+            onTrafficRange = viewModel::setTrafficRange,
+            onTrafficSplit = viewModel::setTrafficSplit,
+            onUsageRange = viewModel::setUsageRange,
             onCopyPackage = { text -> copyText(context, text) },
             onSetTrusted = viewModel::setTrusted,
             onLoadComponents = viewModel::loadComponents,

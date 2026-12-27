@@ -70,5 +70,5 @@ jobs:
         run: |
           version="$(python3 scripts/release_meta.py version)"
           python3 scripts/release_meta.py notes "$version" > build/release/notes.md
-          gh release create "$TAG" --verify-tag --title "Access Monitor $version" --notes-file build/release/notes.md \
+          gh release create "$TAG" --verify-tag --title "Watchful $version" --notes-file build/release/notes.md \
             "build/release/access-monitor-$version.apk" "build/release/access-monitor-$version.apk.sha256"

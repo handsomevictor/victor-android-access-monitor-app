@@ -33,7 +33,10 @@ fun AccessMonitorTheme(
         darkTheme -> DarkScheme
         else -> LightScheme
     }
-    CompositionLocalProvider(LocalSeverityColors provides if (darkTheme) DarkSeverity else LightSeverity) {
+    CompositionLocalProvider(
+        LocalSeverityColors provides if (darkTheme) DarkSeverity else LightSeverity,
+        LocalChartColors provides if (darkTheme) DarkChart else LightChart,
+    ) {
         // 字体: 系统默认字体和 Material 3 自带的字号层级，不自定义零散字号。
         MaterialTheme(colorScheme = scheme, shapes = AppShapes, content = content)
     }
@@ -64,11 +67,15 @@ object Spacing {
     val touch = 48.dp
 }
 
-/** 主题里 Material 3 没有的那部分: 严重程度的颜色、数字和等宽文字的样式。 */
+/** 主题里 Material 3 没有的那部分: 严重程度的颜色、图表的颜色、数字和等宽文字的样式。 */
 object AppTheme {
     val severity: SeverityColors
         @Composable @ReadOnlyComposable
         get() = LocalSeverityColors.current
+
+    val chart: ChartColors
+        @Composable @ReadOnlyComposable
+        get() = LocalChartColors.current
 }
 
 /** 数字（流量、时间、次数）: 每个数字一样宽，列表里右对齐时上下能对齐。 */

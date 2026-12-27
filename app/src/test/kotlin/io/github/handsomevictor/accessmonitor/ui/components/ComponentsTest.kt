@@ -148,7 +148,7 @@ class ComponentsTest {
             EmptyPage(
                 icon = AppIcons.Feed,
                 title = "No changes yet",
-                text = "Access Monitor records changes from the moment it was installed. When an app is installed or updated, it shows up here.",
+                text = "Watchful records changes from the moment it was installed. When an app is installed or updated, it shows up here.",
                 actionLabel = "Refresh",
                 onAction = {},
             )

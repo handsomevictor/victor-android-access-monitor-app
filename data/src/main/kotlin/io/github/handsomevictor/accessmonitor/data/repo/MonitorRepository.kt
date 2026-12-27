@@ -233,6 +233,9 @@ class MonitorRepository(
     fun usage(packageName: String, since: Long): Flow<List<UsageDay>> =
         usage.observeUsageOf(packageName, since).map { rows -> rows.map(Rows::usage) }.flowOn(dispatcher)
 
+    /** 使用情况的存档最早的一段从什么时候开始。一行都没有时是 null。统计范围比它早时，界面用它说明"更早的没有记录"。 */
+    val usageRecordedSince: Flow<Long?> = usage.observeEarliestUsage()
+
     /** 动态: 最近的 [limit] 条变化，新的在前。 */
     fun feed(limit: Int): Flow<List<FeedItem>> = feed.observeChanges(limit).map(::feedItems).flowOn(dispatcher)
 

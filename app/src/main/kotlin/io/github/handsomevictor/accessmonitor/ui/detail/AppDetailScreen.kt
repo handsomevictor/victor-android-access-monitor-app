@@ -50,6 +50,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.handsomevictor.accessmonitor.R
+import io.github.handsomevictor.accessmonitor.core.chart.ChartRange
+import io.github.handsomevictor.accessmonitor.core.chart.TrafficSplit
 import io.github.handsomevictor.accessmonitor.core.detail.AccessLine
 import io.github.handsomevictor.accessmonitor.core.detail.DetailSummary
 import io.github.handsomevictor.accessmonitor.core.detail.PermissionLine
@@ -59,6 +61,8 @@ import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.model.RuleId
 import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.apps.label
+import io.github.handsomevictor.accessmonitor.ui.charts.ChartInitial
+import io.github.handsomevictor.accessmonitor.ui.charts.rememberChartState
 import io.github.handsomevictor.accessmonitor.ui.components.EmptyState
 import io.github.handsomevictor.accessmonitor.ui.components.GroupBox
 import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
@@ -88,6 +92,15 @@ class DetailActions(
 
     /** 读不到访问记录是因为没授权: 去引导里补。 */
     val onSetUpAccess: () -> Unit = {},
+
+    /** 读不到流量和使用情况是因为没授权: 去引导里补。 */
+    val onSetUpUsage: () -> Unit = {},
+
+    /** 换访问时间线、流量、使用时长看多长时间，换流量按什么分。 */
+    val onTimelineRange: (ChartRange) -> Unit = {},
+    val onTrafficRange: (ChartRange) -> Unit = {},
+    val onTrafficSplit: (TrafficSplit) -> Unit = {},
+    val onUsageRange: (ChartRange) -> Unit = {},
 )
 
 /** 页面刚打开时哪些地方是展开的。平时都收着；截图测试用它直接拍展开的样子。 */
@@ -96,10 +109,16 @@ data class DetailExpansion(
     val findings: Set<RuleId> = emptySet(),
     val rest: Boolean = false,
     val technical: Boolean = false,
+
+    /** 几张图刚出现时的样子（选中了哪个、隐藏了哪个系列、放大到哪）。 */
+    val timeline: ChartInitial = ChartInitial.Default,
+    val share: ChartInitial = ChartInitial.Default,
+    val traffic: ChartInitial = ChartInitial.Default,
+    val usage: ChartInitial = ChartInitial.Default,
 )
 
 /**
- * 应用详情页: 头部、摘要、提示、权限、应用信息、技术信息，最下面是"在系统设置中打开"。
+ * 应用详情页: 头部、摘要、提示、权限、访问时间线、流量、使用时长、连接记录、应用信息、技术信息，最下面是"在系统设置中打开"。
  *
  * 先结论后细节: 摘要是一眼能看完的三句话，下面各个分区是依据。全部摊开的话信息太多，抓不到重点。
  * 只显示，不改任何东西: 要改权限，由用户自己去系统设置里改。
@@ -122,6 +141,12 @@ private fun DetailList(state: AppDetailUiState, app: AppRecord, actions: DetailA
     val text = remember(resources) { DetailText(resources) }
     var restOpen by rememberSaveable { mutableStateOf(initial.rest) }
     var technicalOpen by rememberSaveable { mutableStateOf(initial.technical) }
+    val charts = DetailChartStates(
+        timeline = rememberChartState(initial.timeline),
+        share = rememberChartState(initial.share),
+        traffic = rememberChartState(initial.traffic),
+        usage = rememberChartState(initial.usage),
+    )
     // 展开"技术信息"时才去读声明的组件（一次系统调用）。转屏、进程被回收再回来时如果还开着，也会补读。
     // 已经卸载的 App 没有组件可读，不去读。
     val removed = state.removedAt != null
@@ -162,6 +187,12 @@ private fun DetailList(state: AppDetailUiState, app: AppRecord, actions: DetailA
             )
         }
 
+        // 访问记录和使用情况是按包名记的，卸载以后以前的还查得到。流量是按 UID 记的，卸载以后这个 UID 可能已经给了别的应用，不显示。
+        timelineSection(state = state, chart = charts.timeline, text = text, actions = actions)
+        if (!removed) trafficSection(state = state, share = charts.share, chart = charts.traffic, text = text, actions = actions)
+        usageSection(state = state, chart = charts.usage, text = text, actions = actions)
+        if (!removed) connectionsSection()
+
         item(key = "h-info", contentType = "heading") { Heading(stringResource(R.string.detail_section_info)) }
         item(key = "facts", contentType = "facts") { Facts(app = app, firstSeen = state.firstSeen, text = text) }
 
@@ -183,9 +214,9 @@ private fun DetailList(state: AppDetailUiState, app: AppRecord, actions: DetailA
     }
 }
 
-/** 页面里的大分区标题（提示、权限、技术信息）。读屏时算一个标题。 */
+/** 页面里的大分区标题（提示、权限、访问时间线……）。读屏时算一个标题。 */
 @Composable
-private fun Heading(text: String) {
+internal fun Heading(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleMedium,
@@ -195,7 +226,7 @@ private fun Heading(text: String) {
 }
 
 @Composable
-private fun Paragraph(text: String) {
+internal fun Paragraph(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,

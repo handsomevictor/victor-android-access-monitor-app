@@ -86,4 +86,24 @@ class ThemeContrastTest {
             assertEquals(4, all.map { it.container }.toSet().size)
         }
     }
+
+    @Test
+    fun `图表的颜色 - 浅色和深色下和卡片底色、页面底色都分得清`() {
+        // 图上的标记和柱是图形，不是文字: 至少 3:1（WCAG 对非文字内容的要求）。
+        for ((mode, colors, scheme) in listOf(Triple("浅色", LightChart, LightScheme), Triple("深色", DarkChart, DarkScheme))) {
+            val series = listOf("后台" to colors.background, "前台" to colors.foreground, "移动网络" to colors.mobile, "Wi-Fi" to colors.wifi)
+            for ((name, color) in series) {
+                for (surface in listOf(scheme.surface, scheme.surfaceContainerLow, scheme.surfaceContainerHighest)) {
+                    check("$mode $name: 颜色 / 底色", color, surface, least = 3.0)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `图表的四种颜色互不相同`() {
+        for (colors in listOf(LightChart, DarkChart)) {
+            assertEquals(4, setOf(colors.background, colors.foreground, colors.mobile, colors.wifi).size)
+        }
+    }
 }

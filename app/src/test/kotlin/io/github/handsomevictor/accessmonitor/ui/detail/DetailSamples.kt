@@ -1,6 +1,9 @@
 package io.github.handsomevictor.accessmonitor.ui.detail
 
 import io.github.handsomevictor.accessmonitor.core.catalog.OpCatalog
+import io.github.handsomevictor.accessmonitor.core.chart.BarCharts
+import io.github.handsomevictor.accessmonitor.core.chart.ChartRange
+import io.github.handsomevictor.accessmonitor.core.chart.TrafficSplit
 import io.github.handsomevictor.accessmonitor.core.detail.DetailSummary
 import io.github.handsomevictor.accessmonitor.core.detail.PermissionSections
 import io.github.handsomevictor.accessmonitor.core.model.AppComponents
@@ -13,6 +16,10 @@ import io.github.handsomevictor.accessmonitor.core.model.Protection
 import io.github.handsomevictor.accessmonitor.core.model.RuleId
 import io.github.handsomevictor.accessmonitor.core.model.Severity
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
+import io.github.handsomevictor.accessmonitor.core.model.NetUsage
+import io.github.handsomevictor.accessmonitor.core.model.UsageDay
+import io.github.handsomevictor.accessmonitor.ui.charts.ChartSamples
+import java.time.ZoneOffset
 
 /** 测试和截图用的例子。名字、时间和数字都是编的。 */
 internal object DetailSamples {
@@ -111,6 +118,14 @@ internal object DetailSamples {
         accessUnreadable: io.github.handsomevictor.accessmonitor.core.model.Reading.Reason? = null,
         components: ComponentsUi = ComponentsUi.Loaded(this.components),
         removedAt: Long? = null,
+        // 访问记录读不到时，时间线也读不到: 两处看的是同一个数据源。
+        timeline: SectionUi<TimelineUi> = accessUnreadable?.let { SectionUi.Unreadable(it) } ?: SectionUi.Ready(timelineUi()),
+        traffic: SectionUi<TrafficUi> = SectionUi.Ready(trafficUi()),
+        usage: SectionUi<UsageUi> = SectionUi.Ready(usageUi()),
+        timelineRange: ChartRange = ChartRange.WEEK,
+        trafficRange: ChartRange = ChartRange.MONTH,
+        trafficSplit: TrafficSplit = TrafficSplit.GROUND,
+        usageRange: ChartRange = ChartRange.MONTH,
     ) = AppDetailUiState(
         packageName = app?.packageName ?: PACKAGE,
         loading = false,
@@ -129,5 +144,43 @@ internal object DetailSamples {
         specialUnreadable = specialUnreadable,
         accessUnreadable = accessUnreadable,
         components = components,
+        timelineRange = timelineRange,
+        timeline = timeline,
+        trafficRange = trafficRange,
+        trafficSplit = trafficSplit,
+        traffic = traffic,
+        usageRange = usageRange,
+        usage = usage,
     )
+
+    /** 一周的访问时间线。 */
+    fun timelineUi(days: Int = 7, recordedSince: Long? = null) = TimelineUi(ChartSamples.timeline(days), recordedSince)
+
+    /**
+     * 流量。存档只有 [recordedDays] 天，比范围短时前面的几天是"没有记录"。
+     *
+     * @param others 另外还有几个应用和它的流量记在一起。
+     */
+    fun trafficUi(days: Int = 30, split: TrafficSplit = TrafficSplit.GROUND, recordedDays: Int = 24, others: Int = 0, usage: List<NetUsage> = ChartSamples.net): TrafficUi {
+        val ground = ChartSamples.traffic(days, TrafficSplit.GROUND, recordedDays, usage)
+        return TrafficUi(
+            chart = ChartSamples.traffic(days, split, recordedDays, usage),
+            background = ground.totals[0],
+            foreground = ground.totals[1],
+            others = others,
+            recordedSince = BarCharts.trafficSince(NOW, recordedDays).takeIf { recordedDays < days },
+            dayBoundary = null,
+        )
+    }
+
+    /** 使用时长。存档只有 [recordedDays] 天。 */
+    fun usageUi(days: Int = 30, recordedDays: Int = 21, list: List<UsageDay> = ChartSamples.usageDays): UsageUi {
+        val since = BarCharts.usageSince(NOW, days, ZoneOffset.UTC)
+        val recordedSince = BarCharts.usageSince(NOW, recordedDays, ZoneOffset.UTC)
+        return UsageUi(
+            chart = ChartSamples.usage(days, recordedDays, list),
+            totals = BarCharts.usageTotals(list.filter { it.startTime >= recordedSince }, since, NOW, ZoneOffset.UTC),
+            recordedSince = recordedSince.takeIf { recordedDays < days },
+        )
+    }
 }

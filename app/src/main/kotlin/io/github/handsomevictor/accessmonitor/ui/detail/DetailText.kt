@@ -5,6 +5,8 @@ import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
 import io.github.handsomevictor.accessmonitor.R
+import io.github.handsomevictor.accessmonitor.core.chart.Share
+import io.github.handsomevictor.accessmonitor.core.chart.UsageTotals
 import io.github.handsomevictor.accessmonitor.core.catalog.OpCatalog
 import io.github.handsomevictor.accessmonitor.core.catalog.PermissionCatalog
 import io.github.handsomevictor.accessmonitor.core.detail.PermissionLine
@@ -15,6 +17,7 @@ import io.github.handsomevictor.accessmonitor.core.model.OpAccess
 import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.model.RuleId
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
+import io.github.handsomevictor.accessmonitor.ui.charts.ChartText
 import io.github.handsomevictor.accessmonitor.ui.apps.label
 import java.text.DateFormat
 import java.util.Date
@@ -32,8 +35,14 @@ class DetailText(private val resources: Resources) {
     private val locale: Locale = resources.configuration.locales[0]
     private val dateTime: DateFormat = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)
 
+    /** 时长和几点几分的写法和图表里用同一套，图上和图外的字对得上。 */
+    private val chart: ChartText = ChartText(resources)
+
     /** 日期加时间，按当前语言和时区写，例如 "Jun 15, 2026, 10:00 AM"。 */
     fun time(millis: Long): String = dateTime.format(Date(millis))
+
+    /** 几点几分。 */
+    fun clock(millis: Long): String = chart.clock(millis)
 
     private fun text(@StringRes id: Int, vararg args: Any): String = resources.getString(id, *args)
 
@@ -44,6 +53,20 @@ class DetailText(private val resources: Resources) {
 
     /** 权限的名称。归了类的权限有通俗的名称；别的用它的短名字（系统自带的去掉 `android.permission.`）。 */
     fun permission(name: String): String = PERMISSION_LABELS[name]?.let(resources::getString) ?: PermissionSections.shortName(name)
+
+    /** 流量分区的第一句: 这段时间一共用了多少。 */
+    fun trafficTotal(total: Long): String = text(R.string.detail_traffic_total, bytes(total))
+
+    /** 流量分区的第二句: 后台用了多少，占全部的百分之几。和总览页流量排行里那一行是同一个写法、同一个算法。 */
+    fun trafficBackground(background: Long, total: Long): String =
+        text(R.string.overview_traffic_row, bytes(background), Share.percent(background, total))
+
+    /** 使用时长分区的第一句: 有几天打开过，一共多久。 */
+    fun usageSummary(totals: UsageTotals): String =
+        days(R.plurals.detail_usage_summary, totals.daysUsed, totals.daysUsed, chart.duration(totals.foregroundMs))
+
+    /** 带着常驻通知持续运行了多久（系统叫它"前台服务"）。 */
+    fun usageService(ms: Long): String = text(R.string.detail_usage_service, chart.duration(ms))
 
     /** 敏感操作的名称: 有对应权限的用那个权限的名称，没有的写成"类别 · 操作的短名字"。 */
     fun op(op: String): String {

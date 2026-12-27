@@ -174,6 +174,29 @@ object AppIcons {
         }
     }
 
+    /** 放大镜里一个加号。 */
+    val ZoomIn: ImageVector by lazy {
+        icon("ZoomIn") {
+            line {
+                circle(10.5f, 10.5f, 6.5f)
+                moveTo(15.2f, 15.2f); lineTo(20f, 20f)
+                moveTo(7.5f, 10.5f); lineTo(13.5f, 10.5f)
+                moveTo(10.5f, 7.5f); lineTo(10.5f, 13.5f)
+            }
+        }
+    }
+
+    /** 放大镜里一个减号。 */
+    val ZoomOut: ImageVector by lazy {
+        icon("ZoomOut") {
+            line {
+                circle(10.5f, 10.5f, 6.5f)
+                moveTo(15.2f, 15.2f); lineTo(20f, 20f)
+                moveTo(7.5f, 10.5f); lineTo(13.5f, 10.5f)
+            }
+        }
+    }
+
     private fun icon(name: String, autoMirror: Boolean = false, block: ImageVector.Builder.() -> Unit): ImageVector =
         ImageVector.Builder(
             name = name,

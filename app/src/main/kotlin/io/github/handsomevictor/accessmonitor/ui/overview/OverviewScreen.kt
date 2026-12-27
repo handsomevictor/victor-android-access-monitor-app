@@ -1,7 +1,6 @@
 package io.github.handsomevictor.accessmonitor.ui.overview
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,8 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalResources
@@ -52,6 +48,7 @@ import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.overview.TrafficRange
 import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.apps.label
+import io.github.handsomevictor.accessmonitor.ui.charts.MiniBarCompact
 import io.github.handsomevictor.accessmonitor.ui.components.EmptyPage
 import io.github.handsomevictor.accessmonitor.ui.components.ErrorLine
 import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
@@ -369,7 +366,8 @@ private fun LazyListScope.traffic(state: OverviewUiState, actions: OverviewActio
             leading = { AppIconImage(row.packageName, row.versionCode, Modifier.size(RowIconSize)) },
             below = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    ShareBar(row.share)
+                    // 后台流量占这个 App 全部流量的多少。上面的摘要里已经写了百分之几。
+                    MiniBarCompact(row.share)
                     if (row.others > 0) {
                         Text(
                             stringResource(R.string.overview_traffic_shared_note),
@@ -394,22 +392,6 @@ private fun LazyListScope.traffic(state: OverviewUiState, actions: OverviewActio
                 modifier = Modifier.fillMaxWidth().padding(start = Spacing.l, top = if (state.traffic.isEmpty()) Spacing.xs else Spacing.m, end = Spacing.l, bottom = Spacing.l),
             )
         }
-    }
-}
-
-/**
- * 比例条: 后台流量占这个 App 全部流量的多少。旁边的摘要里已经写了百分之几，所以读屏时不读它，也不只靠它表达。
- */
-@Composable
-private fun ShareBar(share: Float) {
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    val fill = MaterialTheme.colorScheme.primary
-    Canvas(modifier = Modifier.fillMaxWidth().height(BarHeight)) {
-        val radius = CornerRadius(size.height / 2)
-        drawRoundRect(color = track, size = size, cornerRadius = radius)
-        // 再少也画出一个圆头: 有后台流量的不能画成空的。
-        val width = (size.width * share).coerceIn(size.height, size.width)
-        if (share > 0f) drawRoundRect(color = fill, size = Size(width, size.height), cornerRadius = radius)
     }
 }
 
@@ -529,7 +511,6 @@ private fun FooterButton(label: String, onClick: () -> Unit) {
     TextButton(onClick = onClick, modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs)) { Text(label) }
 }
 
-private val BarHeight = Spacing.s
 private val ChevronSize = 20.dp
 private val ChipIconSize = 18.dp
 private val CheckSize = 24.dp
