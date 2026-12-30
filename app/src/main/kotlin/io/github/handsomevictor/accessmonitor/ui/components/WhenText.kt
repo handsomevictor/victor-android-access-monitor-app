@@ -74,6 +74,24 @@ class WhenText(private val resources: Resources, private val zone: ZoneId = Zone
     }
 
     /**
+     * 只写是哪一天，不带几点: "今天""昨天"，再早的写"6月3日"，不在今年的才带年份。
+     *
+     * 放在一句话的开头，或者单独成行（英文里"Today""Yesterday"首字母大写）。
+     * 这一周里的也写日期，不写星期几: 它用在图表下面，图表横轴上写的就是日期，两处要对得上。
+     */
+    fun day(day: Long, today: Long): String = when (DayDistance.of(day, today)) {
+        DayDistance.TODAY -> resources.getString(R.string.feed_today)
+        DayDistance.YESTERDAY -> resources.getString(R.string.feed_yesterday)
+        else -> date(day, today)
+    }
+
+    /** 一个日期: "6月3日"，不在今年的才带年份。不写"今天""昨天": 用在"安装于…"这类说一个固定日子的地方。 */
+    fun date(day: Long, today: Long): String = when (DayDistance.of(day, today)) {
+        DayDistance.OTHER_YEAR -> fullDate.format(LocalDate.ofEpochDay(day))
+        else -> monthDay(day)
+    }
+
+    /**
      * 列表行右边的时间，要短: 今天的写几点几分，昨天的写"昨天"，这一周里的写星期几，再早的写日期。
      */
     fun stamp(time: Long, today: Long, day: Long = dayOf(time)): String {

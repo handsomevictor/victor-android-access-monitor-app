@@ -79,25 +79,25 @@ class ChartTextTest {
     @Test
     fun `时长 - 按分钟四舍五入；不到一分钟的不写成 0`() {
         val text = text()
-        assertEquals("0 min", text.duration(0))
-        assertEquals("under 1 min", text.duration(1))
-        assertEquals("under 1 min", text.duration(59_999))
-        assertEquals("1 min", text.duration(MINUTE))
-        assertEquals("45 min", text.duration(45 * MINUTE + 20_000))
-        assertEquals("1 h", text.duration(59 * MINUTE + 40_000))
-        assertEquals("2 h 5 min", text.duration(2 * HOUR + 5 * MINUTE))
-        assertEquals("30 h", text.duration(30 * HOUR))
-        assertEquals("0 min", text.duration(-5))
+        assertEquals("0\u00a0min", text.duration(0))
+        assertEquals("under 1\u00a0min", text.duration(1))
+        assertEquals("under 1\u00a0min", text.duration(59_999))
+        assertEquals("1\u00a0min", text.duration(MINUTE))
+        assertEquals("45\u00a0min", text.duration(45 * MINUTE + 20_000))
+        assertEquals("1\u00a0h", text.duration(59 * MINUTE + 40_000))
+        assertEquals("2\u00a0h 5\u00a0min", text.duration(2 * HOUR + 5 * MINUTE))
+        assertEquals("30\u00a0h", text.duration(30 * HOUR))
+        assertEquals("0\u00a0min", text.duration(-5))
     }
 
     @Test
     @Config(qualifiers = "+zh-rCN")
     fun `中文 - 时长`() {
         val text = text()
-        assertEquals("不到 1 分钟", text.duration(30_000))
-        assertEquals("45 分钟", text.duration(45 * MINUTE))
-        assertEquals("2 小时", text.duration(2 * HOUR))
-        assertEquals("2 小时 5 分钟", text.duration(2 * HOUR + 5 * MINUTE))
+        assertEquals("不到 1\u00a0分钟", text.duration(30_000))
+        assertEquals("45\u00a0分钟", text.duration(45 * MINUTE))
+        assertEquals("2\u00a0小时", text.duration(2 * HOUR))
+        assertEquals("2\u00a0小时 5\u00a0分钟", text.duration(2 * HOUR + 5 * MINUTE))
     }
 
     @Test
@@ -108,8 +108,8 @@ class ChartTextTest {
         assertEquals("1.5\u00a0GB", text.axis(ValueUnit.BYTES, gb * 3 / 2))
         assertEquals("6\u00a0GB", text.axis(ValueUnit.BYTES, 6 * gb))
         assertEquals("0", text.axis(ValueUnit.DURATION, 0))
-        assertEquals("30 min", text.axis(ValueUnit.DURATION, 30 * MINUTE))
-        assertEquals("2 h", text.axis(ValueUnit.DURATION, 2 * HOUR))
+        assertEquals("30\u00a0min", text.axis(ValueUnit.DURATION, 30 * MINUTE))
+        assertEquals("2\u00a0h", text.axis(ValueUnit.DURATION, 2 * HOUR))
     }
 
     @Test
@@ -124,7 +124,7 @@ class ChartTextTest {
         // 同一个名字的操作只写一次。
         assertEquals("Today at 9:00 AM, while you were using it: x", text.access(mark(TODAY + 9 * HOUR, false, "a:x", "b:x"), today, label).plain())
         assertEquals(
-            "Today at 9:00 AM, while you were using it: camera Lasted 12 min.",
+            "Today at 9:00 AM, while you were using it: camera Lasted 12\u00a0min.",
             text.access(mark(TODAY + 9 * HOUR, false, "android:camera", end = TODAY + 9 * HOUR + 12 * MINUTE), today, label).plain(),
         )
     }
@@ -148,7 +148,7 @@ class ChartTextTest {
         val label = { _: String -> "相机" }
         assertEquals("今天 09:00，你没在用它时（后台）：相机", text().access(mark(TODAY + 9 * HOUR, true, "android:camera"), today, label).plain())
         assertEquals(
-            "今天 09:00，你在用它时：相机。持续了 12 分钟。",
+            "今天 09:00，你在用它时：相机。持续了 12\u00a0分钟。",
             text().access(mark(TODAY + 9 * HOUR, false, "android:camera", end = TODAY + 9 * HOUR + 12 * MINUTE), today, label).plain(),
         )
     }
@@ -157,19 +157,19 @@ class ChartTextTest {
     fun `点一下柱子 - 每个系列各是多少；没有记录的那一天不写成 0`() {
         val text = text()
         val ground = listOf("While you weren't using it (background)", "While you were using it")
-        assertEquals("Jun 15: While you weren't using it (background) 1.0\u00a0KB, While you were using it 5.0\u00a0GB", text.bar(bar(listOf(1_000, 5 * gb)), ValueUnit.BYTES, ground))
-        assertEquals("Jun 15: While you weren't using it (background) 0\u00a0B, While you were using it 0\u00a0B", text.bar(bar(listOf(0, 0)), ValueUnit.BYTES, ground))
-        assertEquals("Jun 15: no record for this day", text.bar(bar(listOf(0, 0), known = false), ValueUnit.BYTES, ground))
-        assertEquals("Jun 15: 1 h 30 min", text.bar(bar(listOf(90 * MINUTE)), ValueUnit.DURATION, listOf("On screen")))
+        assertEquals("Today: While you weren't using it (background) 1.0\u00a0KB, While you were using it 5.0\u00a0GB", text.bar(bar(listOf(1_000, 5 * gb)), today, ValueUnit.BYTES, ground))
+        assertEquals("Today: While you weren't using it (background) 0\u00a0B, While you were using it 0\u00a0B", text.bar(bar(listOf(0, 0)), today, ValueUnit.BYTES, ground))
+        assertEquals("Today: no record", text.bar(bar(listOf(0, 0), known = false), today, ValueUnit.BYTES, ground))
+        assertEquals("Today: 1\u00a0h 30\u00a0min", text.bar(bar(listOf(90 * MINUTE)), today, ValueUnit.DURATION, listOf("On screen")))
     }
 
     @Test
     @Config(qualifiers = "+zh-rCN")
     fun `中文 - 点一下柱子`() {
         val ground = listOf("后台", "前台")
-        assertEquals("6月15日 这一天：后台 1.0\u00a0KB，前台 5.0\u00a0GB", text().bar(bar(listOf(1_000, 5 * gb)), ValueUnit.BYTES, ground))
-        assertEquals("6月15日 这一天没有记录", text().bar(bar(listOf(0, 0), known = false), ValueUnit.BYTES, ground))
-        assertEquals("6月15日 这一天：1 小时 30 分钟", text().bar(bar(listOf(90 * MINUTE)), ValueUnit.DURATION, listOf("在屏幕上")))
+        assertEquals("今天：后台 1.0\u00a0KB，前台 5.0\u00a0GB", text().bar(bar(listOf(1_000, 5 * gb)), today, ValueUnit.BYTES, ground))
+        assertEquals("今天：没有记录", text().bar(bar(listOf(0, 0), known = false), today, ValueUnit.BYTES, ground))
+        assertEquals("今天：1\u00a0小时 30\u00a0分钟", text().bar(bar(listOf(90 * MINUTE)), today, ValueUnit.DURATION, listOf("在屏幕上")))
     }
 
     @Test
@@ -178,7 +178,7 @@ class ChartTextTest {
         assertEquals("While you weren't using it (background): 1.0\u00a0KB, 1% of the total", text.share("While you weren't using it (background)", 1_000, 5 * gb))
         assertEquals("While you were using it: 5.0\u00a0GB, 99% of the total", text.share("While you were using it", 5 * gb - 1_000, 5 * gb))
         assertEquals("While you weren't using it (background): 0\u00a0B, 0% of the total", text.share("While you weren't using it (background)", 0, 5 * gb))
-        assertEquals("On screen: 30 min, 50% of the total", text.share("On screen", 30 * MINUTE, HOUR, ValueUnit.DURATION))
+        assertEquals("On screen: 30\u00a0min, 50% of the total", text.share("On screen", 30 * MINUTE, HOUR, ValueUnit.DURATION))
     }
 
     @Test

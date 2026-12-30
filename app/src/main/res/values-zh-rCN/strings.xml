@@ -588,7 +588,7 @@
     <string name="diag_job">自动检查任务</string>
     <string name="diag_job_none">没有登记</string>
     <string name="diag_job_period">大约每隔</string>
-    <string name="diag_hours">%1$d 小时</string>
+    <string name="diag_hours">%1$d\u00A0小时</string>
     <string name="diag_job_idle">只在手机空闲时运行</string>
     <string name="diag_job_battery">只在电量不低时运行</string>
     <string name="diag_job_charging">要求充电</string>
@@ -771,18 +771,18 @@
     <string name="chart_reading_access_foreground">%1$s，你在用它时：%2$s</string>
     <string name="chart_reading_access_background">%1$s，你没在用它时（后台）：%2$s</string>
     <string name="chart_reading_access_lasted">%1$s。持续了 %2$s。</string>
-    <string name="chart_reading_bar_one">%1$s 这一天：%2$s</string>
-    <string name="chart_reading_bar_two">%1$s 这一天：%2$s %3$s，%4$s %5$s</string>
-    <string name="chart_reading_bar_unknown">%1$s 这一天没有记录</string>
+    <string name="chart_reading_bar_one">%1$s：%2$s</string>
+    <string name="chart_reading_bar_two">%1$s：%2$s %3$s，%4$s %5$s</string>
+    <string name="chart_reading_bar_unknown">%1$s：没有记录</string>
     <string name="chart_reading_share">%1$s：%2$s，占全部的 %3$d%%</string>
     <string name="chart_desc_timeline">访问时间线，%1$s 到 %2$s。%3$s</string>
     <string name="chart_desc_timeline_row">%1$s：你在用它时 %2$d 次，后台 %3$d 次。</string>
     <string name="chart_desc_bars">按天的柱状图，%1$s 到 %2$s。%3$s</string>
     <string name="chart_desc_share">比例条。%1$s</string>
-    <string name="chart_duration_hm">%1$d 小时 %2$d 分钟</string>
-    <string name="chart_duration_h">%1$d 小时</string>
-    <string name="chart_duration_m">%1$d 分钟</string>
-    <string name="chart_duration_under_minute">不到 1 分钟</string>
+    <string name="chart_duration_hm">%1$d\u00A0小时 %2$d\u00A0分钟</string>
+    <string name="chart_duration_h">%1$d\u00A0小时</string>
+    <string name="chart_duration_m">%1$d\u00A0分钟</string>
+    <string name="chart_duration_under_minute">不到 1\u00A0分钟</string>
 
     <!-- 应用详情：访问时间线、流量、使用时长、连接记录 -->
     <string name="detail_section_timeline">访问时间线</string>

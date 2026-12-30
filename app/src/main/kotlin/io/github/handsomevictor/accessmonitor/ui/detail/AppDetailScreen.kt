@@ -47,9 +47,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.handsomevictor.accessmonitor.R
@@ -287,11 +290,15 @@ private fun Header(app: AppRecord, removedAt: Long?, today: Long, text: DetailTe
                     modifier = Modifier.semantics { heading() },
                 )
                 Text(
-                    text = app.packageName,
+                    // 包名里没有空格，一行放不下时会从一个词的中间断开。在每个点后面加一个看不见的断行位置，就在点后面断。
+                    // 读屏念的还是原来的包名，不带那些看不见的字符。
+                    text = remember(app.packageName) { app.packageName.replace(".", ".\u200B") },
                     style = MaterialTheme.typography.bodyMedium.monospace(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     // 长按包名复制。旁边还有一个复制按钮: 长按不容易被发现，读屏时也按不了。
-                    modifier = Modifier.pointerInput(app.packageName) { detectTapGestures(onLongPress = { onCopy(app.packageName) }) },
+                    modifier = Modifier
+                        .clearAndSetSemantics { this.text = AnnotatedString(app.packageName) }
+                        .pointerInput(app.packageName) { detectTapGestures(onLongPress = { onCopy(app.packageName) }) },
                 )
             }
             IconButton(onClick = { onCopy(app.packageName) }) {

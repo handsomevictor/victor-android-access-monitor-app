@@ -60,6 +60,7 @@ import kotlin.math.roundToInt
  *
  * @param series 每个系列长什么样，和 [BarChartData.seriesCount] 一一对应。
  * @param totals 读屏时念的合计（页面上已经写着的那一句）。
+ * @param today 今天是哪一天（从 1970-01-01 起的第几天，按手机的时区）。点一根柱以后，今天和昨天写成"今天""昨天"。
  */
 @Composable
 fun DailyBarChart(
@@ -68,6 +69,7 @@ fun DailyBarChart(
     series: List<SeriesStyle>,
     state: ChartState,
     totals: String,
+    today: Long,
     modifier: Modifier = Modifier,
 ) {
     val resources = LocalResources.current
@@ -142,7 +144,7 @@ fun DailyBarChart(
                 BarNodes(
                     data = data,
                     plot = plot,
-                    describe = { bar -> text.bar(bar, unit, labels) },
+                    describe = { bar -> text.bar(bar, today, unit, labels) },
                     onSelect = { bar -> state.select(ChartSelection(0, bar.start)) },
                     modifier = Modifier.matchParentSize(),
                 )
@@ -150,7 +152,7 @@ fun DailyBarChart(
         }
         DayAxis(data = data, plot = plot, text = text, modifier = Modifier.padding(start = gutter))
         ChartReadout(
-            reading = remember(data, selected, unit, labels, text) { data.bars.getOrNull(selected)?.let { text.bar(it, unit, labels) } },
+            reading = remember(data, selected, today, unit, labels, text) { data.bars.getOrNull(selected)?.let { text.bar(it, today, unit, labels) } },
             hint = stringResource(R.string.chart_hint_bars),
             modifier = Modifier.padding(top = Spacing.s),
         )

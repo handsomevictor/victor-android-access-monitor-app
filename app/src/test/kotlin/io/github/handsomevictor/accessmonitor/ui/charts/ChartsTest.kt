@@ -105,7 +105,7 @@ class ChartsTest {
     private fun showBars(data: BarChartData = ChartSamples.traffic(days = 7, recordedDays = 7)) = composeRule.setContent {
         Page {
             state = rememberChartState()
-            DailyBarChart(data = data, unit = ValueUnit.BYTES, series = ChartSeries.ground(), state = state, totals = "Sample total")
+            DailyBarChart(data = data, unit = ValueUnit.BYTES, series = ChartSeries.ground(), state = state, totals = "Sample total", today = TODAY / DAY)
         }
     }
 
@@ -187,7 +187,7 @@ class ChartsTest {
     @Test
     fun `时间线 - 有时长的访问写出持续了多久；读屏的点击动作也能选中`() {
         showTimeline()
-        val call = "Saturday at 12:00\u202fPM, while you were using it: record_audio Lasted 3 h."
+        val call = "Saturday at 12:00\u202fPM, while you were using it: record_audio Lasted 3\u00a0h."
         composeRule.onNode(hasTestTag(TestTags.CHART_MARK) and hasContentDescription(call)).assert(hasClick).performSemanticsAction(SemanticsActions.OnClick)
         readout().assertTextEquals(call)
     }
@@ -357,8 +357,8 @@ class ChartsTest {
         readout().assertTextEquals(hint)
         val data = ChartSamples.traffic(days = 7, recordedDays = 7)
         val today = data.bars.last()
-        val reading = text.bar(today, ValueUnit.BYTES, listOf("While you weren't using it (background)", "While you were using it"))
-        assertTrue(reading, reading.startsWith("Jun 15: While you weren't using it (background) "))
+        val reading = text.bar(today, TODAY / DAY, ValueUnit.BYTES, listOf("While you weren't using it (background)", "While you were using it"))
+        assertTrue(reading, reading.startsWith("Today: While you weren't using it (background) "))
 
         composeRule.onNode(hasTestTag(TestTags.CHART_BAR) and hasContentDescription(reading)).performClick()
         readout().assertTextEquals(reading)
@@ -370,15 +370,15 @@ class ChartsTest {
 
         // 读屏的"点击"动作也能选中。
         composeRule.onAllNodesWithTag(TestTags.CHART_BAR)[0].assert(hasClick).performSemanticsAction(SemanticsActions.OnClick)
-        readout().assertTextEquals(text.bar(data.bars.first(), ValueUnit.BYTES, listOf("While you weren't using it (background)", "While you were using it")))
+        readout().assertTextEquals(text.bar(data.bars.first(), TODAY / DAY, ValueUnit.BYTES, listOf("While you weren't using it (background)", "While you were using it")))
     }
 
     @Test
     fun `柱状图 - 没有记录的那一天写没有记录，不写成 0；图例里说明那种底色`() {
         showBars(ChartSamples.traffic(days = 7, recordedDays = 4))
         composeRule.onNode(hasText("No record")).assertExists()
-        composeRule.onNode(hasTestTag(TestTags.CHART_BAR) and hasContentDescription("Jun 9: no record for this day")).performClick()
-        readout().assertTextEquals("Jun 9: no record for this day")
+        composeRule.onNode(hasTestTag(TestTags.CHART_BAR) and hasContentDescription("Jun 9: no record")).performClick()
+        readout().assertTextEquals("Jun 9: no record")
     }
 
     @Test
@@ -435,7 +435,7 @@ class ChartsTest {
     fun `柱状图 - 全是 0、只有一天有数、数值差得很远，都画得出来`() {
         showBars(ChartSamples.traffic(days = 7, recordedDays = 7, usage = emptyList()))
         composeRule.onAllNodesWithTag(TestTags.CHART_BAR).assertCountEquals(7)
-        composeRule.onNode(hasTestTag(TestTags.CHART_BAR) and hasContentDescription("Jun 15: While you weren't using it (background) 0\u00a0B, While you were using it 0\u00a0B")).assertExists()
+        composeRule.onNode(hasTestTag(TestTags.CHART_BAR) and hasContentDescription("Today: While you weren't using it (background) 0\u00a0B, While you were using it 0\u00a0B")).assertExists()
     }
 
     @Test
@@ -450,14 +450,14 @@ class ChartsTest {
         composeRule.setContent {
             Page {
                 state = rememberChartState()
-                DailyBarChart(data = ChartSamples.usage(days = 7, recordedDays = 7), unit = ValueUnit.DURATION, series = ChartSeries.usage(), state = state, totals = "")
+                DailyBarChart(data = ChartSamples.usage(days = 7, recordedDays = 7), unit = ValueUnit.DURATION, series = ChartSeries.usage(), state = state, totals = "", today = TODAY / DAY)
             }
         }
         legend(0).assert(hasText("Time on screen")).assertIsOn()
         composeRule.onAllNodesWithTag(TestTags.CHART_LEGEND_ITEM + 1).assertCountEquals(0)
         val today = ChartSamples.usage(days = 7, recordedDays = 7).bars.last()
-        val reading = text.bar(today, ValueUnit.DURATION, listOf("Time on screen"))
-        assertEquals("Jun 15: 45 min", reading)
+        val reading = text.bar(today, TODAY / DAY, ValueUnit.DURATION, listOf("Time on screen"))
+        assertEquals("Today: 45\u00a0min", reading)
         composeRule.onNode(hasTestTag(TestTags.CHART_BAR) and hasContentDescription(reading)).performClick()
         readout().assertTextEquals(reading)
     }

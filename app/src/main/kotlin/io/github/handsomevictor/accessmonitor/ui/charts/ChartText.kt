@@ -118,11 +118,13 @@ class ChartText(private val resources: Resources, private val zone: ZoneId = Zon
     /**
      * 柱状图里的一天: 每个系列各是多少（隐藏的系列也写: 点的是这一天，不是某一段）。
      * 没有记录的那一天写"没有记录"，不写成 0。
+     * 今天和昨天写"今天""昨天"，再早的写日期（和横轴上的写法一样）。
      *
+     * @param today 今天是哪一天（从 1970-01-01 起的第几天，按 [zone]）。
      * @param series 每个系列的名称，和 [Bar.values] 一一对应。
      */
-    fun bar(bar: Bar, unit: ValueUnit, series: List<String>): String {
-        val day = date(bar.day)
+    fun bar(bar: Bar, today: Long, unit: ValueUnit, series: List<String>): String {
+        val day = whenText.day(bar.day, today)
         return when {
             !bar.known -> text(R.string.chart_reading_bar_unknown, day)
             bar.values.size >= 2 && series.size >= 2 -> text(

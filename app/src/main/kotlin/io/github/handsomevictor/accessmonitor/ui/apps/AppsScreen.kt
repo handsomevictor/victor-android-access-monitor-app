@@ -1,7 +1,6 @@
 package io.github.handsomevictor.accessmonitor.ui.apps
 
 import android.content.res.Resources
-import android.text.format.DateUtils
 import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -88,8 +87,6 @@ import io.github.handsomevictor.accessmonitor.ui.onboarding.GrantBanner
 import io.github.handsomevictor.accessmonitor.ui.onboarding.MissingGrants
 import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingStep
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
-import java.text.DateFormat
-import java.util.Date
 
 /** 应用页上用户能做的事。 */
 @Stable
@@ -153,6 +150,9 @@ private fun AppList(state: AppsUiState, actions: AppsActions) {
     }
     val missing = state.missingGrants
     val accessReadable = state.unreadable.none { it.kind == UnreadableKind.ACCESS }
+    // 写时间的那一个给整张列表用: 每一行各建一个的话，滚动时要反复建一堆日期格式。
+    val resources = LocalResources.current
+    val whenText = remember(resources) { WhenText(resources) }
     // 横幅已经说了"没授权所以读不到"的那几项，下面不再重复写一遍。横幅关掉以后照常写。
     val notes = remember(state.unreadable, missing) {
         state.unreadable.filterNot { missing != null && it.reason == Reading.Reason.NOT_GRANTED && missing.covers(it.kind) }
@@ -190,11 +190,9 @@ private fun AppList(state: AppsUiState, actions: AppsActions) {
         items(notes, key = { "note:${it.kind}" }, contentType = { "note" }) { item ->
             val kind = item.kind.text
             if (kind == null) {
-                val resources = LocalResources.current
-                val text = remember(resources) { WhenText(resources) }
                 val lastOk = state.appsLastOk
                 AppsUnreadNotice(
-                    lastOk = remember(lastOk, state.now, text) { lastOk?.let { text.moment(it, text.dayOf(state.now)) } },
+                    lastOk = remember(lastOk, state.now, whenText) { lastOk?.let { whenText.moment(it, whenText.dayOf(state.now)) } },
                     onRetry = actions.onRefresh,
                     modifier = Modifier.pageWidth().padding(start = Spacing.l, top = Spacing.xs, bottom = Spacing.xs),
                 )
@@ -234,6 +232,7 @@ private fun AppList(state: AppsUiState, actions: AppsActions) {
                         sort = state.sort,
                         accessReadable = accessReadable,
                         now = state.now,
+                        whenText = whenText,
                         onOpen = actions.onOpenApp,
                     )
                 }
@@ -257,10 +256,11 @@ private fun AppRow(
     sort: AppSort,
     accessReadable: Boolean,
     now: Long,
+    whenText: WhenText,
     onOpen: (String) -> Unit,
 ) {
     val resources = LocalResources.current
-    val summary = remember(row, sort, accessReadable, now, resources) { rowSummary(resources, row, sort, now, accessReadable) }
+    val summary = remember(row, sort, accessReadable, now, resources, whenText) { rowSummary(resources, row, sort, now, accessReadable, whenText) }
     ListRow(
         title = row.name,
         position = position,
@@ -284,24 +284,27 @@ private const val SEPARATOR = " · "
  * 权限那一段前面写明"有权限"，和详情页摘要里是同一句: 光摆几个词，看不出是"有权限"还是"用过"。
  *
  * 按最近访问或安装时间排序时，把那个时间放在最前面，这样看得出为什么是这个顺序。
+ * 最近访问写成"今天 09:00""昨天 21:05"这样的时刻，和别的页面上同一次访问的写法一样；安装时间只写日期，今年的不带年份。
  * 访问记录读不到（[accessReadable] 是 false）时写"读不到"，不写成"没有访问记录": 读不到不等于没有。
  * 没有可写的东西时返回 null（这一行只显示名称）。
  */
-internal fun rowSummary(resources: Resources, row: AppRowUi, sort: AppSort, now: Long, accessReadable: Boolean = true): String? {
+internal fun rowSummary(
+    resources: Resources,
+    row: AppRowUi,
+    sort: AppSort,
+    now: Long,
+    accessReadable: Boolean = true,
+    whenText: WhenText = WhenText(resources),
+): String? {
     val parts = ArrayList<String>()
+    val today = whenText.dayOf(now)
     when (sort) {
         AppSort.LAST_ACCESS -> parts += when {
             !accessReadable -> resources.getString(R.string.apps_summary_access_unreadable)
             row.latestAccess == null -> resources.getString(R.string.apps_summary_no_access)
-            else -> {
-                val ago = DateUtils.getRelativeTimeSpanString(row.latestAccess, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
-                resources.getString(R.string.apps_summary_last_access, ago)
-            }
+            else -> resources.getString(R.string.apps_summary_last_access, whenText.moment(row.latestAccess, today))
         }
-        AppSort.INSTALLED -> {
-            val date = DateFormat.getDateInstance(DateFormat.MEDIUM, resources.configuration.locales[0]).format(Date(row.firstInstall))
-            parts += resources.getString(R.string.apps_summary_installed, date)
-        }
+        AppSort.INSTALLED -> parts += resources.getString(R.string.apps_summary_installed, whenText.date(whenText.dayOf(row.firstInstall), today))
         else -> Unit
     }
     if (row.granted.isNotEmpty()) {

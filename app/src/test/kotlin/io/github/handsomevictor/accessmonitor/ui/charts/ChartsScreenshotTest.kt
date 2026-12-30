@@ -97,6 +97,7 @@ class ChartsScreenshotTest {
             series = if (split == TrafficSplit.GROUND) ChartSeries.ground() else ChartSeries.network(),
             state = state,
             totals = "",
+            today = ChartSamples.NOW / ChartSamples.DAY,
         )
     }
 
@@ -175,18 +176,18 @@ class ChartsScreenshotTest {
 
     @Test
     fun bars_wide_span_dark_en() = capture("charts_bars_wide_span_dark_en", dark = true, initial = ChartInitial(selection = ChartSelection(row = 0, time = TODAY - 5 * DAY))) {
-        DailyBarChart(data = ChartSamples.wideSpan, unit = ValueUnit.BYTES, series = ChartSeries.ground(), state = it, totals = "")
+        DailyBarChart(data = ChartSamples.wideSpan, unit = ValueUnit.BYTES, series = ChartSeries.ground(), state = it, totals = "", today = ChartSamples.NOW / ChartSamples.DAY)
     }
 
     @Test
     @Config(qualifiers = "+zh-rCN")
     fun bars_single_day_light_zh() = capture("charts_bars_single_day_light_zh", dark = false) {
-        DailyBarChart(data = ChartSamples.singleDay, unit = ValueUnit.BYTES, series = ChartSeries.ground(), state = it, totals = "")
+        DailyBarChart(data = ChartSamples.singleDay, unit = ValueUnit.BYTES, series = ChartSeries.ground(), state = it, totals = "", today = ChartSamples.NOW / ChartSamples.DAY)
     }
 
     @Test
     fun bars_usage_light_en() = capture("charts_bars_usage_light_en", dark = false) {
-        DailyBarChart(data = remember { ChartSamples.usage() }, unit = ValueUnit.DURATION, series = ChartSeries.usage(), state = it, totals = "")
+        DailyBarChart(data = remember { ChartSamples.usage() }, unit = ValueUnit.DURATION, series = ChartSeries.usage(), state = it, totals = "", today = ChartSamples.NOW / ChartSamples.DAY)
     }
 
     @Test

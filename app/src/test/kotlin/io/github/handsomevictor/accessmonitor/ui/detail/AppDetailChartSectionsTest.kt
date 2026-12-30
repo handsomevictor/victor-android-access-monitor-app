@@ -332,9 +332,9 @@ class AppDetailChartSectionsTest {
         show(DetailSamples.state())
         scrollTo(hasTestTag(TestTags.rangeChip(TestTags.DETAIL_USAGE, "WEEK"))).assertIsSelected()
         scrollTo(hasTestTag(TestTags.DETAIL_USAGE))
-        composeRule.onNode(hasText("Opened on 6 days, 6 h 51 min on screen in total")).assertIsDisplayed()
+        composeRule.onNode(hasText("Opened on 6 days, 6\u00a0h 51\u00a0min on screen in total")).assertIsDisplayed()
         composeRule.onNode(hasText("Last opened: today at 11:30\u202fAM")).assertIsDisplayed()
-        composeRule.onNode(hasText("It also kept running with an ongoing notification for 20 min.")).assertIsDisplayed()
+        composeRule.onNode(hasText("It also kept running with an ongoing notification for 20\u00a0min.")).assertIsDisplayed()
         composeRule.onNode(within(TestTags.DETAIL_USAGE, hasTestTag(TestTags.CHART_BARS))).assertExists()
         nowhere("Usage records only go back to")
     }

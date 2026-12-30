@@ -606,7 +606,7 @@
     <string name="diag_job">Automatic check job</string>
     <string name="diag_job_none">Not registered</string>
     <string name="diag_job_period">Runs about every</string>
-    <string name="diag_hours">%1$d h</string>
+    <string name="diag_hours">%1$d\u00A0h</string>
     <string name="diag_job_idle">Only while the phone is idle</string>
     <string name="diag_job_battery">Only while the battery is not low</string>
     <string name="diag_job_charging">Needs charging</string>
@@ -810,16 +810,16 @@
     <string name="chart_reading_access_lasted">%1$s Lasted %2$s.</string>
     <string name="chart_reading_bar_one">%1$s: %2$s</string>
     <string name="chart_reading_bar_two">%1$s: %2$s %3$s, %4$s %5$s</string>
-    <string name="chart_reading_bar_unknown">%1$s: no record for this day</string>
+    <string name="chart_reading_bar_unknown">%1$s: no record</string>
     <string name="chart_reading_share">%1$s: %2$s, %3$d%% of the total</string>
     <string name="chart_desc_timeline">Access timeline, %1$s to %2$s. %3$s</string>
     <string name="chart_desc_timeline_row">%1$s: while you were using it %2$d, in the background %3$d.</string>
     <string name="chart_desc_bars">Bar chart by day, %1$s to %2$s. %3$s</string>
     <string name="chart_desc_share">Share bar. %1$s</string>
-    <string name="chart_duration_hm">%1$d h %2$d min</string>
-    <string name="chart_duration_h">%1$d h</string>
-    <string name="chart_duration_m">%1$d min</string>
-    <string name="chart_duration_under_minute">under 1 min</string>
+    <string name="chart_duration_hm">%1$d\u00A0h %2$d\u00A0min</string>
+    <string name="chart_duration_h">%1$d\u00A0h</string>
+    <string name="chart_duration_m">%1$d\u00A0min</string>
+    <string name="chart_duration_under_minute">under 1\u00A0min</string>
 
     <!-- App details: timeline, data usage, time in use, connections -->
     <string name="detail_section_timeline">Access timeline</string>

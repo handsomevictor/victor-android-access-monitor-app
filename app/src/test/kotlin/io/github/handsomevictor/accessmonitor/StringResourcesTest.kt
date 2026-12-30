@@ -101,7 +101,7 @@ class StringResourcesTest {
         // 只有格式或者技术名词、本来就没有字可翻的。
         val formatOnly = setOf(
             "filter_one", "filter_many", "apps_summary_more", "list_join", "detail_version_value",
-            "detail_target_sdk", "about_libraries_license", "when_day_clock",
+            "detail_target_sdk", "about_libraries_license", "when_day_clock", "chart_reading_bar_one", "chart_reading_bar_two",
         )
         val untranslated = chinese.allTexts().filter { !cjk.containsMatchIn(it.second) }.map { it.first }
         assertEquals("中文里没翻译的", formatOnly, untranslated.toSet())

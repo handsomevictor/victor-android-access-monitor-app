@@ -208,6 +208,7 @@ internal fun LazyListScope.trafficSection(state: AppDetailUiState, share: ChartS
                             unit = ValueUnit.BYTES,
                             series = if (state.trafficSplit == TrafficSplit.GROUND) ChartSeries.ground() else ChartSeries.network(),
                             state = chart,
+                            today = state.today,
                             totals = remember(content.total, content.background, text) {
                                 text.trafficTotal(content.total) + "\n" + text.trafficBackground(content.background, content.total)
                             },
@@ -297,6 +298,7 @@ internal fun LazyListScope.usageSection(
                             unit = ValueUnit.DURATION,
                             series = ChartSeries.usage(),
                             state = chart,
+                            today = state.today,
                             totals = summary,
                         )
                     }

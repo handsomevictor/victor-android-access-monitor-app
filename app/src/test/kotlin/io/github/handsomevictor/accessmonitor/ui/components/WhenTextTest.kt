@@ -81,6 +81,24 @@ class WhenTextTest {
     }
 
     @Test
+    fun `只写是哪一天 - 今天、昨天，再早的写日期（这一周里的也写日期）；往年的带年份`() {
+        val text = text()
+        assertEquals("Today", text.day(today, today))
+        assertEquals("Yesterday", text.day(today - 1, today))
+        assertEquals("Jun 13", text.day(today - 2, today))
+        assertEquals("Jun 3", text.day(today - 12, today))
+        assertEquals("Dec 31, 2025", text.day(today - 166, today))
+    }
+
+    @Test
+    fun `一个固定的日子 - 只写日期，今天也不写成今天；往年的带年份`() {
+        val text = text()
+        assertEquals("Jun 15", text.date(today, today))
+        assertEquals("Jun 14", text.date(today - 1, today))
+        assertEquals("Dec 31, 2025", text.date(today - 166, today))
+    }
+
+    @Test
     fun `按天分组的标题 - 今天、昨天，再早的写带星期的日期；今年的不带年份`() {
         val text = text()
         assertEquals("Today", text.header(today, today))

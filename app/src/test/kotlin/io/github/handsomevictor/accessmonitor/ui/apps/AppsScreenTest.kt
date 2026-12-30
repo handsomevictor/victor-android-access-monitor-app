@@ -273,10 +273,12 @@ class AppsScreenTest {
     }
 
     @Test
-    fun `摘要 - 按最近访问排时先写多久以前，没访问过也写明`() {
+    fun `摘要 - 按最近访问排时先写是什么时候，没访问过也写明`() {
         val hour = 3_600_000L
         val row = AppsSamples.row("Example", "com.example.app", granted = listOf(DataCategory.CAMERA), latestAccess = AppsSamples.NOW - 2 * hour)
-        assertEquals("Last access: 2 hr. ago · Can access: Camera", rowSummary(resources, row, AppSort.LAST_ACCESS, AppsSamples.NOW))
+        assertEquals("Last access: today at 10:00 AM · Can access: Camera", rowSummary(resources, row, AppSort.LAST_ACCESS, AppsSamples.NOW)?.replace('\u202f', ' '))
+        val earlier = AppsSamples.row("Example", "com.example.app", latestAccess = AppsSamples.NOW - 26 * hour)
+        assertEquals("Last access: yesterday at 10:00 AM", rowSummary(resources, earlier, AppSort.LAST_ACCESS, AppsSamples.NOW)?.replace('\u202f', ' '))
         assertEquals("No access on record", rowSummary(resources, AppsSamples.row("Example", "com.example.app"), AppSort.LAST_ACCESS, AppsSamples.NOW))
     }
 
@@ -309,9 +311,11 @@ class AppsScreenTest {
     }
 
     @Test
-    fun `摘要 - 按安装时间排时先写安装日期`() {
+    fun `摘要 - 按安装时间排时先写安装日期；今年的不带年份，往年的带`() {
         val row = AppsSamples.row("Example", "com.example.app", installed = AppsSamples.NOW)
-        assertEquals("Installed Jun 15, 2026", rowSummary(resources, row, AppSort.INSTALLED, AppsSamples.NOW))
+        assertEquals("Installed Jun 15", rowSummary(resources, row, AppSort.INSTALLED, AppsSamples.NOW))
+        val old = AppsSamples.row("Example", "com.example.app", installed = AppsSamples.NOW - 200 * 86_400_000L)
+        assertEquals("Installed Nov 27, 2025", rowSummary(resources, old, AppSort.INSTALLED, AppsSamples.NOW))
     }
 
     @Test
