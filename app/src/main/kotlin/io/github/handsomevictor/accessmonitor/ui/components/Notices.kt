@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
+import io.github.handsomevictor.accessmonitor.ui.theme.tabularNumbers
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -175,6 +178,39 @@ fun ErrorLine(text: String, onRetry: () -> Unit, modifier: Modifier = Modifier) 
 }
 
 /**
+ * 这次没读到应用列表: 一句标题，下面说现在显示的是哪一次的结果，旁边一个"重试"。
+ *
+ * 读不到的原因、"刷新失败"不在旁边再各写一句: 对使用者是同一件事，说一次、给一个出路就够了。
+ * 标题读成一个标题；字体放得很大时按钮放到文字下面，不把文字挤成很窄的一条。
+ *
+ * @param lastOk 上一次读成功是什么时候，已经写成文字。从来没有读成功过时是 null，不写那一句。
+ */
+@Composable
+fun AppsUnreadNotice(lastOk: String?, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val stacked = isLargeText()
+    val retry: @Composable () -> Unit = { TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) } }
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.apps_unread_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (lastOk != null) {
+                Text(
+                    stringResource(R.string.apps_unread_last, lastOk),
+                    style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // 按钮自己带着留白，往左挪一点，字才和上面的文字对齐。
+            if (stacked) Box(modifier = Modifier.offset(x = -Spacing.m)) { retry() }
+        }
+        if (!stacked) retry()
+    }
+}
+
+/**
  * "读不到"的说明: 一个小图标加一句话，写明读不到什么、为什么。
  *
  * 界面上凡是读不到的数据都要用它明说，不能显示成"没有": "读不到"和"没有"对使用者是两回事。
@@ -198,6 +234,43 @@ fun UnreadableNote(text: String, modifier: Modifier = Modifier) {
 
 /** 加载超过这么久才显示骨架屏。界面先显示数据库里的缓存，所以通常根本看不到它。 */
 const val SKELETON_DELAY_MS: Long = 300
+
+/**
+ * 一张图的骨架: 一行字的占位，下面几根柱子的占位。和 [SkeletonList] 一样先等 [SKELETON_DELAY_MS]、不闪动。
+ *
+ * 详情页的几张图各自查各自的，结果还没到时用它占着位置: 一行静止的"正在加载"看起来像卡住了。
+ */
+@Composable
+fun SkeletonChart(modifier: Modifier = Modifier) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(SKELETON_DELAY_MS)
+        shown = true
+    }
+    if (!shown) return
+    val description = stringResource(R.string.loading)
+    val block = MaterialTheme.colorScheme.surfaceContainerHigh
+    Column(
+        modifier = modifier.clearAndSetSemantics { contentDescription = description },
+        verticalArrangement = Arrangement.spacedBy(Spacing.m),
+    ) {
+        Box(Modifier.width(160.dp).height(14.dp).clip(MaterialTheme.shapes.small).background(block))
+        Row(
+            modifier = Modifier.fillMaxWidth().height(SkeletonChartHeight),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            for (share in SKELETON_BARS) {
+                Box(Modifier.weight(1f).fillMaxHeight(share).clip(MaterialTheme.shapes.small).background(block))
+            }
+        }
+    }
+}
+
+private val SkeletonChartHeight = 96.dp
+
+/** 骨架里几根柱子各有多高（占整块高度的多少）。高低错开，看得出是一张图。 */
+private val SKELETON_BARS = listOf(0.35f, 0.6f, 0.45f, 0.8f, 0.55f, 0.7f, 0.4f)
 
 /**
  * 列表的骨架屏: 几行灰色的占位块。不闪动（没有循环动画）。

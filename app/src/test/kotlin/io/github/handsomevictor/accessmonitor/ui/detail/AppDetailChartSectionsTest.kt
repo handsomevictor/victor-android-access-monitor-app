@@ -6,8 +6,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -18,10 +18,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.handsomevictor.accessmonitor.core.chart.ChartRange
 import io.github.handsomevictor.accessmonitor.core.chart.TrafficSplit
 import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.ui.TestTags
@@ -155,7 +156,7 @@ class AppDetailChartSectionsTest {
     fun `访问时间线 - 图在列表里也点得动 - 点标记出数值，点图例隐藏`() {
         show(DetailSamples.state())
         scrollTo(hasTestTag(TestTags.DETAIL_TIMELINE))
-        val camera = "Jun 15 9:00\u202fAM, while you weren't using it (background): Camera"
+        val camera = "Today at 9:00\u202fAM, while you weren't using it (background): Camera"
         composeRule.onNode(hasTestTag(TestTags.CHART_MARK) and hasContentDescription(camera)).performClick()
         composeRule.onNode(within(TestTags.DETAIL_TIMELINE, hasTestTag(TestTags.CHART_READOUT))).assertTextEquals(camera)
     }
@@ -163,7 +164,7 @@ class AppDetailChartSectionsTest {
     @Test
     fun `访问时间线 - 记录开始得比范围晚时，说明更早的可能不全`() {
         show(DetailSamples.state(timeline = SectionUi.Ready(DetailSamples.timelineUi(recordedSince = NOW - 2 * DAY))))
-        scrollTo("Watchful has recorded access without a gap since Jun 13, 2026, 12:00\u202fPM. Anything earlier may be incomplete.").assertIsDisplayed()
+        scrollTo("Watchful has recorded access without a gap since Saturday at 12:00\u202fPM. Anything earlier may be incomplete.").assertIsDisplayed()
     }
 
     @Test
@@ -197,32 +198,57 @@ class AppDetailChartSectionsTest {
     }
 
     @Test
-    fun `还在加载 - 三个分区各写正在加载，不画图`() {
+    fun `还在加载 - 三个分区各画一块占位，不写加载中，不画图`() {
         show(DetailSamples.state(timeline = SectionUi.Loading, traffic = SectionUi.Loading, usage = SectionUi.Loading))
         scrollTo("Access timeline")
         for (key in listOf("timeline-loading", "traffic-loading", "usage-loading")) assertTrue(key, indexOf(key) >= 0)
         for (key in listOf("timeline", "traffic", "usage")) assertEquals(key, -1, indexOf(key))
+        // 一句静止的"加载中"看不出是在等还是卡住了，用占位块；读屏照样听得到在加载。
+        nowhere("Loading")
+        list.performScrollToNode(hasContentDescription("Loading"))
+        assertTrue(composeRule.onAllNodes(hasContentDescription("Loading")).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun `读不到时 - 直接写原因，不显示占位块`() {
+        show(
+            DetailSamples.state(
+                timeline = SectionUi.Unreadable(Reading.Reason.FAILED),
+                traffic = SectionUi.Unreadable(Reading.Reason.FAILED),
+                usage = SectionUi.Unreadable(Reading.Reason.FAILED),
+            ),
+        )
+        scrollTo("Can't read usage: reading failed", substring = true).assertIsDisplayed()
+        for (key in listOf("timeline-loading", "traffic-loading", "usage-loading")) assertEquals(key, -1, indexOf(key))
+        nowhere(hasContentDescription("Loading"))
     }
 
     // ---------------------------------------------------------------- 流量
 
     @Test
-    fun `流量 - 默认 30 天、按前台后台分；合计的写法和总览页一样`() {
+    fun `流量 - 默认 7 天、按前台后台分；合计的写法和总览页一样`() {
         val state = DetailSamples.state()
         val traffic = (state.traffic as SectionUi.Ready).content
         show(state)
-        scrollTo(hasTestTag(TestTags.rangeChip(TestTags.DETAIL_TRAFFIC, "MONTH"))).assertIsSelected()
+        scrollTo(hasTestTag(TestTags.rangeChip(TestTags.DETAIL_TRAFFIC, "WEEK"))).assertIsSelected()
         scrollTo(hasTestTag(TestTags.DETAIL_TRAFFIC_SUMMARY))
-        composeRule.onNode(hasText("2.4 GB used in this period")).assertIsDisplayed()
-        composeRule.onNode(hasText("409 MB in the background · 17% of all its data")).assertIsDisplayed()
+        composeRule.onNode(hasText("712\u00a0MB used in this period")).assertIsDisplayed()
+        composeRule.onNode(hasText("117\u00a0MB in the background · 16% of all its data")).assertIsDisplayed()
         assertEquals(traffic.total, traffic.background + traffic.foreground)
         // 小比例条在合计下面，带图例。
         composeRule.onNode(within(TestTags.DETAIL_TRAFFIC_SUMMARY, hasTestTag(TestTags.CHART_MINI))).assertExists()
         scrollTo(hasTestTag(TestTags.DETAIL_TRAFFIC))
         composeRule.onNode(within(TestTags.DETAIL_TRAFFIC, hasTestTag(TestTags.CHART_BARS))).assertExists()
         composeRule.onNodeWithTag(TestTags.SPLIT_CHIP + "GROUND").assertIsSelected()
-        // 存档比 30 天短: 说明记录从什么时候才开始。
-        scrollTo("The data-usage records only begin on May 23, 2026, 12:00\u202fAM. This is the total since then.").assertIsDisplayed()
+        // 存档盖得住这 7 天: 不用说明。
+        nowhere("only go back to")
+    }
+
+    @Test
+    fun `流量 - 看 30 天而存档比 30 天短时，说明记录从什么时候才开始`() {
+        show(DetailSamples.state(trafficRange = ChartRange.MONTH, traffic = SectionUi.Ready(DetailSamples.trafficUi(days = 30))))
+        scrollTo(hasTestTag(TestTags.rangeChip(TestTags.DETAIL_TRAFFIC, "MONTH"))).assertIsSelected()
+        scrollTo("The data-usage records only go back to May 23 at 12:00\u202fAM. This is the total since then.").assertIsDisplayed()
     }
 
     @Test
@@ -267,7 +293,7 @@ class AppDetailChartSectionsTest {
 
     @Test
     fun `流量 - 手机不在 UTC 时区时，说明这里的一天从几点到几点`() {
-        val traffic = DetailSamples.trafficUi(recordedDays = 30).copy(dayBoundary = ChartSamples.TODAY - 29 * DAY + 8 * 3_600_000L)
+        val traffic = DetailSamples.trafficUi(recordedDays = 30).copy(dayBoundary = ChartSamples.TODAY - 6 * DAY + 8 * 3_600_000L)
         show(DetailSamples.state(traffic = SectionUi.Ready(traffic)))
         scrollTo(
             "Data usage is counted per day, not per hour. The phone splits days by international standard time, " +
@@ -302,15 +328,21 @@ class AppDetailChartSectionsTest {
     // ---------------------------------------------------------------- 使用时长
 
     @Test
-    fun `使用时长 - 默认 30 天；合计用大白话；有前台服务时另写一句`() {
+    fun `使用时长 - 默认 7 天；合计用大白话；有前台服务时另写一句`() {
         show(DetailSamples.state())
-        scrollTo(hasTestTag(TestTags.rangeChip(TestTags.DETAIL_USAGE, "MONTH"))).assertIsSelected()
+        scrollTo(hasTestTag(TestTags.rangeChip(TestTags.DETAIL_USAGE, "WEEK"))).assertIsSelected()
         scrollTo(hasTestTag(TestTags.DETAIL_USAGE))
-        composeRule.onNode(hasText("Opened on 16 days, 18 h 24 min on screen in total")).assertIsDisplayed()
-        composeRule.onNode(hasText("Last opened: Jun 15, 2026, 11:30\u202fAM")).assertIsDisplayed()
-        composeRule.onNode(hasText("It also kept running with an ongoing notification for 1 h.")).assertIsDisplayed()
+        composeRule.onNode(hasText("Opened on 6 days, 6 h 51 min on screen in total")).assertIsDisplayed()
+        composeRule.onNode(hasText("Last opened: today at 11:30\u202fAM")).assertIsDisplayed()
+        composeRule.onNode(hasText("It also kept running with an ongoing notification for 20 min.")).assertIsDisplayed()
         composeRule.onNode(within(TestTags.DETAIL_USAGE, hasTestTag(TestTags.CHART_BARS))).assertExists()
-        scrollTo("Usage records start on May 26, 2026, 12:00\u202fAM. The phone itself keeps only about a week, so there is nothing earlier.").assertIsDisplayed()
+        nowhere("Usage records only go back to")
+    }
+
+    @Test
+    fun `使用时长 - 看 30 天而存档比 30 天短时，说明记录从什么时候才开始`() {
+        show(DetailSamples.state(usageRange = ChartRange.MONTH, usage = SectionUi.Ready(DetailSamples.usageUi(days = 30))))
+        scrollTo("Usage records only go back to May 26 at 12:00\u202fAM. The phone itself keeps only about a week, so there is nothing earlier.").assertIsDisplayed()
     }
 
     @Test
@@ -334,6 +366,34 @@ class AppDetailChartSectionsTest {
         composeRule.onNodeWithText("Set up").performClick()
         assertEquals(listOf("usage"), events)
         nowhere(hasTestTag(TestTags.DETAIL_USAGE))
+    }
+
+    @Test
+    fun `流量和使用时长缺的是同一项授权 - 去设置只在流量那里放一个，使用时长写同上`() {
+        show(DetailSamples.state(traffic = SectionUi.Unreadable(Reading.Reason.NOT_GRANTED), usage = SectionUi.Unreadable(Reading.Reason.NOT_GRANTED)))
+        scrollTo("Same as above: this needs usage access.").assertIsDisplayed()
+        nowhere("To see how long this app was in use, turn on usage access for Watchful.")
+        // 现在画出来的"去设置"都在"使用时长"这个标题的上面: 使用时长自己没有按钮。
+        list.performScrollToNode(hasText("Same as above: this needs usage access."))
+        val heading = composeRule.onNodeWithText("Time in use").fetchSemanticsNode().boundsInRoot.top
+        val buttons = composeRule.onAllNodes(hasText("Set up")).fetchSemanticsNodes()
+        assertTrue("流量那里的按钮还在", buttons.isNotEmpty())
+        assertTrue(buttons.all { it.boundsInRoot.top < heading })
+        composeRule.onAllNodes(hasText("Set up"))[buttons.size - 1].performClick()
+        assertEquals(listOf("usage"), events)
+    }
+
+    @Test
+    fun `卸载了的应用没有流量这一块 - 使用时长自己带着去设置`() {
+        show(
+            DetailSamples.state(
+                removedAt = NOW - DAY,
+                traffic = SectionUi.Unreadable(Reading.Reason.NOT_GRANTED),
+                usage = SectionUi.Unreadable(Reading.Reason.NOT_GRANTED),
+            ),
+        )
+        scrollTo("To see how long this app was in use, turn on usage access for Watchful.").assertIsDisplayed()
+        nowhere("Same as above", substring = true)
     }
 
     @Test

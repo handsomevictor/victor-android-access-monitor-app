@@ -11,13 +11,8 @@ import io.github.handsomevictor.accessmonitor.core.feed.InfoDetail
 import io.github.handsomevictor.accessmonitor.core.feed.PermissionShift
 import io.github.handsomevictor.accessmonitor.core.feed.SignatureShift
 import io.github.handsomevictor.accessmonitor.ui.apps.label
+import io.github.handsomevictor.accessmonitor.ui.components.WhenText
 import io.github.handsomevictor.accessmonitor.ui.detail.DetailText
-import java.text.DateFormat
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.Date
-import java.util.Locale
 
 /**
  * 动态页上的文字: 把一条变化写成一句话，把时间写成人看的样子。都是普通函数（不是 Composable），所以能直接测。
@@ -32,21 +27,18 @@ import java.util.Locale
 class FeedText(private val resources: Resources) {
 
     private val names = DetailText(resources)
-    private val locale: Locale = resources.configuration.locales[0]
-    private val clock: DateFormat = DateFormat.getTimeInstance(DateFormat.SHORT, locale)
-    private val date: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)
+    private val whenText = WhenText(resources)
 
     private fun text(@StringRes id: Int, vararg args: Any): String = resources.getString(id, *args)
 
-    /** 一组的标题: 今天、昨天，再早的写日期（带星期，按当前语言）。[day] 和 [today] 都是从 1970-01-01 起的第几天。 */
-    fun day(day: Long, today: Long): String = when (day) {
-        today -> text(R.string.feed_today)
-        today - 1 -> text(R.string.feed_yesterday)
-        else -> date.format(LocalDate.ofEpochDay(day))
-    }
+    /**
+     * 一组的标题: 今天、昨天，再早的写日期（带星期，按当前语言；同一年的不写年份）。
+     * [day] 和 [today] 都是从 1970-01-01 起的第几天。
+     */
+    fun day(day: Long, today: Long): String = whenText.header(day, today)
 
     /** 几点几分，按当前语言和时区。哪一天已经写在组的标题里了。 */
-    fun clock(millis: Long): String = clock.format(Date(millis))
+    fun clock(millis: Long): String = whenText.clock(millis)
 
     /**
      * 一条变化写成一句话。几件事（一次改了名称又没了桌面图标）一行一件。

@@ -118,7 +118,12 @@ class FeedScreenshotTest {
     fun unreadable_light_en() = capture(
         "feed_unreadable_light_en",
         dark = false,
-        FeedSamples.state(days = listOf(FeedSamples.today), unreadable = Reading.Reason.FAILED, refreshFailed = true),
+        FeedSamples.state(
+            days = listOf(FeedSamples.today),
+            unreadable = Reading.Reason.FAILED,
+            appsLastOk = FeedSamples.NOW - 6 * 3_600_000L,
+            refreshFailed = true,
+        ),
     )
 
     @Test

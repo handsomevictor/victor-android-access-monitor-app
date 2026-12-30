@@ -170,7 +170,7 @@ class OverviewViewModelTest {
 
     /** 等 [seed] 灌的东西全部到齐（它们在不同的表里，各自通知界面）。 */
     private fun awaitSeeded(): OverviewUiState = await("五个应用，带着提示、访问记录和流量") { state ->
-        state.appCount == 5 && state.alertCount == 4 && state.access.isNotEmpty() && state.traffic.size == 2 && state.accessUnreadable == null
+        state.appCount == 5 && state.alertCount == 3 && state.noted.size == 1 && state.access.isNotEmpty() && state.traffic.size == 2 && state.accessUnreadable == null
     }
 
     private fun checkGrants() {
@@ -218,7 +218,7 @@ class OverviewViewModelTest {
     }
 
     @Test
-    fun `需要关注 - 严重的在前，一样严重的按名称；每条带着应用的名称`() {
+    fun `需要关注 - 只有高和中的，严重的在前，一样严重的按名称；每条带着应用的名称；低的另成一组`() {
         seed()
         val state = awaitSeeded()
         assertEquals(
@@ -226,12 +226,44 @@ class OverviewViewModelTest {
                 AlertRowUi(chat, "chat", 1, RuleId.R01, Severity.HIGH),
                 AlertRowUi(chat, "chat", 1, RuleId.R05, Severity.MEDIUM),
                 AlertRowUi(notes, "Notes", 1, RuleId.R13, Severity.MEDIUM),
-                AlertRowUi(maps, "Maps", 1, RuleId.R15, Severity.LOW),
             ),
             state.alerts,
         )
-        assertEquals(4, state.alertCount)
+        assertEquals(3, state.alertCount)
         assertFalse(state.alertsExpanded)
+        assertEquals(listOf(AlertRowUi(maps, "Maps", 1, RuleId.R15, Severity.LOW)), state.noted)
+        assertFalse(state.notedExpanded)
+    }
+
+    @Test
+    fun `其他（知道就行）- 低和信息的都在这一组，低的在前；默认收着，点了展开，再点收回去；和上面那组各管各的`() {
+        seed()
+        findings = findings + mapOf(service to listOf(RuleId.R17 to Severity.INFO))
+        now += hour
+        refresh()
+        val state = await("两条知道就行的") { it.noted.size == 2 }
+        assertEquals(listOf(RuleId.R15 to Severity.LOW, RuleId.R17 to Severity.INFO), state.noted.map { it.rule to it.severity })
+        assertEquals(3, state.alertCount)
+        assertFalse(state.notedExpanded)
+
+        viewModel.toggleNoted()
+        val open = await("展开") { it.notedExpanded }
+        assertFalse(open.alertsExpanded)
+        assertEquals(state.noted, open.noted)
+        viewModel.toggleNoted()
+        val _ = await("收起") { !it.notedExpanded }
+    }
+
+    @Test
+    fun `只有低和信息的提示时 - 需要关注是空的，那一组里有`() {
+        packages.result = Reading.Ok(listOf(app(maps, 10_001, "Maps")))
+        findings = mapOf(maps to listOf(RuleId.R15 to Severity.LOW))
+        appOps.result = Reading.Ok(emptyMap())
+        net.result = Reading.Ok(emptyList())
+        refresh()
+        val state = await("一条低的") { it.noted.size == 1 }
+        assertEquals(0 to emptyList<AlertRowUi>(), state.alertCount to state.alerts)
+        assertFalse(state.alertsPartial)
     }
 
     @Test
@@ -239,17 +271,22 @@ class OverviewViewModelTest {
         seed()
         val _ = awaitSeeded()
         runBlocking { repository.setTrusted(chat, RuleId.R01, true) }
-        val trusted = await("少一条") { it.alertCount == 3 }
-        assertEquals(listOf(RuleId.R05, RuleId.R13, RuleId.R15), trusted.alerts.map { it.rule })
+        val trusted = await("少一条") { it.alertCount == 2 }
+        assertEquals(listOf(RuleId.R05, RuleId.R13), trusted.alerts.map { it.rule })
         runBlocking { repository.setTrusted(chat, RuleId.R01, false) }
-        assertEquals(RuleId.R01, await("回来了") { it.alertCount == 4 }.alerts.first().rule)
+        assertEquals(RuleId.R01, await("回来了") { it.alertCount == 3 }.alerts.first().rule)
+        // 低的那一条标了信任，也从它那一组里拿掉。
+        runBlocking { repository.setTrusted(maps, RuleId.R15, true) }
+        assertEquals(emptyList<AlertRowUi>(), await("那一组空了") { it.noted.isEmpty() }.noted)
     }
 
     @Test
     fun `需要关注 - 多于 5 条时先显示 5 条；展开以后全部；再点收回去`() {
         seed()
-        // 原来四条，再加三条，一共七条。
-        findings = findings + mapOf(service to listOf(RuleId.R02 to Severity.HIGH, RuleId.R06 to Severity.MEDIUM, RuleId.R17 to Severity.INFO))
+        // 原来高和中的有三条，再加四条，一共七条；另有两条低和信息的，不算在里面。
+        findings = findings + mapOf(
+            service to listOf(RuleId.R02 to Severity.HIGH, RuleId.R06 to Severity.MEDIUM, RuleId.R09 to Severity.MEDIUM, RuleId.R14 to Severity.MEDIUM, RuleId.R17 to Severity.INFO),
+        )
         now += hour
         refresh()
         val collapsed = await("七条") { it.alertCount == 7 }
@@ -262,7 +299,8 @@ class OverviewViewModelTest {
         viewModel.toggleAlerts()
         val expanded = await("展开") { it.alertsExpanded }
         assertEquals(7 to 7, expanded.alerts.size to expanded.alertCount)
-        assertEquals(Severity.INFO, expanded.alerts.last().severity)
+        assertEquals(Severity.MEDIUM, expanded.alerts.last().severity)
+        assertEquals(listOf(Severity.LOW, Severity.INFO), expanded.noted.map { it.severity })
         assertEquals(collapsed.alerts, expanded.alerts.take(5))
 
         viewModel.toggleAlerts()
@@ -272,11 +310,12 @@ class OverviewViewModelTest {
     @Test
     fun `需要关注 - 正好 5 条时全显示`() {
         seed()
-        findings = findings + mapOf(service to listOf(RuleId.R17 to Severity.INFO))
+        findings = findings + mapOf(service to listOf(RuleId.R02 to Severity.HIGH, RuleId.R06 to Severity.MEDIUM, RuleId.R17 to Severity.INFO))
         now += hour
         refresh()
         val state = await("五条") { it.alertCount == 5 }
         assertEquals(5, state.alerts.size)
+        assertEquals(2, state.noted.size)
     }
 
     @Test
@@ -448,6 +487,23 @@ class OverviewViewModelTest {
         val state = await("检查过") { it.everRefreshed }
         assertEquals(Reading.Reason.FAILED, state.appsUnreadable)
         assertEquals(0, state.appCount)
+        // 一次都没读成过: 没有"上次检查"。
+        assertNull(state.appsLastOk)
+    }
+
+    @Test
+    fun `这次没读到应用列表 - 带着上一次读成的时间，上次读到的内容还在`() {
+        seed()
+        val _ = awaitSeeded()
+        val lastOk = now
+        packages.result = Reading.Unavailable(Reading.Reason.FAILED)
+        now += 2 * hour
+        refresh()
+        val state = await("这次没读到") { it.appsUnreadable != null }
+        assertEquals(Reading.Reason.FAILED, state.appsUnreadable)
+        assertEquals(lastOk, state.appsLastOk)
+        assertEquals(5, state.appCount)
+        assertEquals(3, state.alertCount)
     }
 
     @Test

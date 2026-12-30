@@ -22,6 +22,9 @@ object TestTags {
     /** 总览页"需要关注"里的每一条提示。 */
     const val OVERVIEW_ALERT: String = "overview_alert"
 
+    /** 总览页"其他（知道就行）"那一行。 */
+    const val OVERVIEW_NOTED: String = "overview_noted"
+
     /** 总览页"敏感访问"里的每一类数据。 */
     const val OVERVIEW_ACCESS: String = "overview_access"
 

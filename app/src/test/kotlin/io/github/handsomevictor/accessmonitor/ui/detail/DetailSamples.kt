@@ -123,13 +123,15 @@ internal object DetailSamples {
         timeline: SectionUi<TimelineUi> = accessUnreadable?.let { SectionUi.Unreadable(it) } ?: SectionUi.Ready(timelineUi()),
         traffic: SectionUi<TrafficUi> = SectionUi.Ready(trafficUi()),
         usage: SectionUi<UsageUi> = SectionUi.Ready(usageUi()),
+        // 三张图一开始看的都是 7 天，和页面的默认一样。
         timelineRange: ChartRange = ChartRange.WEEK,
-        trafficRange: ChartRange = ChartRange.MONTH,
+        trafficRange: ChartRange = ChartRange.WEEK,
         trafficSplit: TrafficSplit = TrafficSplit.GROUND,
-        usageRange: ChartRange = ChartRange.MONTH,
+        usageRange: ChartRange = ChartRange.WEEK,
     ) = AppDetailUiState(
         packageName = app?.packageName ?: PACKAGE,
         loading = false,
+        today = NOW / DAY,
         app = app,
         installerLabel = installerLabel,
         firstSeen = NOW - 60 * DAY,
@@ -163,7 +165,7 @@ internal object DetailSamples {
      *
      * @param others 另外还有几个应用和它的流量记在一起。
      */
-    fun trafficUi(days: Int = 30, split: TrafficSplit = TrafficSplit.GROUND, recordedDays: Int = 24, others: Int = 0, usage: List<NetUsage> = ChartSamples.net): TrafficUi {
+    fun trafficUi(days: Int = 7, split: TrafficSplit = TrafficSplit.GROUND, recordedDays: Int = 24, others: Int = 0, usage: List<NetUsage> = ChartSamples.net): TrafficUi {
         val ground = ChartSamples.traffic(days, TrafficSplit.GROUND, recordedDays, usage)
         return TrafficUi(
             chart = ChartSamples.traffic(days, split, recordedDays, usage),
@@ -176,7 +178,7 @@ internal object DetailSamples {
     }
 
     /** 使用时长。存档只有 [recordedDays] 天。 */
-    fun usageUi(days: Int = 30, recordedDays: Int = 21, list: List<UsageDay> = ChartSamples.usageDays): UsageUi {
+    fun usageUi(days: Int = 7, recordedDays: Int = 21, list: List<UsageDay> = ChartSamples.usageDays): UsageUi {
         val since = BarCharts.usageSince(NOW, days, ZoneOffset.UTC)
         val recordedSince = BarCharts.usageSince(NOW, recordedDays, ZoneOffset.UTC)
         return UsageUi(

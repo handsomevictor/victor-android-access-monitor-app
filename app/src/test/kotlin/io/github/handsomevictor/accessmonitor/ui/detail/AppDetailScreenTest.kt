@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -105,7 +106,19 @@ class AppDetailScreenTest {
         // 安装来源写的是那个商店的名称，不是它的包名。
         scrollTo("Example Store").assertIsDisplayed()
         nowhere("com.example.store", substring = true)
-        scrollTo("May 11, 2025, 12:00", substring = true).assertIsDisplayed()
+        scrollTo("May 11, 2025 at 12:00", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `顶栏 - 名称还在正文里看得见时不重复写；滑下去以后顶栏上写名称`() {
+        show(DetailSamples.state())
+        // 一进来: 名称只在正文的头部出现一次，顶栏上没有"应用详情"这样的大标题。
+        assertEquals(1, composeRule.onAllNodes(hasText("Example Chat")).fetchSemanticsNodes().size)
+        gone("App details")
+        // 滑到最下面: 头部已经滑出去了，顶栏上写着是哪个应用。
+        scrollTo("Open in system settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Example Chat").assertIsDisplayed()
+        assertTrue(composeRule.onNodeWithText("Example Chat").fetchSemanticsNode().boundsInRoot.top < composeRule.onNodeWithText("Open in system settings").fetchSemanticsNode().boundsInRoot.top)
     }
 
     // ---------------------------------------------------------------- 摘要
@@ -125,6 +138,17 @@ class AppDetailScreenTest {
         val summaryTop = summary.fetchSemanticsNode().boundsInRoot.top
         val alertsTop = composeRule.onNodeWithText("Alerts").fetchSemanticsNode().boundsInRoot.top
         assertTrue(summaryTop < alertsTop)
+    }
+
+    @Test
+    fun `摘要 - 只有一条提示时直接写是哪一条，不说最严重的一条`() {
+        val only = DetailSamples.findings.first { !it.trusted }
+        show(DetailSamples.state(findings = listOf(only)))
+        val summary = composeRule.onNodeWithTag(TestTags.DETAIL_SUMMARY)
+        summary.assert(hasAnyDescendant(hasText("1 alert")))
+        summary.assert(hasAnyDescendant(hasText("Permission is off, yet access was recorded")))
+        summary.assert(hasAnyDescendant(hasText(only.severity.name, ignoreCase = true)))
+        gone("Most serious", substring = true)
     }
 
     @Test
@@ -202,9 +226,9 @@ class AppDetailScreenTest {
         gone("Camera permission is off", substring = true)
         gone("What this means")
         title.performClick()
-        scrollTo("• Camera permission is off (off since May 26, 2026, 12:00", substring = true).assertIsDisplayed()
-        scrollTo("• Used camera in the background on Jun 15, 2026, 9:00", substring = true).assertIsDisplayed()
-        scrollTo("First noticed Jun 15, 2026, 10:00", substring = true).assertIsDisplayed()
+        scrollTo("• Camera permission is off (off since May 26 at 12:00", substring = true).assertIsDisplayed()
+        scrollTo("• Used camera in the background, today at 9:00", substring = true).assertIsDisplayed()
+        scrollTo("First noticed today at 10:00", substring = true).assertIsDisplayed()
         nowhere("Lowered because", substring = true)
         scrollTo("Permission is off, yet access was recorded").performClick()
         gone("Camera permission is off", substring = true)
@@ -305,7 +329,10 @@ class AppDetailScreenTest {
     @Test
     fun `级别被调低的提示 - 展开后写明`() {
         show(DetailSamples.state(findings = listOf(DetailSamples.findings[1].copy(downgraded = true))))
-        scrollTo("Used location, camera or microphone in the background in the last 24 hours").performClick()
+        // 只有一条提示时摘要里也写着这一句: 要点的是下面"提示"分区里能展开的那一行。
+        val row = hasText("Used location, camera or microphone in the background in the last 24 hours") and hasClickAction()
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(row)
+        composeRule.onNode(row).performClick()
         scrollTo("Lowered because this is a preinstalled system component").assertIsDisplayed()
     }
 
@@ -320,13 +347,17 @@ class AppDetailScreenTest {
     fun `权限 - 按类别分组，写着授予情况和访问记录`() {
         show(DetailSamples.state())
         scrollTo("Precise location").assertIsDisplayed()
-        scrollTo("Granted · only while in use\nLast use while you were using it: Jun 14, 2026, 10:00", substring = true).assertIsDisplayed()
+        scrollTo("Granted · only while in use\nLast use while you were using it: yesterday at 10:00", substring = true).assertIsDisplayed()
         scrollTo("Location in the background").assertIsDisplayed()
         // 相机: 没授予，却有后台访问，还有被系统拒绝的记录。三样都是事实，都列出来。
-        scrollTo("Not granted (seen off since May 26, 2026, 12:00", substring = true).assertIsDisplayed()
-        scrollTo("Last blocked by the system: Jun 13, 2026, 10:00", substring = true).assertIsDisplayed()
-        // 麦克风: 授予了，访问记录里只有前台的。
-        scrollTo("Granted\nLast use while you were using it: Jun 13, 2026, 12:00", substring = true).assertIsDisplayed()
+        scrollTo("Not granted (seen off since May 26 at 12:00", substring = true).assertIsDisplayed()
+        scrollTo("Last blocked by the system: Saturday at 10:00", substring = true).assertIsDisplayed()
+        // 麦克风: 授予了，访问记录里只有前台的。这一类只有这一项，名称和类别的标题一样，所以不再写一遍名称:
+        // 授予情况当这一行的标题，访问记录在下面。
+        val microphone = hasText("Granted") and hasText("Last use while you were using it: Saturday at 12:00", substring = true)
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(microphone)
+        composeRule.onNode(microphone).assertIsDisplayed()
+        assertEquals(1, composeRule.onAllNodes(hasText("Microphone")).fetchSemanticsNodes().size)
         // 大致位置和通讯录: 授予了，没有访问记录。
         // 一行的标题和状态读成一项，所以能按"这一行里两样都有"来找。
         for (title in listOf("Approximate location", "Read contacts")) {
@@ -342,7 +373,7 @@ class AppDetailScreenTest {
         scrollTo("Read clipboard").assertIsDisplayed()
         nowhere("read_clipboard", substring = true)
         nowhere("READ_CLIPBOARD", substring = true)
-        scrollTo("Access without a matching permission\nLast use while you were using it: Jun 15, 2026, 6:00", substring = true).assertIsDisplayed()
+        scrollTo("Access without a matching permission\nLast use while you were using it: today at 6:00", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -401,8 +432,8 @@ class AppDetailScreenTest {
         show(DetailSamples.state(ops = null, accessUnreadable = Reading.Reason.NOT_GRANTED))
         scrollTo("Can't read recent access: not authorized", substring = true).assertIsDisplayed()
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Not granted (seen off since", substring = true))
-        // 分区标题和权限的名称都叫 Camera。
-        assertEquals(2, composeRule.onAllNodes(hasText("Camera")).fetchSemanticsNodes().size)
+        // 分区标题和权限的名称都叫 Camera: 只写一遍。
+        assertEquals(1, composeRule.onAllNodes(hasText("Camera")).fetchSemanticsNodes().size)
         nowhere("No use on record", substring = true)
         nowhere("Last use", substring = true)
         nowhere("Last blocked", substring = true)
@@ -471,7 +502,7 @@ class AppDetailScreenTest {
     @Test
     fun `卸载了的 App - 写明已卸载；不列权限，也没有打开系统设置的按钮；提示和技术信息还在`() {
         show(DetailSamples.state(removedAt = NOW - DetailSamples.DAY))
-        composeRule.onNodeWithText("Uninstalled Jun 14, 2026, 12:00", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Uninstalled yesterday at 12:00", substring = true).assertIsDisplayed()
         scrollTo("This app has been uninstalled.", substring = true).assertIsDisplayed()
         scrollTo("Permission is off, yet access was recorded").assertIsDisplayed()
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(expandRow("Technical details"))
@@ -499,7 +530,8 @@ class AppDetailScreenTest {
         show(AppDetailUiState(packageName = "com.example.chat"))
         gone("There is no record of this app.")
         gone("Alerts")
-        composeRule.onNodeWithText("App details").assertIsDisplayed()
+        // 还不知道是哪个应用: 顶栏先空着，不先写一个"应用详情"再换掉。
+        gone("App details")
     }
 
     /** "技术信息"出现两次（分区标题和能点的那一行）: 这里要的是能点的那一行。 */

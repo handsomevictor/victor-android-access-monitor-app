@@ -27,8 +27,9 @@
         <item quantity="other">正在监控 %1$d 个应用</item>
     </plurals>
     <string name="overview_last_check">上次检查：%1$s</string>
-    <string name="overview_time_today">今天 %1$s</string>
-    <string name="overview_time_yesterday">昨天 %1$s</string>
+    <string name="when_today">今天 %1$s</string>
+    <string name="when_yesterday">昨天 %1$s</string>
+    <string name="when_day_clock">%1$s %2$s</string>
     <string name="overview_alerts_title">需要关注</string>
     <string name="overview_alerts_none">现在没有需要关注的事。</string>
     <string name="overview_alerts_none_partial">在读得到的数据里，没有发现需要关注的事。有些数据读不到，依赖它们的提示不会出现。</string>
@@ -37,6 +38,7 @@
         <item quantity="other">展开全部 %1$d 条</item>
     </plurals>
     <string name="overview_alerts_collapse">收起</string>
+    <string name="overview_alerts_noted">其他（知道就行） · %1$d 条</string>
     <string name="overview_alerts_levels">这些级别是什么意思</string>
     <string name="overview_access_title">最近 24 小时的敏感访问</string>
     <string name="overview_access_none">最近 24 小时，没有应用用过位置、相机、麦克风这类敏感数据。</string>
@@ -95,7 +97,8 @@
     <string name="apps_summary_no_access">没有访问记录</string>
     <string name="apps_summary_access_unreadable">最近访问：读不到</string>
     <string name="apps_summary_installed">安装于 %1$s</string>
-    <string name="unreadable_apps">读不到应用列表：%1$s</string>
+    <string name="apps_unread_title">这次没读到应用列表</string>
+    <string name="apps_unread_last">下面是上次检查（%1$s）的结果</string>
     <string name="unreadable_access">读不到最近访问：%1$s</string>
     <string name="unreadable_traffic">读不到流量：%1$s</string>
 
@@ -553,7 +556,7 @@
     <string name="diag_section_sources">数据源</string>
     <string name="diag_section_job">自动检查</string>
     <string name="diag_section_store">存在这台手机上的</string>
-    <string name="diag_grant_appops">访问记录（一次性的 ADB 命令）</string>
+    <string name="diag_grant_appops">访问记录（ADB）</string>
     <string name="diag_grant_usage">使用情况访问</string>
     <string name="diag_grant_notifications">通知</string>
     <string name="diag_granted">已授权</string>
@@ -630,12 +633,13 @@
 
     <!-- 设置页: 通知 -->
     <string name="settings_section_notifications">通知</string>
-    <string name="settings_notify_blocked">系统里还没允许通知</string>
-    <string name="settings_notify_blocked_summary">允许之前不会发任何通知。点这里去允许。</string>
     <string name="settings_notify">发现变化时通知我</string>
     <string name="settings_notify_on">每次检查最多一条汇总。通知不是实时的：大约每 6 小时检查一次（手机空闲时），最晚要等到下一次检查。</string>
     <string name="settings_notify_off">已关闭。不发任何通知。</string>
-    <string name="settings_notify_no_snapshot">自动检查关着，所以不会有通知。请先在“监控”里打开它。</string>
+    <string name="settings_notify_need_permission">系统里还没允许访问监控发通知。</string>
+    <string name="settings_notify_channel_off">手机的设置里把这一类通知关掉了。</string>
+    <string name="settings_notify_no_snapshot">自动检查关着，所以发不出通知。请先在上面的“监控”里打开“自动检查”。</string>
+    <string name="settings_unavailable">不可用</string>
     <string name="settings_notify_kinds">通知哪些变化</string>
     <plurals name="settings_notify_kinds_all">
         <item quantity="other">全部 %1$d 种变化</item>
@@ -700,11 +704,11 @@
     <string name="about_title">关于</string>
     <string name="about_version">版本</string>
     <string name="about_version_unknown">未知</string>
-    <string name="about_source">源码</string>
+    <string name="about_source">在 GitHub 上查看源码</string>
     <string name="about_license">许可</string>
     <string name="about_license_summary">MIT 许可。可以自由使用、修改和分发。</string>
     <string name="about_privacy">隐私</string>
-    <string name="about_privacy_local">访问监控记下的所有数据只存在这台手机上、它自己的私有目录里。卸载访问监控就全部删除。</string>
+    <string name="about_privacy_local">访问监控记下的所有数据只存在这台手机上、只有访问监控自己读得到的地方。卸载访问监控就全部删除。</string>
     <string name="about_privacy_readonly">访问监控只读取，不修改其他应用和系统设置。</string>
     <string name="about_privacy_no_tracking">没有统计，没有崩溃上报，没有广告。</string>
     <string name="about_privacy_network">访问监控只为一件事联网：从 GitHub 检查和下载自己的更新。它记录的关于你的应用的内容不会发到任何地方。自动检查可以在设置里关掉。</string>
@@ -761,8 +765,8 @@
     <string name="chart_series_mobile">移动网络</string>
     <string name="chart_series_wifi">Wi-Fi 网络</string>
     <string name="chart_series_usage">在屏幕上的时长</string>
-    <string name="chart_hint_timeline">点一下标记，看是什么时候的访问。双指可以缩放，双击还原。</string>
-    <string name="chart_hint_bars">点一下柱子，看那一天的数。双指可以缩放，双击还原。</string>
+    <string name="chart_hint_timeline">点一下标记，看是什么时候的访问；点图例可以隐藏一类。双指可以缩放，双击还原。</string>
+    <string name="chart_hint_bars">点一下柱子，看那一天的数；点图例可以隐藏一类。双指可以缩放，双击还原。</string>
     <string name="chart_hint_mini">点一下比例条，看各占多少。</string>
     <string name="chart_reading_access_foreground">%1$s，你在用它时：%2$s</string>
     <string name="chart_reading_access_background">%1$s，你没在用它时（后台）：%2$s</string>
@@ -807,6 +811,7 @@
     <string name="detail_usage_service">另外，它带着常驻通知持续运行了 %1$s。</string>
     <string name="detail_usage_since">使用情况的记录从 %1$s 才开始。手机自己只留大约一周，更早的没有。</string>
     <string name="detail_usage_needs_grant">要看到这个应用用了多久，需要先给访问监控打开“使用情况访问”。</string>
+    <string name="detail_same_grant_usage">同上，需要“使用情况访问”这项授权。</string>
     <string name="unreadable_usage">读不到使用情况：%1$s</string>
     <string name="detail_connections_later">连接记录要靠你手动开启的抓包才有。抓包功能还在做。</string>
 </resources>

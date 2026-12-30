@@ -1,6 +1,8 @@
 package io.github.handsomevictor.accessmonitor.data.repo
 
 import io.github.handsomevictor.accessmonitor.core.catalog.PermissionCatalog
+import io.github.handsomevictor.accessmonitor.core.feed.FeedEntries
+import io.github.handsomevictor.accessmonitor.core.feed.RecordedChange
 import io.github.handsomevictor.accessmonitor.core.json.ChangeEventCodec
 import io.github.handsomevictor.accessmonitor.core.json.EvidenceCodec
 import io.github.handsomevictor.accessmonitor.core.json.JsonException
@@ -31,10 +33,13 @@ import io.github.handsomevictor.accessmonitor.data.refresh.RefreshTrigger
 import io.github.handsomevictor.accessmonitor.data.refresh.Rows
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -73,8 +78,17 @@ data class TrustedRule(
     /** 什么时候标的。 */
     val since: Long,
 
-    /** 这个 App 的记录。已经卸载很久、记录清掉了的是 null，这时只有包名。 */
+    /**
+     * 这个 App 的基本信息。记录还在的（还装着，或者卸载不久）用记录里的；记录已经清掉的，
+     * 用变化记录里最后一次记下的（卸载前的名称只能从那里找）；两处都没有时是 null，这时只有包名。
+     */
     val app: AppRecord?,
+
+    /** 这个 App 已经卸载了（记录还在的看记录，记录清掉了的也算）。 */
+    val removed: Boolean = false,
+
+    /** 本 App 还存着这个 App 的记录，它的详情页打得开。 */
+    val recorded: Boolean = app != null,
 )
 
 /** 一条提示，和它的状态。 */
@@ -264,12 +278,30 @@ class MonitorRepository(
      *
      * 这个版本不认识的规则跳过（比如更新的版本标的）: 它们在这个版本里本来就不起作用。
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     val trusts: Flow<List<TrustedRule>> = combine(feed.observeTrusts(), state.observeApps()) { trusts, apps ->
-        val records = apps.associateBy { it.packageName }
-        trusts.mapNotNull { row ->
-            val rule = RuleId.entries.firstOrNull { it.name == row.ruleId } ?: return@mapNotNull null
-            TrustedRule(row.packageName, rule, row.createdAt, records[row.packageName]?.let(Rows::record))
-        }.sortedWith(compareBy({ (it.app?.label ?: it.packageName).lowercase() }, { it.packageName }, { it.rule.ordinal }))
+        trusts to apps.associateBy { it.packageName }
+    }.flatMapLatest { (trusts, records) ->
+        // 记录已经清掉的 App: 卸载前的名称只能从变化记录里找（和动态页是同一个做法）。都有记录时不去读变化记录。
+        val former = if (trusts.any { it.packageName !in records }) {
+            feed(FORMER_NAME_CHANGES).map { items -> FeedEntries.records(items.map { RecordedChange(it.id, it.time, it.event) }) }
+        } else {
+            flowOf(emptyMap())
+        }
+        former.map { names ->
+            trusts.mapNotNull { row ->
+                val rule = RuleId.entries.firstOrNull { it.name == row.ruleId } ?: return@mapNotNull null
+                val record = records[row.packageName]
+                TrustedRule(
+                    packageName = row.packageName,
+                    rule = rule,
+                    since = row.createdAt,
+                    app = record?.let(Rows::record) ?: names[row.packageName],
+                    removed = record == null || record.removedAt != null,
+                    recorded = record != null,
+                )
+            }.sortedWith(compareBy({ (it.app?.label ?: it.packageName).lowercase() }, { it.packageName }, { it.rule.ordinal }))
+        }
     }.flowOn(dispatcher)
 
     /** 各数据源最近读得怎么样，键是数据源的名字。 */
@@ -313,6 +345,9 @@ class MonitorRepository(
     companion object {
         /** 进入前台时，距上次刷新超过这么久才再刷新（见 docs/ARCHITECTURE.md）。 */
         const val OPEN_REFRESH_AGE_MS: Long = 15 * TimeBuckets.MINUTE
+
+        /** 给信任列表找卸载前的名称时，往回看多少条变化记录。和动态页一次读的差不多。 */
+        const val FORMER_NAME_CHANGES: Int = 500
 
         /** 流量窗口从哪一天（UTC 零点）开始: 含今天一共 [AppList.TRAFFIC_WINDOW_DAYS] 天。 */
         fun trafficWindowStart(now: Long): Long =

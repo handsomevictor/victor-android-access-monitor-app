@@ -59,11 +59,11 @@ internal object FeedSamples {
         ),
     )
 
-    /** 昨天: 特殊权限、首次后台访问、撤销权限、卸载。 */
+    /** 昨天: 特殊权限（新开启的无障碍带着对应那条提示的级别"中"）、首次后台访问、撤销权限、卸载。 */
     val yesterday = FeedDayUi(
         TODAY - 1,
         listOf(
-            row(30, "Example Chat", CHAT, FeedChange.Special(SpecialAccessType.ACCESSIBILITY, enabled = true), NOW - 20 * HOUR),
+            row(30, "Example Chat", CHAT, FeedChange.Special(SpecialAccessType.ACCESSIBILITY, enabled = true), NOW - 20 * HOUR, severity = Severity.MEDIUM),
             row(29, "Example Maps", MAPS, FeedChange.BackgroundAccess(DataCategory.LOCATION, "android:fine_location", NOW - 22 * HOUR), NOW - 21 * HOUR),
             row(28, "Example Chat", CHAT, FeedChange.Permissions(PermissionShift.REVOKED, listOf(P + "RECORD_AUDIO")), NOW - 27 * HOUR),
             row(27, "Example Old", OLD, FeedChange.Removed, NOW - 27 * HOUR, installed = false),
@@ -113,6 +113,7 @@ internal object FeedSamples {
         app: FeedAppUi? = null,
         truncated: Boolean = false,
         unreadable: Reading.Reason? = null,
+        appsLastOk: Long? = null,
         refreshing: Boolean = false,
         refreshFailed: Boolean = false,
     ) = FeedUiState(
@@ -126,6 +127,7 @@ internal object FeedSamples {
         apps = apps,
         truncated = truncated,
         unreadable = unreadable,
+        appsLastOk = appsLastOk,
         refreshing = refreshing,
         refreshFailed = refreshFailed,
     )

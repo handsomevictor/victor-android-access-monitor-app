@@ -13,17 +13,9 @@ import io.github.handsomevictor.accessmonitor.core.chart.TimelineRow
 import io.github.handsomevictor.accessmonitor.core.chart.ValueUnit
 import io.github.handsomevictor.accessmonitor.core.format.ByteFormat
 import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets
-import java.text.DateFormat
-import java.time.Instant
-import java.time.LocalDate
+import io.github.handsomevictor.accessmonitor.ui.components.WhenText
 import java.time.ZoneId
-import java.time.chrono.IsoChronology
-import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeFormatterBuilder
-import java.time.format.FormatStyle
-import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
 /**
  * 把图表里的数写成文字: 坐标轴上的字、点一下以后显示的那句话、读屏时念的摘要。
@@ -37,19 +29,18 @@ import java.util.TimeZone
 @Stable
 class ChartText(private val resources: Resources, private val zone: ZoneId = ZoneId.systemDefault()) {
 
-    private val locale: Locale = resources.configuration.locales[0]
-    private val clock: DateFormat = DateFormat.getTimeInstance(DateFormat.SHORT, locale).apply { timeZone = TimeZone.getTimeZone(zone) }
-    private val monthDay: DateTimeFormatter = DateTimeFormatter.ofPattern(monthDayPattern(locale), locale)
+    /** 日期和时间的写法和页面上别的地方用同一套。 */
+    private val whenText = WhenText(resources, zone)
 
     private fun text(@StringRes id: Int, vararg args: Any): String = resources.getString(id, *args)
 
     // ---------------------------------------------------------------- 时间
 
     /** 几月几日，不带年份: 图表最长只看 30 天，年份只占地方。[epochDay] 是从 1970-01-01 起的第几天。 */
-    fun date(epochDay: Long): String = monthDay.format(LocalDate.ofEpochDay(epochDay))
+    fun date(epochDay: Long): String = whenText.monthDay(epochDay)
 
     /** 几点几分。 */
-    fun clock(time: Long): String = clock.format(Date(time))
+    fun clock(time: Long): String = whenText.clock(time)
 
     /** 几月几日几点几分。 */
     fun moment(time: Long): String = "${date(dayOf(time))} ${clock(time)}"
@@ -70,11 +61,11 @@ class ChartText(private val resources: Resources, private val zone: ZoneId = Zon
     /** 现在看的是哪几天（柱状图用: 每根柱已经算好了自己是哪一天）。 */
     fun caption(firstDay: Long, lastDay: Long): String = text(R.string.chart_range_caption, date(firstDay), date(lastDay))
 
-    private fun dayOf(time: Long): Long = Instant.ofEpochMilli(time).atZone(zone).toLocalDate().toEpochDay()
+    private fun dayOf(time: Long): Long = whenText.dayOf(time)
 
     // ---------------------------------------------------------------- 数值
 
-    fun bytes(value: Long): String = ByteFormat.format(value).toString()
+    fun bytes(value: Long): String = ByteFormat.format(value).display()
 
     /**
      * 时长: "2 小时 5 分钟""45 分钟"。按分钟四舍五入；不到一分钟但不是 0 的写"不到 1 分钟"，不写成 0。
@@ -101,7 +92,7 @@ class ChartText(private val resources: Resources, private val zone: ZoneId = Zon
     fun axis(unit: ValueUnit, value: Long): String = when {
         value <= 0 -> "0"
         unit == ValueUnit.DURATION -> duration(value)
-        else -> ByteFormat.format(value).let { if (it.tenth == 0) "${it.whole} ${it.unit}" else it.toString() }
+        else -> ByteFormat.format(value).let { if (it.tenth == 0) it.copy(tenth = null).display() else it.display() }
     }
 
     // ---------------------------------------------------------------- 点一下以后显示的话
@@ -109,13 +100,16 @@ class ChartText(private val resources: Resources, private val zone: ZoneId = Zon
     /**
      * 时间线上的一个标记: 什么时候、前台还是后台、是哪些操作；有时长的再写持续了多久。
      *
+     * 时间按离今天多远来写（"今天 09:00""周一 09:00"），和权限分区、提示的依据里同一次访问的写法一样。
+     *
+     * @param today 今天是哪一天（从 1970-01-01 起的第几天，按 [zone]）。
      * @param opLabel 操作的名称怎么写（和权限分区里的写法一样）。
      */
-    fun access(mark: TimelineMark, opLabel: (String) -> String): String {
+    fun access(mark: TimelineMark, today: Long, opLabel: (String) -> String): String {
         val ops = mark.ops.map(opLabel).distinct().joinToString(" · ")
         val line = text(
             if (mark.background) R.string.chart_reading_access_background else R.string.chart_reading_access_foreground,
-            moment(mark.time),
+            whenText.moment(mark.time, today, sentenceStart = true),
             ops,
         )
         return if (mark.durationMs > 0) text(R.string.chart_reading_access_lasted, line, duration(mark.durationMs)) else line
@@ -166,13 +160,7 @@ class ChartText(private val resources: Resources, private val zone: ZoneId = Zon
     internal companion object {
         const val MINUTES_PER_HOUR = 60L
 
-        /**
-         * 当前语言里"几月几日"的写法: 取这种语言的日期格式，去掉年份和它旁边的分隔符。
-         * "y年M月d日"变成"M月d日"，"MMM d, y"变成"MMM d"，"d MMM y"变成"d MMM"。
-         */
-        fun monthDayPattern(locale: Locale): String {
-            val full = DateTimeFormatterBuilder.getLocalizedDateTimePattern(FormatStyle.MEDIUM, null, IsoChronology.INSTANCE, locale)
-            return full.replace(Regex("""[\s,./-]*y+年?[\s,./-]*"""), " ").trim().ifEmpty { "M-d" }
-        }
+        /** 当前语言里"几月几日"的写法（见 [WhenText.monthDayPattern]）。 */
+        fun monthDayPattern(locale: Locale): String = WhenText.monthDayPattern(locale)
     }
 }

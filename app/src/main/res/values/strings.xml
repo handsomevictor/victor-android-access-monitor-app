@@ -28,8 +28,9 @@
         <item quantity="other">Watching %1$d apps</item>
     </plurals>
     <string name="overview_last_check">Last checked: %1$s</string>
-    <string name="overview_time_today">today at %1$s</string>
-    <string name="overview_time_yesterday">yesterday at %1$s</string>
+    <string name="when_today">today at %1$s</string>
+    <string name="when_yesterday">yesterday at %1$s</string>
+    <string name="when_day_clock">%1$s at %2$s</string>
     <string name="overview_alerts_title">Needs attention</string>
     <string name="overview_alerts_none">Nothing needs your attention right now.</string>
     <string name="overview_alerts_none_partial">Nothing stands out in what could be read. Some data can\'t be read, so alerts that rely on it can\'t appear.</string>
@@ -39,6 +40,7 @@
         <item quantity="other">Show all %1$d alerts</item>
     </plurals>
     <string name="overview_alerts_collapse">Show fewer</string>
+    <string name="overview_alerts_noted">Also noted (good to know) · %1$d</string>
     <string name="overview_alerts_levels">What the levels mean</string>
     <string name="overview_access_title">Sensitive access in the last 24 hours</string>
     <string name="overview_access_none">No app used your location, camera, microphone or other sensitive data in the last 24 hours.</string>
@@ -56,7 +58,7 @@
     <string name="overview_traffic_none">No app used data in the background in this period.</string>
     <string name="overview_traffic_since">Total since %1$s.</string>
     <string name="overview_traffic_day_note">Data usage is recorded per day, not per hour. This is the total since %1$s, a little more than 24 hours.</string>
-    <string name="overview_traffic_since_partial">The data-usage records only begin on %1$s. This is the total since then.</string>
+    <string name="overview_traffic_since_partial">The data-usage records only go back to %1$s. This is the total since then.</string>
     <string name="overview_traffic_needs_grant">To see how much data each app uses in the background, turn on usage access for Watchful.</string>
     <string name="overview_changes_title">Recent changes</string>
     <string name="overview_changes_none">No changes recorded yet. Installs, updates and permission changes will show up here.</string>
@@ -100,7 +102,8 @@
     <string name="apps_summary_no_access">No access on record</string>
     <string name="apps_summary_access_unreadable">Last access: can\'t read</string>
     <string name="apps_summary_installed">Installed %1$s</string>
-    <string name="unreadable_apps">Can\'t read the list of apps: %1$s</string>
+    <string name="apps_unread_title">Couldn\'t read the app list this time</string>
+    <string name="apps_unread_last">Showing results from the last check (%1$s)</string>
     <string name="unreadable_access">Can\'t read recent access: %1$s</string>
     <string name="unreadable_traffic">Can\'t read data usage: %1$s</string>
 
@@ -325,14 +328,14 @@
     <string name="evidence_known_collector">%1$s (source: %2$s)</string>
     <string name="evidence_no_launcher">It has no home-screen icon</string>
     <string name="evidence_granted">%1$s permission is on</string>
-    <string name="evidence_granted_seen">%1$s permission is on (first seen on %2$s)</string>
+    <string name="evidence_granted_seen">%1$s permission is on (first seen %2$s)</string>
     <string name="evidence_denied">%1$s permission is off (off since %2$s)</string>
-    <string name="evidence_access_foreground">Used %1$s while you were using the app, on %2$s</string>
-    <string name="evidence_access_background">Used %1$s in the background on %2$s</string>
-    <string name="evidence_sms_foreground">Sent an SMS while you were using the app, on %1$s</string>
-    <string name="evidence_sms_background">Sent an SMS in the background on %1$s</string>
-    <string name="evidence_clipboard_foreground">Read the clipboard while you were using the app, on %1$s</string>
-    <string name="evidence_clipboard_background">Read the clipboard in the background on %1$s</string>
+    <string name="evidence_access_foreground">Used %1$s while you were using the app, %2$s</string>
+    <string name="evidence_access_background">Used %1$s in the background, %2$s</string>
+    <string name="evidence_sms_foreground">Sent an SMS while you were using the app, %1$s</string>
+    <string name="evidence_sms_background">Sent an SMS in the background, %1$s</string>
+    <string name="evidence_clipboard_foreground">Read the clipboard while you were using the app, %1$s</string>
+    <string name="evidence_clipboard_background">Read the clipboard in the background, %1$s</string>
     <string name="evidence_special">%1$s is on</string>
     <plurals name="evidence_traffic">
         <item quantity="one">Used %1$s of data in the last day</item>
@@ -571,7 +574,7 @@
     <string name="diag_section_sources">Data sources</string>
     <string name="diag_section_job">Automatic checks</string>
     <string name="diag_section_store">Stored on this phone</string>
-    <string name="diag_grant_appops">Access records (one-time ADB command)</string>
+    <string name="diag_grant_appops">Access records (ADB)</string>
     <string name="diag_grant_usage">Usage access</string>
     <string name="diag_grant_notifications">Notifications</string>
     <string name="diag_granted">Granted</string>
@@ -653,12 +656,13 @@
 
     <!-- 设置页: 通知 -->
     <string name="settings_section_notifications">Notifications</string>
-    <string name="settings_notify_blocked">Notifications aren\'t allowed yet</string>
-    <string name="settings_notify_blocked_summary">Nothing is sent until you allow them. Tap to set it up.</string>
     <string name="settings_notify">Notify me about changes</string>
     <string name="settings_notify_on">At most one summary per check. Not instant: Watchful checks about every 6 hours, while the phone is idle, so a notification can wait until the next check.</string>
     <string name="settings_notify_off">Off. Nothing is sent.</string>
-    <string name="settings_notify_no_snapshot">Automatic checks are off, so there is nothing to send. Turn them on under Monitoring first.</string>
+    <string name="settings_notify_need_permission">The system isn\'t letting Watchful send notifications yet.</string>
+    <string name="settings_notify_channel_off">This kind of notification is turned off in the phone\'s settings.</string>
+    <string name="settings_notify_no_snapshot">Automatic checks are off, so there is nothing to send. Turn on “Automatic checks” under Monitoring above first.</string>
+    <string name="settings_unavailable">Unavailable</string>
     <string name="settings_notify_kinds">What to notify about</string>
     <plurals name="settings_notify_kinds_all">
         <item quantity="one">All %1$d kind of change</item>
@@ -728,12 +732,12 @@
     <string name="about_title">About</string>
     <string name="about_version">Version</string>
     <string name="about_version_unknown">Unknown</string>
-    <string name="about_source">Source code</string>
+    <string name="about_source">View the source on GitHub</string>
     <string name="about_source_url" translatable="false">https://github.com/handsomevictor/victor-android-access-monitor-app</string>
     <string name="about_license">License</string>
     <string name="about_license_summary">MIT License. You may use, change and share this app freely.</string>
     <string name="about_privacy">Privacy</string>
-    <string name="about_privacy_local">Everything the app records stays on this phone, in the app\'s own private storage. Uninstalling the app deletes all of it.</string>
+    <string name="about_privacy_local">Everything the app records stays on this phone, in a place only Watchful can read. Uninstalling the app deletes all of it.</string>
     <string name="about_privacy_readonly">The app only reads. It never changes other apps or system settings.</string>
     <string name="about_privacy_no_tracking">No analytics, no crash reporting, no ads.</string>
     <string name="about_privacy_network">The app goes online for one thing only: checking for and downloading its own updates from GitHub. Nothing it has recorded about your apps is sent anywhere. You can turn the automatic check off in Settings.</string>
@@ -798,8 +802,8 @@
     <string name="chart_series_mobile">Mobile data</string>
     <string name="chart_series_wifi">Wi-Fi</string>
     <string name="chart_series_usage">Time on screen</string>
-    <string name="chart_hint_timeline">Tap a mark to see when it happened. Pinch to zoom, double-tap to reset.</string>
-    <string name="chart_hint_bars">Tap a bar to see that day. Pinch to zoom, double-tap to reset.</string>
+    <string name="chart_hint_timeline">Tap a mark to see when it happened, or a legend item to hide it. Pinch to zoom, double-tap to reset.</string>
+    <string name="chart_hint_bars">Tap a bar to see that day, or a legend item to hide it. Pinch to zoom, double-tap to reset.</string>
     <string name="chart_hint_mini">Tap the bar to see each share.</string>
     <string name="chart_reading_access_foreground">%1$s, while you were using it: %2$s</string>
     <string name="chart_reading_access_background">%1$s, while you weren\'t using it (background): %2$s</string>
@@ -844,8 +848,9 @@
     <string name="detail_usage_none">This app was not opened in this period.</string>
     <string name="detail_usage_last">Last opened: %1$s</string>
     <string name="detail_usage_service">It also kept running with an ongoing notification for %1$s.</string>
-    <string name="detail_usage_since">Usage records start on %1$s. The phone itself keeps only about a week, so there is nothing earlier.</string>
+    <string name="detail_usage_since">Usage records only go back to %1$s. The phone itself keeps only about a week, so there is nothing earlier.</string>
     <string name="detail_usage_needs_grant">To see how long this app was in use, turn on usage access for Watchful.</string>
+    <string name="detail_same_grant_usage">Same as above: this needs usage access.</string>
     <string name="unreadable_usage">Can\'t read usage: %1$s</string>
     <string name="detail_connections_later">Connection records come from a capture that you start yourself. Capture is still being built.</string>
 </resources>

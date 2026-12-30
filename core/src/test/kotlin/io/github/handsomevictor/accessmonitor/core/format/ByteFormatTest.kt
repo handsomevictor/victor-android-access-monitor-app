@@ -78,6 +78,21 @@ class ByteFormatTest {
     }
 
     @Test
+    fun `界面上的写法 - 数字和单位之间是不换行空格，别的一个字不差`() {
+        assertEquals("32\u00A0MB", ByteFormat.format(32_000_000).display())
+        assertEquals("1.5\u00A0GB", ByteFormat.format(1_500_000_000).display())
+        assertEquals("0\u00A0B", ByteFormat.format(0).display())
+        PropTest.forAll(anyBytes) { bytes ->
+            val quantity = ByteFormat.format(bytes)
+            val shown = quantity.display()
+            // 只有那一个空格换了: 折行时单位不会单独掉到下一行。
+            assertEquals(quantity.toString(), shown.replace('\u00A0', ' '))
+            assertTrue(' ' !in shown, shown)
+            assertEquals(1, shown.count { it == '\u00A0' })
+        }
+    }
+
+    @Test
     fun `负数当成 0`() {
         assertEquals("0 B", ByteFormat.format(-1).toString())
         assertEquals("0 B", ByteFormat.format(Long.MIN_VALUE).toString())

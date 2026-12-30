@@ -3,14 +3,9 @@ package io.github.handsomevictor.accessmonitor.ui.detail
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,10 +31,10 @@ import io.github.handsomevictor.accessmonitor.ui.charts.MiniBar
 import io.github.handsomevictor.accessmonitor.ui.charts.TimelineChart
 import io.github.handsomevictor.accessmonitor.ui.components.GroupBox
 import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
+import io.github.handsomevictor.accessmonitor.ui.components.SegmentedChoice
+import io.github.handsomevictor.accessmonitor.ui.components.SkeletonChart
 import io.github.handsomevictor.accessmonitor.ui.components.UnreadableNote
 import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
-import io.github.handsomevictor.accessmonitor.ui.components.scaledIconSize
-import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
 import io.github.handsomevictor.accessmonitor.ui.theme.tabularNumbers
 
@@ -83,7 +78,7 @@ private val TrafficSplit.label: Int
 internal fun LazyListScope.timelineSection(state: AppDetailUiState, chart: ChartState, text: DetailText, actions: DetailActions) {
     item(key = "h-timeline", contentType = "heading") { Heading(stringResource(R.string.detail_section_timeline)) }
     when (val section = state.timeline) {
-        SectionUi.Loading -> item(key = "timeline-loading", contentType = "text") { Paragraph(stringResource(R.string.loading)) }
+        SectionUi.Loading -> item(key = "timeline-loading", contentType = "skeleton") { SkeletonChart(Modifier.pageWidth().padding(top = Spacing.s)) }
         is SectionUi.Unreadable -> item(key = "timeline-unreadable", contentType = "note") {
             Unreadable(
                 reason = section.reason,
@@ -96,7 +91,7 @@ internal fun LazyListScope.timelineSection(state: AppDetailUiState, chart: Chart
         is SectionUi.Ready -> {
             val content = section.content
             item(key = "timeline-range", contentType = "chips") {
-                Chips(
+                SegmentedChoice(
                     options = TIMELINE_RANGES,
                     modifier = Modifier.pageWidth(),
                     selected = state.timelineRange,
@@ -116,7 +111,7 @@ internal fun LazyListScope.timelineSection(state: AppDetailUiState, chart: Chart
             } else {
                 item(key = "timeline", contentType = "timeline") {
                     ChartCard(GroupPosition.ONLY, Modifier.testTag(TestTags.DETAIL_TIMELINE)) {
-                        TimelineChart(data = content.data, state = chart, opLabel = remember(text) { text::op })
+                        TimelineChart(data = content.data, state = chart, today = state.today, opLabel = remember(text) { text::op })
                     }
                 }
             }
@@ -124,7 +119,7 @@ internal fun LazyListScope.timelineSection(state: AppDetailUiState, chart: Chart
                 Column {
                     // 没有图的时候不说"每个标记": 说检查是怎么做的，"没有记录到"不等于"没有访问过"。
                     Note(stringResource(if (empty) R.string.detail_timeline_none_note else R.string.detail_timeline_note), inset = !empty)
-                    content.recordedSince?.let { Note(stringResource(R.string.detail_timeline_since, text.time(it)), inset = !empty) }
+                    content.recordedSince?.let { Note(stringResource(R.string.detail_timeline_since, text.time(it, state.today)), inset = !empty) }
                 }
             }
         }
@@ -139,7 +134,7 @@ internal fun LazyListScope.timelineSection(state: AppDetailUiState, chart: Chart
 internal fun LazyListScope.trafficSection(state: AppDetailUiState, share: ChartState, chart: ChartState, text: DetailText, actions: DetailActions) {
     item(key = "h-traffic", contentType = "heading") { Heading(stringResource(R.string.detail_section_traffic)) }
     when (val section = state.traffic) {
-        SectionUi.Loading -> item(key = "traffic-loading", contentType = "text") { Paragraph(stringResource(R.string.loading)) }
+        SectionUi.Loading -> item(key = "traffic-loading", contentType = "skeleton") { SkeletonChart(Modifier.pageWidth().padding(top = Spacing.s)) }
         is SectionUi.Unreadable -> item(key = "traffic-unreadable", contentType = "note") {
             Unreadable(
                 reason = section.reason,
@@ -153,7 +148,7 @@ internal fun LazyListScope.trafficSection(state: AppDetailUiState, share: ChartS
             val content = section.content
             item(key = "traffic-range", contentType = "chips") {
                 Column {
-                    Chips(
+                    SegmentedChoice(
                         options = DAILY_RANGES,
                         modifier = Modifier.pageWidth(),
                         selected = state.trafficRange,
@@ -196,7 +191,7 @@ internal fun LazyListScope.trafficSection(state: AppDetailUiState, share: ChartS
                 }
                 item(key = "traffic", contentType = "bars") {
                     ChartCard(GroupPosition.LAST, Modifier.testTag(TestTags.DETAIL_TRAFFIC)) {
-                        Chips(
+                        SegmentedChoice(
                             options = SPLITS,
                             selected = state.trafficSplit,
                             label = { stringResource(it.label) },
@@ -206,7 +201,7 @@ internal fun LazyListScope.trafficSection(state: AppDetailUiState, share: ChartS
                                 for (series in chart.hidden) chart.toggle(series)
                                 actions.onTrafficSplit(split)
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.padding(bottom = Spacing.xs),
                         )
                         DailyBarChart(
                             data = content.chart,
@@ -223,7 +218,7 @@ internal fun LazyListScope.trafficSection(state: AppDetailUiState, share: ChartS
             if (content.recordedSince != null || content.dayBoundary != null) {
                 item(key = "traffic-note", contentType = "note") {
                     Column {
-                        content.recordedSince?.let { Note(stringResource(R.string.overview_traffic_since_partial, text.time(it)), inset = !none) }
+                        content.recordedSince?.let { Note(stringResource(R.string.overview_traffic_since_partial, text.time(it, state.today)), inset = !none) }
                         content.dayBoundary?.let { Note(stringResource(R.string.detail_traffic_day_note, text.clock(it)), inset = !none) }
                     }
                 }
@@ -232,11 +227,22 @@ internal fun LazyListScope.trafficSection(state: AppDetailUiState, share: ChartS
     }
 }
 
-/** 使用时长: 这段时间有几天打开过、一共多久，和每天的柱状图。 */
-internal fun LazyListScope.usageSection(state: AppDetailUiState, chart: ChartState, text: DetailText, actions: DetailActions) {
+/**
+ * 使用时长: 这段时间有几天打开过、一共多久，和每天的柱状图。
+ *
+ * @param grantOfferedAbove 上面的流量分区已经因为同一项授权（使用情况访问）放了"去设置"。
+ *   这里就只说一句"同上"，不再放一个指向同一处的按钮。
+ */
+internal fun LazyListScope.usageSection(
+    state: AppDetailUiState,
+    chart: ChartState,
+    text: DetailText,
+    actions: DetailActions,
+    grantOfferedAbove: Boolean,
+) {
     item(key = "h-usage", contentType = "heading") { Heading(stringResource(R.string.detail_section_usage)) }
     when (val section = state.usage) {
-        SectionUi.Loading -> item(key = "usage-loading", contentType = "text") { Paragraph(stringResource(R.string.loading)) }
+        SectionUi.Loading -> item(key = "usage-loading", contentType = "skeleton") { SkeletonChart(Modifier.pageWidth().padding(top = Spacing.s)) }
         is SectionUi.Unreadable -> item(key = "usage-unreadable", contentType = "note") {
             Unreadable(
                 reason = section.reason,
@@ -244,13 +250,14 @@ internal fun LazyListScope.usageSection(state: AppDetailUiState, chart: ChartSta
                 unreadable = R.string.unreadable_usage,
                 text = text,
                 onSetUp = actions.onSetUpUsage,
+                sameAsAbove = if (grantOfferedAbove) R.string.detail_same_grant_usage else null,
             )
         }
         is SectionUi.Ready -> {
             val content = section.content
             val totals = content.totals
             item(key = "usage-range", contentType = "chips") {
-                Chips(
+                SegmentedChoice(
                     options = DAILY_RANGES,
                     modifier = Modifier.pageWidth(),
                     selected = state.usageRange,
@@ -273,7 +280,7 @@ internal fun LazyListScope.usageSection(state: AppDetailUiState, chart: ChartSta
                         Text(summary, style = MaterialTheme.typography.titleMedium.tabularNumbers(), fontWeight = FontWeight.SemiBold)
                         totals.lastUsed?.let { last ->
                             Text(
-                                stringResource(R.string.detail_usage_last, text.time(last)),
+                                stringResource(R.string.detail_usage_last, text.time(last, state.today)),
                                 style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -296,7 +303,7 @@ internal fun LazyListScope.usageSection(state: AppDetailUiState, chart: ChartSta
                 }
             }
             content.recordedSince?.let { since ->
-                item(key = "usage-note", contentType = "note") { Note(stringResource(R.string.detail_usage_since, text.time(since)), inset = !none) }
+                item(key = "usage-note", contentType = "note") { Note(stringResource(R.string.detail_usage_since, text.time(since, state.today)), inset = !none) }
             }
         }
     }
@@ -343,49 +350,29 @@ private fun Note(text: String, inset: Boolean = true) {
 /**
  * 这一项数据读不到。没授权是用户能解决的: 说清楚授权以后能看到什么，给一个去引导的入口。
  * 别的原因（系统不支持、调用失败）没有可点的，写明原因。
+ *
+ * @param sameAsAbove 紧挨着的上一个分区已经为同一项授权放了入口时，这里改写的那一句（"同上，需要……"）。
+ *   同一屏上两个按钮通向同一处，会让人以为要设置两样东西。
  */
 @Composable
-private fun Unreadable(reason: Reading.Reason, @StringRes needsGrant: Int, @StringRes unreadable: Int, text: DetailText, onSetUp: () -> Unit) {
+private fun Unreadable(
+    reason: Reading.Reason,
+    @StringRes needsGrant: Int,
+    @StringRes unreadable: Int,
+    text: DetailText,
+    onSetUp: () -> Unit,
+    @StringRes sameAsAbove: Int? = null,
+) {
     Column(modifier = Modifier.pageWidth().padding(vertical = Spacing.xs)) {
         if (reason == Reading.Reason.NOT_GRANTED) {
             Text(
-                stringResource(needsGrant),
+                stringResource(sameAsAbove ?: needsGrant),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(onClick = onSetUp) { Text(stringResource(R.string.grant_set_up)) }
+            if (sameAsAbove == null) TextButton(onClick = onSetUp) { Text(stringResource(R.string.grant_set_up)) }
         } else {
             UnreadableNote(text = stringResource(unreadable, text.reason(reason)))
         }
     }
 }
-
-/** 一排单选的按钮（范围，或者流量怎么分）。选中的带一个勾: 不只靠底色区分。 */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun <T> Chips(
-    options: List<T>,
-    selected: T,
-    label: @Composable (T) -> String,
-    tag: (T) -> String,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        for (option in options) {
-            FilterChip(
-                selected = option == selected,
-                onClick = { onSelect(option) },
-                label = { Text(label(option)) },
-                leadingIcon = if (option == selected) {
-                    { Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(scaledIconSize(ChipIconSize))) }
-                } else {
-                    null
-                },
-                modifier = Modifier.testTag(tag(option)),
-            )
-        }
-    }
-}
-
-private val ChipIconSize = 18.dp

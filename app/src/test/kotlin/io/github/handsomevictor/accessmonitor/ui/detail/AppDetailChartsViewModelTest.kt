@@ -169,15 +169,15 @@ class AppDetailChartsViewModelTest {
     // ---------------------------------------------------------------- 四种状态
 
     @Test
-    fun `还没有结果时三张图都是正在加载，默认看 7 天的时间线、30 天的流量和使用时长`() {
+    fun `还没有结果时三张图都是正在加载，三张图默认都看 7 天`() {
         val state = viewModel.state.value
         assertEquals(SectionUi.Loading, state.timeline)
         assertEquals(SectionUi.Loading, state.traffic)
         assertEquals(SectionUi.Loading, state.usage)
         assertEquals(ChartRange.WEEK, state.timelineRange)
-        assertEquals(ChartRange.MONTH, state.trafficRange)
+        assertEquals(ChartRange.WEEK, state.trafficRange)
         assertEquals(TrafficSplit.GROUND, state.trafficSplit)
-        assertEquals(ChartRange.MONTH, state.usageRange)
+        assertEquals(ChartRange.WEEK, state.usageRange)
     }
 
     @Test
@@ -225,7 +225,13 @@ class AppDetailChartsViewModelTest {
         usage.result = Reading.Ok(listOf(used(maps, 1, minutes = 7), used(maps, 20, minutes = 1)))
         refresh()
         viewModel.show(chat)
-        val state = settled(chat)
+        val _ = settled(chat)
+        // 存档比 7 天长，要看 30 天才看得出哪些天有记录、哪些天没有。
+        viewModel.setTrafficRange(ChartRange.MONTH)
+        viewModel.setUsageRange(ChartRange.MONTH)
+        val state = await("30 天") { state ->
+            (state.traffic as? SectionUi.Ready)?.content?.chart?.bars?.size == 30 && (state.usage as? SectionUi.Ready)?.content?.chart?.bars?.size == 30
+        }
 
         assertTrue(state.timeline.content().data.isEmpty)
 
@@ -293,10 +299,34 @@ class AppDetailChartsViewModelTest {
     }
 
     @Test
-    fun `流量 - 30 天按天，合计按前台后台；手机只补得回最近 14 天`() {
+    fun `流量 - 默认 7 天按天，合计按前台后台，存档盖得住整个范围`() {
         seed()
         viewModel.show(chat)
         val traffic = settled(chat).traffic.content()
+        assertEquals(7, traffic.chart.bars.size)
+        assertEquals(today + day, traffic.chart.window.end)
+        assertEquals(listOf(105L, 320L), traffic.chart.bars.last().values)
+        assertEquals(listOf(4_000L, 1_000L), traffic.chart.bars[3].values)
+        // 10 天前的那 70 字节不在 7 天里。
+        assertEquals(4_105L, traffic.background)
+        assertEquals(1_320L, traffic.foreground)
+        assertEquals(5_425L, traffic.total)
+        assertNull(traffic.recordedSince)
+        assertTrue(traffic.chart.bars.all { it.known })
+    }
+
+    /** 流量换成看 30 天，等到 30 根柱都到了。 */
+    private fun monthTraffic(): AppDetailUiState {
+        viewModel.setTrafficRange(ChartRange.MONTH)
+        return await("30 天的流量") { it.trafficRange == ChartRange.MONTH && (it.traffic as? SectionUi.Ready)?.content?.chart?.bars?.size == 30 }
+    }
+
+    @Test
+    fun `流量 - 换成 30 天，合计按前台后台；手机只补得回最近 14 天`() {
+        seed()
+        viewModel.show(chat)
+        val _ = settled(chat)
+        val traffic = monthTraffic().traffic.content()
         assertEquals(30, traffic.chart.bars.size)
         assertEquals(today + day, traffic.chart.window.end)
         assertEquals(listOf(105L, 320L), traffic.chart.bars.last().values)
@@ -313,10 +343,11 @@ class AppDetailChartsViewModelTest {
     }
 
     @Test
-    fun `流量 - 换成按网络分，合计还是按前台后台；换成 7 天`() {
+    fun `流量 - 换成按网络分，合计还是按前台后台；从 30 天换回 7 天`() {
         seed()
         viewModel.show(chat)
         val _ = settled(chat)
+        val _ = monthTraffic()
 
         viewModel.setTrafficSplit(TrafficSplit.NETWORK)
         val network = await("按网络") { it.trafficSplit == TrafficSplit.NETWORK && (it.traffic as? SectionUi.Ready)?.content?.chart?.bars?.last()?.values == listOf(25L, 400L) }
@@ -337,7 +368,7 @@ class AppDetailChartsViewModelTest {
         seed()
         viewModel.show(chat)
         val traffic = settled(chat).traffic.content()
-        assertEquals(today - 29 * day, traffic.dayBoundary)
+        assertEquals(today - 6 * day, traffic.dayBoundary)
     }
 
     @Test
@@ -347,19 +378,21 @@ class AppDetailChartsViewModelTest {
         viewModel.show(chat)
         val traffic = settled(chat).traffic.content()
         assertEquals(1, traffic.others)
-        assertEquals(5_495L, traffic.total)
+        assertEquals(5_425L, traffic.total)
         // 从另一个应用进来看，是同一组数。
         viewModel.show(helper)
         val other = settled(helper).traffic.content()
         assertEquals(1, other.others)
-        assertEquals(5_495L, other.total)
+        assertEquals(5_425L, other.total)
     }
 
     @Test
-    fun `使用时长 - 30 天按天，合计有几天打开过、一共多久、前台服务多久、最近一次打开`() {
+    fun `使用时长 - 换成 30 天按天，合计有几天打开过、一共多久、前台服务多久、最近一次打开`() {
         seed()
         viewModel.show(chat)
-        val usage = settled(chat).usage.content()
+        val _ = settled(chat)
+        viewModel.setUsageRange(ChartRange.MONTH)
+        val usage = await("30 天") { it.usageRange == ChartRange.MONTH && (it.usage as? SectionUi.Ready)?.content?.chart?.bars?.size == 30 }.usage.content()
         assertEquals(30, usage.chart.bars.size)
         assertEquals(25 * 60_000L, usage.chart.bars.last().total)
         assertEquals(90 * 60_000L, usage.chart.bars[27].total)
@@ -370,11 +403,9 @@ class AppDetailChartsViewModelTest {
     }
 
     @Test
-    fun `使用时长 - 换成 7 天`() {
+    fun `使用时长 - 默认 7 天`() {
         seed()
         viewModel.show(chat)
-        val _ = settled(chat)
-        viewModel.setUsageRange(ChartRange.WEEK)
         val week = await("7 天") { it.usageRange == ChartRange.WEEK && (it.usage as? SectionUi.Ready)?.content?.chart?.bars?.size == 7 }
         assertEquals(UsageTotals(daysUsed = 2, foregroundMs = 115 * 60_000L, serviceMs = 40 * 60_000L, lastUsed = today + 9 * hour), week.usage.content().totals)
         assertNull(week.usage.content().recordedSince)
@@ -388,17 +419,17 @@ class AppDetailChartsViewModelTest {
         viewModel.show(chat)
         val _ = settled(chat)
         viewModel.setTimelineRange(ChartRange.DAY)
-        viewModel.setTrafficRange(ChartRange.WEEK)
+        viewModel.setTrafficRange(ChartRange.MONTH)
         viewModel.setTrafficSplit(TrafficSplit.NETWORK)
-        viewModel.setUsageRange(ChartRange.WEEK)
-        val _ = await("换了范围") { it.timelineRange == ChartRange.DAY && it.usageRange == ChartRange.WEEK }
+        viewModel.setUsageRange(ChartRange.MONTH)
+        val _ = await("换了范围") { it.timelineRange == ChartRange.DAY && it.usageRange == ChartRange.MONTH }
 
         viewModel.show(maps)
         val state = await("地图") { it.packageName == maps && (it.traffic as? SectionUi.Ready)?.content?.total == 9_999L && it.usage is SectionUi.Ready }
         assertEquals(ChartRange.WEEK, state.timelineRange)
-        assertEquals(ChartRange.MONTH, state.trafficRange)
+        assertEquals(ChartRange.WEEK, state.trafficRange)
         assertEquals(TrafficSplit.GROUND, state.trafficSplit)
-        assertEquals(ChartRange.MONTH, state.usageRange)
+        assertEquals(ChartRange.WEEK, state.usageRange)
         assertEquals(7 * 60_000L, state.usage.content().totals.foregroundMs)
     }
 

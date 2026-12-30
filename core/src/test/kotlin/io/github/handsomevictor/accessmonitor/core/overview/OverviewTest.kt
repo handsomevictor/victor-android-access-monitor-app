@@ -156,6 +156,52 @@ class OverviewTest {
     }
 
     @Test
+    fun `两组 - 高和中在需要关注里，低和信息在另一组，各自保持原来的顺序`() {
+        val apps = listOf(app("com.example.a"), app("com.example.b"))
+        val findings = listOf(
+            finding("com.example.a", RuleId.R01, Severity.HIGH),
+            finding("com.example.a", RuleId.R15, Severity.LOW),
+            finding("com.example.b", RuleId.R05, Severity.MEDIUM),
+            finding("com.example.b", RuleId.R17, Severity.INFO),
+        )
+        val groups = Overview.groups(Overview.alerts(findings, emptySet(), apps)) { it.finding.severity }
+        assertEquals(listOf("com.example.a" to RuleId.R01, "com.example.b" to RuleId.R05), shown(groups.attention))
+        assertEquals(listOf("com.example.a" to RuleId.R15, "com.example.b" to RuleId.R17), shown(groups.noted))
+    }
+
+    @Test
+    fun `两组 - 只有低和信息时需要关注是空的；什么都没有时两组都是空的`() {
+        val apps = listOf(app("com.example.a"))
+        val findings = listOf(finding("com.example.a", RuleId.R14, Severity.LOW), finding("com.example.a", RuleId.R17, Severity.INFO))
+        val groups = Overview.groups(Overview.alerts(findings, emptySet(), apps)) { it.finding.severity }
+        assertEquals(emptyList<AlertEntry>(), groups.attention)
+        assertEquals(listOf(RuleId.R14, RuleId.R17), groups.noted.map { it.finding.rule })
+        assertEquals(AlertGroups<AlertEntry>(emptyList(), emptyList()), Overview.groups(emptyList<AlertEntry>()) { it.finding.severity })
+    }
+
+    @Test
+    fun `两组 - 按实际显示的级别分，降成信息的高级别规则不算需要关注`() {
+        val apps = listOf(app("com.example.a"))
+        // 系统核心组件命中 R03 时显示成"信息"。
+        val findings = listOf(finding("com.example.a", RuleId.R03, Severity.INFO), finding("com.example.a", RuleId.R02, Severity.MEDIUM))
+        val groups = Overview.groups(Overview.alerts(findings, emptySet(), apps)) { it.finding.severity }
+        assertEquals(listOf(RuleId.R02), groups.attention.map { it.finding.rule })
+        assertEquals(listOf(RuleId.R03), groups.noted.map { it.finding.rule })
+    }
+
+    @Test
+    fun `两组合起来就是全部提示，哪一组都没有放错级别的`() {
+        assertEquals(setOf(Severity.HIGH, Severity.MEDIUM), Severity.entries.filter(Overview::needsAttention).toSet())
+        PropTest.forAll(Arb.list(Arb.enum<Severity>(), 0..40)) { severities ->
+            val indexed = severities.withIndex().toList()
+            val groups = Overview.groups(indexed) { it.value }
+            assertEquals(indexed.filter { it.value >= Severity.MEDIUM }, groups.attention)
+            assertEquals(indexed.filter { it.value < Severity.MEDIUM }, groups.noted)
+            assertEquals(indexed.size, groups.attention.size + groups.noted.size)
+        }
+    }
+
+    @Test
     fun `提示的顺序和输入的顺序无关，一条不多一条不少`() {
         val names = (0 until 6).map { "com.example.app$it" }
         val apps = names.mapIndexed { index, name -> app(name, label = listOf("b", "A", "", "b", "c", "a")[index]) }

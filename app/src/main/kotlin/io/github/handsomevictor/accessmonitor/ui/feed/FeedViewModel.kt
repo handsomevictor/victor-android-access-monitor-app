@@ -8,14 +8,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.handsomevictor.accessmonitor.Refresher
-import io.github.handsomevictor.accessmonitor.core.catalog.PackageCatalog
 import io.github.handsomevictor.accessmonitor.core.feed.FeedChange
 import io.github.handsomevictor.accessmonitor.core.feed.FeedEntries
 import io.github.handsomevictor.accessmonitor.core.feed.FeedEntry
 import io.github.handsomevictor.accessmonitor.core.feed.FeedKind
+import io.github.handsomevictor.accessmonitor.core.feed.FeedLevels
 import io.github.handsomevictor.accessmonitor.core.feed.InfoDetail
 import io.github.handsomevictor.accessmonitor.core.feed.RecordedChange
-import io.github.handsomevictor.accessmonitor.core.feed.SignatureShift
 import io.github.handsomevictor.accessmonitor.core.model.AppRecord
 import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.model.Severity
@@ -107,6 +106,9 @@ data class FeedUiState(
 
     /** 已装的 App 现在读不到的原因（读不到就发现不了变化）。读得到时是 null。 */
     val unreadable: Reading.Reason? = null,
+
+    /** 上一次读到已装的 App 是什么时候。从来没有读到过时是 null。 */
+    val appsLastOk: Long? = null,
     val refreshing: Boolean = false,
     val refreshFailed: Boolean = false,
 ) {
@@ -144,6 +146,7 @@ class FeedViewModel(
         val installed: Map<String, AppRecord>,
         val everRefreshed: Boolean,
         val unreadable: Reading.Reason?,
+        val appsLastOk: Long?,
     )
 
     /** 用户选的筛选条件，以及选中的那个 App 自己的记录（[ownOf] 是这份记录属于哪个 App）。 */
@@ -157,6 +160,7 @@ class FeedViewModel(
             installed = apps.associate { it.app.packageName to it.app },
             everRefreshed = last != null,
             unreadable = sources[Sources.PACKAGES]?.unavailable?.reason,
+            appsLastOk = sources[Sources.PACKAGES]?.lastOk,
         )
     }
 
@@ -194,6 +198,7 @@ class FeedViewModel(
             apps = apps,
             truncated = if (ownReady) chosen.ownTruncated else stored.truncated,
             unreadable = stored.unreadable,
+            appsLastOk = stored.appsLastOk,
             refreshing = refresh.running,
             refreshFailed = refresh.failed,
         )
@@ -259,7 +264,8 @@ internal fun feedRow(entry: FeedEntry, installed: Map<String, AppRecord>, known:
         versionCode = record?.versionCode ?: 0,
         installed = name in installed,
         change = entry.change,
-        severity = severityOf(entry.change, name, record),
+        // 有对应提示的变化带那条提示的级别（见 FeedLevels）；别的变化只是事实，不标。
+        severity = FeedLevels.severityOf(entry.change, name, isSystem = record?.isSystem == true),
         installerLabel = installerOf(entry.change)?.let { installed[it] ?: known[it] }?.label?.takeIf(String::isNotBlank),
     )
 }
@@ -268,12 +274,3 @@ internal fun feedRow(entry: FeedEntry, installed: Map<String, AppRecord>, known:
 private fun installerOf(change: FeedChange): String? =
     (change as? FeedChange.Info)?.details?.firstNotNullOfOrNull { (it as? InfoDetail.Installer)?.packageName }
 
-/**
- * 只有"换了签名"标严重程度，和提示里的那条规则（签名换了）标的一样:
- * 系统核心组件是"信息"，别的是"高"。其他变化只是事实，不标。
- */
-private fun severityOf(change: FeedChange, packageName: String, record: AppRecord?): Severity? = when {
-    change !is FeedChange.Signature || change.shift != SignatureShift.REPLACED -> null
-    PackageCatalog.isCoreComponent(packageName, record?.isSystem == true) -> Severity.INFO
-    else -> Severity.HIGH
-}

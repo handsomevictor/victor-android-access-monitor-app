@@ -45,6 +45,7 @@ internal object AppsSamples {
         refreshing: Boolean = false,
         refreshFailed: Boolean = false,
         missingGrants: MissingGrants? = null,
+        appsLastOk: Long? = null,
     ) = AppsUiState(
         loading = loading,
         total = total,
@@ -52,6 +53,7 @@ internal object AppsSamples {
         filter = filter,
         sort = sort,
         unreadable = unreadable,
+        appsLastOk = appsLastOk,
         missingGrants = missingGrants,
         refreshing = refreshing,
         refreshFailed = refreshFailed,

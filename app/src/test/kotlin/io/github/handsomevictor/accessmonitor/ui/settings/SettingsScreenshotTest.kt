@@ -98,11 +98,27 @@ class SettingsScreenshotTest {
     /** 系统里已经允许了通知。 */
     private val allowed = SettingsSamples.loaded.copy(grants = SettingsSamples.grants.copy(notifications = true))
 
-    /** 系统里还没允许通知: "通知"那一组最上面多一行说明。 */
+    /** 系统里还没允许通知: 开关灰着、显示成关，下面一句原因和"允许通知"。 */
     @Test
     @Config(qualifiers = "+zh-rCN")
     fun settings_notifications_blocked_light_zh() =
         capture("settings_notifications_blocked_light_zh", dark = false, scrollTo = "通知哪些变化") { SettingsScreen(SettingsSamples.loaded, SettingsActions()) }
+
+    /** 系统里把这一类通知关了: 入口是"打开通知设置"。 */
+    @Test
+    @Config(fontScale = 2.0f)
+    fun settings_notifications_channel_off_dark_en_font200() =
+        capture("settings_notifications_channel_off_dark_en_font200", dark = true, scrollTo = "What to notify about") {
+            SettingsScreen(allowed.copy(noticeChannelOn = false), SettingsActions())
+        }
+
+    /** 自动检查关着: 只有一句原因，没有按钮。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun settings_notifications_checks_off_light_zh_font200() =
+        capture("settings_notifications_checks_off_light_zh_font200", dark = false, scrollTo = "通知哪些变化") {
+            SettingsScreen(allowed.copy(settings = SettingsSamples.loaded.settings!!.copy(snapshotEnabled = false)), SettingsActions())
+        }
 
     @Test
     @Config(fontScale = 2.0f)

@@ -68,12 +68,14 @@ import kotlin.math.roundToInt
  *
  * 这里只画算好了的 [data]，不做整理（那在页面的状态里、在后台线程上做）。
  *
+ * @param today 今天是哪一天（从 1970-01-01 起的第几天，按手机的时区）。点一个标记以后写的时间按离它多远来写。
  * @param opLabel 操作的名称怎么写。
  */
 @Composable
 fun TimelineChart(
     data: TimelineData,
     state: ChartState,
+    today: Long,
     opLabel: (String) -> String,
     modifier: Modifier = Modifier,
 ) {
@@ -142,6 +144,7 @@ fun TimelineChart(
                         selected = selected?.takeIf { selection?.row == row.category.ordinal },
                         series = series,
                         text = text,
+                        today = today,
                         opLabel = opLabel,
                         onSelect = { mark -> state.select(ChartSelection(row.category.ordinal, mark.time, mark.series)) },
                         modifier = Modifier.onPlaced { coordinates ->
@@ -156,7 +159,7 @@ fun TimelineChart(
             TimeAxis(visible = visible, text = text)
         }
         ChartReadout(
-            reading = remember(selected, text, opLabel) { selected?.let { text.access(it, opLabel) } },
+            reading = remember(selected, today, text, opLabel) { selected?.let { text.access(it, today, opLabel) } },
             hint = stringResource(R.string.chart_hint_timeline),
             modifier = Modifier.padding(top = Spacing.s),
         )
@@ -215,6 +218,7 @@ private fun TimelineRowView(
     selected: TimelineMark?,
     series: List<SeriesStyle>,
     text: ChartText,
+    today: Long,
     opLabel: (String) -> String,
     onSelect: (TimelineMark) -> Unit,
     modifier: Modifier = Modifier,
@@ -262,7 +266,7 @@ private fun TimelineRowView(
                     }
                 }
             }
-            MarkNodes(row = row, visible = visible, hidden = hidden, text = text, opLabel = opLabel, onSelect = onSelect, modifier = Modifier.matchParentSize())
+            MarkNodes(row = row, visible = visible, hidden = hidden, text = text, today = today, opLabel = opLabel, onSelect = onSelect, modifier = Modifier.matchParentSize())
         }
     }
 }
@@ -278,6 +282,7 @@ private fun MarkNodes(
     visible: TimeWindow,
     hidden: Set<Int>,
     text: ChartText,
+    today: Long,
     opLabel: (String) -> String,
     onSelect: (TimelineMark) -> Unit,
     modifier: Modifier = Modifier,
@@ -293,7 +298,7 @@ private fun MarkNodes(
                     Box(
                         Modifier
                             .semantics {
-                                contentDescription = text.access(mark, opLabel)
+                                contentDescription = text.access(mark, today, opLabel)
                                 role = Role.Button
                                 onClick {
                                     onSelect(mark)

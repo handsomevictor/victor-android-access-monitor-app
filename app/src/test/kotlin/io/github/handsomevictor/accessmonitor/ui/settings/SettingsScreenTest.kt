@@ -6,9 +6,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelectable
@@ -62,6 +66,7 @@ class SettingsScreenTest {
         onLanguage = { language -> events += "language $language" },
         onDynamicColor = { on -> events += "dynamic $on" },
         onNotifications = { on -> events += "notify $on" },
+        onNotificationSettings = { events += "notification settings" },
         onNoticeKind = { kind, on -> events += "kind $kind $on" },
         onExport = { events += "export" },
         onClear = { events += "clear" },
@@ -333,27 +338,101 @@ class SettingsScreenTest {
             .performScrollTo().assertIsDisplayed()
         composeRule.onNode(hasText("can wait until the next check", substring = true)).assertIsDisplayed()
         row("What to notify about", "All 6 kinds of change").assertIsDisplayed()
-        // 系统里已经允许了: 没有"还没允许"那一行。
-        composeRule.onNodeWithText("Notifications aren't allowed yet").assertDoesNotExist()
+        // 发得出去: 开关能拨，没有"不可用"。
+        switch("Notify me about changes").assertIsEnabled().assert(!hasStateDescription("Unavailable"))
+        composeRule.onNodeWithText("Allow notifications").assertDoesNotExist()
+        composeRule.onNodeWithText("Open notification settings").assertDoesNotExist()
+    }
+
+    /** 发不出通知时的那个开关: 灰的、显示成关着、点不动，读屏读成"不可用"，带着 [reason]。 */
+    private fun assertBlocked(reason: String) {
+        val blocked = switch("Notify me about changes")
+        blocked.assertIsOff().assertIsNotEnabled()
+        blocked.assert(hasStateDescription("Unavailable"))
+        blocked.assert(hasText(reason))
+        // "通知哪些变化"也不可用: 点不开选择框。
+        val kinds = composeRule.onNode(hasText("What to notify about") and !hasAnyAncestor(isDialog())).performScrollTo()
+        kinds.assertIsNotEnabled().assert(hasStateDescription("Unavailable"))
+        kinds.assert(!hasClickAction())
     }
 
     @Test
-    fun `通知 - 系统里还没允许 - 多一行说明，点了去引导里通知那一步；开关照常能拨`() {
+    fun `通知发不出 - 系统里还没允许 - 开关灰着显示成关，一句原因，一个去允许的入口；偏好没有被改`() {
+        // 设置里是开着的，自动检查也开着: 只有权限这一个原因。
         show(SettingsSamples.loaded)
-        row("Notifications aren't allowed yet", "Nothing is sent until you allow them. Tap to set it up.").assertIsDisplayed().performClick()
+        assertBlocked("The system isn't letting Watchful send notifications yet.")
+        composeRule.onNodeWithText("Allow notifications").performScrollTo().performClick()
         assertEquals(listOf("grant NOTIFICATIONS"), events)
-        switch("Notify me about changes").assertIsOn().performClick()
-        assertEquals("notify false", events.last())
+        composeRule.onNodeWithText("Open notification settings").assertDoesNotExist()
     }
 
     @Test
-    fun `通知 - 还不知道系统里允许了没有 - 不说还没允许`() {
-        show(SettingsSamples.loaded.copy(grants = null))
-        composeRule.onNodeWithText("Notifications aren't allowed yet").assertDoesNotExist()
+    fun `通知发不出 - 系统里把这一类通知关了 - 开关灰着显示成关，一句原因，一个去通知设置的入口`() {
+        show(allowed().copy(noticeChannelOn = false))
+        assertBlocked("This kind of notification is turned off in the phone's settings.")
+        composeRule.onNodeWithText("Open notification settings").performScrollTo().performClick()
+        assertEquals(listOf("notification settings"), events)
+        composeRule.onNodeWithText("Allow notifications").assertDoesNotExist()
     }
 
     @Test
-    fun `通知 - 关了、定时快照关了、一种都没选 - 都直接写出来不会收到`() {
+    fun `通知发不出 - 自动检查关着 - 开关灰着显示成关，一句原因说去上面打开；没有别的按钮`() {
+        show(allowed(with { it.copy(snapshotEnabled = false) }).copy(noticeChannelOn = true))
+        assertBlocked("Automatic checks are off, so there is nothing to send. Turn on “Automatic checks” under Monitoring above first.")
+        composeRule.onNodeWithText("Allow notifications").assertDoesNotExist()
+        composeRule.onNodeWithText("Open notification settings").assertDoesNotExist()
+    }
+
+    @Test
+    fun `通知发不出 - 几个原因同时有时只说最先要处理的那一个`() {
+        // 权限没给、这一类也关了、自动检查也关着: 只说权限。
+        var state by mutableStateOf(with { it.copy(snapshotEnabled = false) }.copy(noticeChannelOn = false))
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { SettingsScreen(state, actions) }
+        }
+        assertBlocked("The system isn't letting Watchful send notifications yet.")
+        composeRule.onNodeWithText("This kind of notification is turned off", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Automatic checks are off, so there is nothing to send", substring = true).assertDoesNotExist()
+        // 权限给了: 轮到这一类通知。
+        state = state.copy(grants = SettingsSamples.grants.copy(notifications = true))
+        assertBlocked("This kind of notification is turned off in the phone's settings.")
+        composeRule.onNodeWithText("Automatic checks are off, so there is nothing to send", substring = true).assertDoesNotExist()
+        // 这一类也打开了: 最后才是自动检查。
+        state = state.copy(noticeChannelOn = true)
+        assertBlocked("Automatic checks are off, so there is nothing to send. Turn on “Automatic checks” under Monitoring above first.")
+    }
+
+    @Test
+    fun `通知发不出的原因消除以后 - 开关回到用户原来的选择 - 原来开着的还是开着，原来关着的还是关着`() {
+        var state by mutableStateOf(SettingsSamples.loaded)
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { SettingsScreen(state, actions) }
+        }
+        for (chosen in listOf(true, false)) {
+            events.clear()
+            state = with { it.copy(notificationsEnabled = chosen) }
+            // 发不出的时候不管原来选的是什么，都显示成关着；这只是显示，没有去改设置。
+            assertBlocked("The system isn't letting Watchful send notifications yet.")
+            assertEquals(emptyList<String>(), events)
+            // 权限给了以后，开关是原来的选择，能拨。
+            state = state.copy(grants = SettingsSamples.grants.copy(notifications = true))
+            val restored = switch("Notify me about changes").assertIsEnabled()
+            if (chosen) restored.assertIsOn() else restored.assertIsOff()
+            composeRule.onNode(hasText("What to notify about") and hasClickAction()).assertExists()
+            restored.performClick()
+            assertEquals(listOf("notify ${!chosen}"), events)
+        }
+    }
+
+    @Test
+    fun `通知 - 还不知道系统里允许了没有、这一类开没开 - 不说发不出，开关照常`() {
+        show(SettingsSamples.loaded.copy(grants = null, noticeChannelOn = null))
+        switch("Notify me about changes").assertIsOn().assertIsEnabled()
+        composeRule.onNodeWithText("Allow notifications").assertDoesNotExist()
+    }
+
+    @Test
+    fun `通知 - 关了、一种都没选 - 都直接写出来不会收到`() {
         var state by mutableStateOf(allowed(with { it.copy(notificationsEnabled = false) }))
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = false, dynamicColor = false) { SettingsScreen(state, actions) }
@@ -361,9 +440,6 @@ class SettingsScreenTest {
         switch("Notify me about changes").assertIsOff()
         row("Notify me about changes", "Off. Nothing is sent.").assertIsDisplayed().performClick()
         assertEquals(listOf("notify true"), events)
-
-        state = allowed(with { it.copy(snapshotEnabled = false) })
-        row("Notify me about changes", "Automatic checks are off, so there is nothing to send. Turn them on under Monitoring first.").assertIsDisplayed()
 
         state = allowed(with { it.copy(noticeKinds = emptySet()) })
         row("What to notify about", "Nothing chosen, so nothing is sent").assertIsDisplayed()

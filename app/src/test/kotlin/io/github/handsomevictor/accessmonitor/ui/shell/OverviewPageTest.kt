@@ -236,7 +236,7 @@ class OverviewPageTest {
     fun `点后台流量里的一行 - 进那个应用的详情`() {
         seed()
         show()
-        tapInOverview(hasText("Maps") and hasText("7.0 MB in the background · 100% of all its data") and hasClickAction())
+        tapInOverview(hasText("Maps") and hasText("7.0\u00a0MB in the background · 100% of all its data") and hasClickAction())
         assertEquals(Route.AppDetail(maps), navigator.current)
     }
 

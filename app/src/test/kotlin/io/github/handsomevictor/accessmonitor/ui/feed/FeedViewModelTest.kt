@@ -18,6 +18,7 @@ import io.github.handsomevictor.accessmonitor.core.model.PermissionState
 import io.github.handsomevictor.accessmonitor.core.model.Protection
 import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.model.Severity
+import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.data.db.InMemoryDatabase
 import io.github.handsomevictor.accessmonitor.data.gateway.FakeAppOpsGateway
 import io.github.handsomevictor.accessmonitor.data.gateway.FakeComponentGateway
@@ -60,6 +61,7 @@ class FeedViewModelTest {
     private var now = start
     private var zone = ZoneId.of("UTC")
     private val packages = FakePackageGateway()
+    private val special = FakeSpecialAccessGateway()
     private val scope = CoroutineScope(Dispatchers.IO + Job())
     private lateinit var db: InMemoryDatabase
     private lateinit var repository: MonitorRepository
@@ -79,7 +81,7 @@ class FeedViewModelTest {
         val context: Context = ApplicationProvider.getApplicationContext()
         db = InMemoryDatabase(context)
         val pipeline = RefreshPipeline(
-            db.database, packages, FakeSpecialAccessGateway(), FakeAppOpsGateway(), FakeNetStatsGateway(), FakeUsageGateway(),
+            db.database, packages, special, FakeAppOpsGateway(), FakeNetStatsGateway(), FakeUsageGateway(),
             rules = { emptyList() }, clock = { now },
         )
         repository = MonitorRepository(db.database, pipeline, FakeComponentGateway(), clock = { now })
@@ -252,6 +254,33 @@ class FeedViewModelTest {
         val severity = state.rows().filter { it.change is FeedChange.Signature }.associate { it.packageName to it.severity }
         assertEquals(mapOf(chat to Severity.HIGH, systemUi to Severity.INFO, maps to null), severity)
         assertTrue(state.rows().filter { it.change !is FeedChange.Signature }.all { it.severity == null })
+    }
+
+    @Test
+    fun `新开启的特殊权限 - 带着对应那条提示的级别；系统核心组件标信息；关掉的和没有对应提示的不标`() {
+        val system = app(systemUi, 1_000, "System UI", system = true)
+        special.result = mapOf(SpecialAccessType.DEVICE_ADMIN to Reading.Ok(setOf(chat)))
+        refresh(chatApp, system, mapsApp)
+        now = start + hour
+        special.result = mapOf(
+            SpecialAccessType.ACCESSIBILITY to Reading.Ok(setOf(chat, systemUi)),
+            SpecialAccessType.OVERLAY to Reading.Ok(setOf(maps)),
+            // 输入法另有条件才会有提示: 这里不标。
+            SpecialAccessType.INPUT_METHOD to Reading.Ok(setOf(maps)),
+        )
+        refresh(chatApp, system, mapsApp)
+        val state = await("五条特殊权限的变化") { it.rows().count { row -> row.change is FeedChange.Special } == 5 }
+        val levels = state.rows().mapNotNull { row -> (row.change as? FeedChange.Special)?.let { Triple(row.packageName, it.type to it.enabled, row.severity) } }.toSet()
+        assertEquals(
+            setOf(
+                Triple(chat, SpecialAccessType.ACCESSIBILITY to true, Severity.MEDIUM),
+                Triple(systemUi, SpecialAccessType.ACCESSIBILITY to true, Severity.INFO),
+                Triple(maps, SpecialAccessType.OVERLAY to true, Severity.LOW),
+                Triple(maps, SpecialAccessType.INPUT_METHOD to true, null),
+                Triple(chat, SpecialAccessType.DEVICE_ADMIN to false, null),
+            ),
+            levels,
+        )
     }
 
     @Test

@@ -63,14 +63,31 @@ class TrustAndAboutScreenTest {
         composeRule.onNode(hasText("Chat") and hasText("On the list of known data collectors")).assertIsDisplayed()
         composeRule.onNode(hasText("Chat") and hasText("Not installed from an app store")).assertIsDisplayed()
         composeRule.onNode(hasText("Maps") and hasText("Can see the list of installed apps")).assertIsDisplayed()
-        assertEquals(4, composeRule.onAllNodes(hasText("Remove") and hasClickAction()).fetchSemanticsNodes().size)
+        assertEquals(6, composeRule.onAllNodes(hasText("Remove") and hasClickAction()).fetchSemanticsNodes().size)
+        // 还装着的不标"已卸载"。
+        composeRule.onNode(hasText("Maps") and hasText("Uninstalled")).assertDoesNotExist()
         composeRule.onNodeWithText(empty).assertDoesNotExist()
     }
 
     @Test
-    fun `本 App 已经没有记录的 App - 只写包名，点不进详情，但还能移除`() {
+    fun `已经卸载的 App - 写卸载前的名称，标已卸载；记录清掉了的点不进详情，还在的点得进`() {
         showTrust(SettingsSamples.trusted)
-        composeRule.onNode(hasText(SettingsSamples.GONE) and hasText("Not installed from an app store")).assertIsDisplayed()
+        // 记录清掉了，名称是从变化记录里找回来的: 写名称，不写包名；详情页已经打不开。
+        val old = hasText("Old Notes") and hasText("On the list of known data collectors") and hasText("Uninstalled")
+        composeRule.onNode(old).performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText(SettingsSamples.OLD)).assertDoesNotExist()
+        composeRule.onNode(old and hasClickAction()).assertDoesNotExist()
+        composeRule.onNode(hasContentDescription("Stop trusting Old Notes: On the list of known data collectors")).performScrollTo().performClick()
+        // 刚卸载、记录还在: 一样标着已卸载，点了去详情页。
+        val recent = hasText("Recent Game") and hasText("Can see the list of installed apps") and hasText("Uninstalled")
+        composeRule.onNode(recent and hasClickAction()).performScrollTo().performClick()
+        assertEquals(listOf("remove ${SettingsSamples.OLD} R01", "open ${SettingsSamples.RECENT}"), events)
+    }
+
+    @Test
+    fun `连卸载前的名称也找不到的 App - 只写包名，标已卸载，点不进详情，但还能移除`() {
+        showTrust(SettingsSamples.trusted)
+        composeRule.onNode(hasText(SettingsSamples.GONE) and hasText("Not installed from an app store") and hasText("Uninstalled")).assertIsDisplayed()
         composeRule.onNode(hasText(SettingsSamples.GONE) and hasClickAction()).assertDoesNotExist()
         composeRule.onNode(hasContentDescription("Stop trusting ${SettingsSamples.GONE}: Not installed from an app store")).performClick()
         assertEquals(listOf("remove ${SettingsSamples.GONE} R17"), events)
@@ -121,10 +138,12 @@ class TrustAndAboutScreenTest {
     // ---------------------------------------------------------------- 关于
 
     @Test
-    fun `关于 - 版本、源码地址、许可`() {
+    fun `关于 - 版本、去哪里看源码、许可`() {
         showAbout("1.2.3")
         composeRule.onNode(hasText("Version") and hasText("1.2.3")).assertIsDisplayed()
-        composeRule.onNode(hasText("Source code") and hasText("https://github.com/handsomevictor/victor-android-access-monitor-app")).assertIsDisplayed()
+        composeRule.onNodeWithText("View the source on GitHub").assertIsDisplayed()
+        // 整个地址不摆在页面上: 字体一大就占好几行，也没人照着输入。
+        composeRule.onNode(hasText("https://", substring = true)).assertDoesNotExist()
         composeRule.onNode(hasText("License") and hasText("MIT License. You may use, change and share this app freely.")).assertIsDisplayed()
     }
 
@@ -137,7 +156,7 @@ class TrustAndAboutScreenTest {
     @Test
     fun `关于 - 点源码交给外面去打开；版本和许可点不了`() {
         showAbout("1.2.3")
-        composeRule.onNode(hasText("Source code") and hasClickAction()).performClick()
+        composeRule.onNode(hasText("View the source on GitHub") and hasClickAction()).performClick()
         assertEquals(listOf("source"), events)
         composeRule.onNode(hasText("Version") and hasClickAction()).assertDoesNotExist()
         composeRule.onNode(hasText("License") and hasClickAction()).assertDoesNotExist()
@@ -147,7 +166,7 @@ class TrustAndAboutScreenTest {
     fun `关于 - 隐私声明四句话都在`() {
         showAbout("1.2.3")
         val lines = listOf(
-            "Everything the app records stays on this phone, in the app's own private storage. Uninstalling the app deletes all of it.",
+            "Everything the app records stays on this phone, in a place only Watchful can read. Uninstalling the app deletes all of it.",
             "The app only reads. It never changes other apps or system settings.",
             "No analytics, no crash reporting, no ads.",
             "The app goes online for one thing only: checking for and downloading its own updates from GitHub. Nothing it has recorded about your apps is sent anywhere. You can turn the automatic check off in Settings.",

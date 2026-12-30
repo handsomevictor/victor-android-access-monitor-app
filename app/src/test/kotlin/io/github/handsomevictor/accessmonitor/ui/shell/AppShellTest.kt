@@ -388,7 +388,7 @@ class AppShellTest {
         composeRule.waitForIdle()
         assertEquals(Route.About, navigator.current)
         assertFalse(navigator.showsTabs)
-        composeRule.onNodeWithText("Source code").assertIsDisplayed()
+        composeRule.onNodeWithText("View the source on GitHub").assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.waitForIdle()

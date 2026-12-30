@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.handsomevictor.accessmonitor.core.catalog.OpCatalog
 import io.github.handsomevictor.accessmonitor.core.catalog.PackageCatalog
+import io.github.handsomevictor.accessmonitor.core.json.ChangeEventCodec
 import io.github.handsomevictor.accessmonitor.core.model.AppComponents
 import io.github.handsomevictor.accessmonitor.core.model.AppRecord
 import io.github.handsomevictor.accessmonitor.core.model.AppState
@@ -318,10 +319,38 @@ class MonitorRepositoryTest {
             trusts.map { Triple(it.packageName, it.rule, it.app?.label) },
         )
         assertEquals("标记的时间", listOf(now, now, 5L, now - HOUR), trusts.map { it.since })
+        // 还装着的: 不是已卸载，详情页打得开。没有记录、变化记录里也找不到的: 算已卸载，详情页打不开。
+        assertEquals(listOf(false, false, true, false), trusts.map { it.removed })
+        assertEquals(listOf(true, true, false, true), trusts.map { it.recorded })
 
         repository.setTrusted(b, RuleId.R17, trusted = false)
         repository.setTrusted("com.example.gone", RuleId.R02, trusted = false)
         assertEquals(listOf(b to RuleId.R01, a to RuleId.R17), repository.trusts.first().map { it.packageName to it.rule })
+    }
+
+    @Test
+    fun `信任列表 - 已经卸载的 App 带着卸载前的名称 - 记录还在的用记录里的，记录清掉了的从变化记录里找`() = runBlocking {
+        packages.result = Reading.Ok(listOf(app(a, 10_001), app(b, 10_002)))
+        refresh()
+        // b 卸载了: 它的记录还留着（带着卸载时间）。卸载以后在它的详情页里标了信任。
+        now += HOUR
+        packages.result = Reading.Ok(listOf(app(a, 10_001)))
+        refresh()
+        repository.setTrusted(b, RuleId.R17, trusted = true)
+        // 另一个包: 本 App 已经没有它的记录，只有变化记录里还留着卸载时记下的基本信息。
+        val gone = app("com.example.gone", 10_009).app.copy(label = "Former Name")
+        val removed = ChangeEvent.Removed(gone)
+        db.feedDao().insertChanges(
+            listOf(ChangeEventEntity(snapshotId = 1, time = now, packageName = gone.packageName, type = ChangeEventCodec.type(removed), detailJson = ChangeEventCodec.encode(removed))),
+        )
+        db.feedDao().insertTrust(TrustEntity(gone.packageName, "R02", 5))
+
+        val trusts = repository.trusts.first()
+        assertEquals(
+            listOf(Triple("com.example.gone", "Former Name", false), Triple(b, "Label $b", true)),
+            trusts.map { Triple(it.packageName, it.app?.label, it.recorded) },
+        )
+        assertEquals(listOf(true, true), trusts.map { it.removed })
     }
 
     @Test

@@ -138,6 +138,9 @@ class AppContainer(context: Context) {
     /** 数据库现在占多少字节。在后台线程读。 */
     suspend fun storageBytes(): Long = withContext(Dispatchers.IO) { MonitorDatabase.sizeBytes(appContext) }
 
+    /** 系统设置里本 App 的那一类通知是不是开着（null: 问不到）。要问系统服务，在后台线程做。 */
+    suspend fun noticeChannelOn(): Boolean? = withContext(Dispatchers.IO) { notifier.channelOn() }
+
     /** 引导走完或跳过了: 记下来，下次打开不再出现。写不进去（比如空间满了）就下次再出现一次，不当成错误。 */
     fun finishOnboarding() {
         val _ = appScope.launch {

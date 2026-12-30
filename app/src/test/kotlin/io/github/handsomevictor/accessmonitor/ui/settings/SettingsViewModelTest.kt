@@ -58,6 +58,10 @@ class SettingsViewModelTest {
     private var exportGate = CompletableDeferred(Unit)
     private var clears = 0
     private var clearResult = true
+
+    /** 系统里"变化提醒"这一类通知开没开。null 是看不出来。 */
+    private var channelOn: Boolean? = true
+    private var channelReads = 0
     private var clearGate = CompletableDeferred(Unit)
 
     private object NoTarget : ExportTarget {
@@ -87,6 +91,10 @@ class SettingsViewModelTest {
                 clears++
                 clearGate.await()
                 clearResult
+            },
+            noticeChannel = {
+                channelReads++
+                channelOn
             },
         )
         viewModel = created
@@ -165,6 +173,71 @@ class SettingsViewModelTest {
         assertNull("已信任的提示还没读出来", state.trustCount)
         assertNull(viewModel!!.trusted.value)
         assertEquals("不主动去读磁盘", 0, storageReads)
+    }
+
+    @Test
+    fun `这一类通知在系统里开没开 - 不主动去看；页面出现时看一次，再出现时再看一次`() {
+        val viewModel = model()
+        assertNull("没人要求看过", viewModel.state.value.noticeChannelOn)
+        assertEquals(0, channelReads)
+
+        channelOn = false
+        viewModel.refreshNoticeChannel()
+        idle()
+        assertEquals(false, viewModel.state.value.noticeChannelOn)
+        assertEquals(1, channelReads)
+
+        // 用户去系统设置里打开了，回来以后再看一次。
+        channelOn = true
+        viewModel.refreshNoticeChannel()
+        idle()
+        assertEquals(true, viewModel.state.value.noticeChannelOn)
+        assertEquals(2, channelReads)
+    }
+
+    @Test
+    fun `通知为什么发不出 - 先权限，再这一类通知，最后自动检查；不知道的不算发不出`() {
+        val on = UserSettings()
+        val off = on.copy(snapshotEnabled = false)
+        val allowed = Grants(appOpsStats = true, usageAccess = true, notifications = true)
+        val denied = allowed.copy(notifications = false)
+        assertNull(NotifyBlock.of(allowed, channelOn = true, settings = on))
+        assertEquals(NotifyBlock.PERMISSION, NotifyBlock.of(denied, channelOn = true, settings = on))
+        assertEquals(NotifyBlock.CHANNEL, NotifyBlock.of(allowed, channelOn = false, settings = on))
+        assertEquals(NotifyBlock.CHECKS_OFF, NotifyBlock.of(allowed, channelOn = true, settings = off))
+        // 几个原因同时有: 只取最先要处理的。
+        assertEquals(NotifyBlock.PERMISSION, NotifyBlock.of(denied, channelOn = false, settings = off))
+        assertEquals(NotifyBlock.CHANNEL, NotifyBlock.of(allowed, channelOn = false, settings = off))
+        // 还不知道的那几样不当成"发不出"。
+        assertNull(NotifyBlock.of(null, channelOn = null, settings = null))
+        assertNull(NotifyBlock.of(null, channelOn = null, settings = on))
+        assertEquals(NotifyBlock.CHECKS_OFF, NotifyBlock.of(null, channelOn = null, settings = off))
+        // 用户自己把通知关了不算"发不出": 那是他的选择，开关照常显示成关着、能拨。
+        assertNull(NotifyBlock.of(allowed, channelOn = true, settings = on.copy(notificationsEnabled = false)))
+    }
+
+    @Test
+    fun `状态里的发不出通知的原因 - 跟着授权、这一类通知和设置变`() {
+        val viewModel = model()
+        grants.value = Grants(appOpsStats = true, usageAccess = true, notifications = false)
+        idle()
+        assertEquals(NotifyBlock.PERMISSION, viewModel.state.value.notifyBlock)
+        grants.value = Grants(appOpsStats = true, usageAccess = true, notifications = true)
+        channelOn = false
+        viewModel.refreshNoticeChannel()
+        idle()
+        assertEquals(NotifyBlock.CHANNEL, viewModel.state.value.notifyBlock)
+        channelOn = true
+        viewModel.refreshNoticeChannel()
+        viewModel.setSnapshotEnabled(false)
+        idle()
+        assertEquals(NotifyBlock.CHECKS_OFF, viewModel.state.value.notifyBlock)
+        // 整个过程里，通知的偏好没有被动过。
+        assertEquals(true, stored().notificationsEnabled)
+        viewModel.setSnapshotEnabled(true)
+        idle()
+        assertNull(viewModel.state.value.notifyBlock)
+        assertEquals(true, viewModel.state.value.settings?.notificationsEnabled)
     }
 
     @Test

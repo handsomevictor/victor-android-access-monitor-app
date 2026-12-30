@@ -51,18 +51,30 @@ class OverviewScreenshotTest {
         composeRule.captureScreen(name)
     }
 
-    /** 24 小时那一档，并且流量的记录比范围开始得晚；"需要关注"展开着。 */
+    /** 24 小时那一档，并且流量的记录比范围开始得晚；"需要关注"和下面"知道就行"的那一组都展开着。 */
     private val expanded = OverviewSamples.state(
         alerts = OverviewSamples.alerts,
         alertsExpanded = true,
+        notedExpanded = true,
         range = TrafficRange.DAY,
         trafficSince = (OverviewSamples.TODAY - 1) * 86_400_000L,
     )
 
-    /** 访问记录因为别的原因读不到，应用列表也读不到，刷新失败。 */
+    /** 这次没读到应用列表，刷新失败；下面是上次检查的结果。 */
+    private val appsUnread = OverviewSamples.state(
+        appsUnreadable = Reading.Reason.FAILED,
+        appsLastOk = OverviewSamples.NOW - 6 * 3_600_000L,
+        refreshFailed = true,
+    )
+
+    /** 只有低和信息的提示: 上面说没有需要关注的事，下面那一组展开着。 */
+    private val notedOnly = OverviewSamples.state(alerts = emptyList(), alertCount = 0, notedExpanded = true)
+
+    /** 访问记录因为别的原因读不到，应用列表一次都没读成过，刷新失败。 */
     private val unreadable = OverviewSamples.state(
         alerts = emptyList(),
         alertCount = 0,
+        noted = emptyList(),
         appsUnreadable = Reading.Reason.FAILED,
         accessUnreadable = Reading.Reason.UNSUPPORTED,
         trafficUnreadable = Reading.Reason.FAILED,
@@ -109,7 +121,15 @@ class OverviewScreenshotTest {
     fun changes_light_zh() = capture("overview_changes_light_zh", dark = false, OverviewSamples.state(), scrollTo = "查看全部")
 
     @Test
-    fun expanded_light_en() = capture("overview_expanded_light_en", dark = false, expanded, scrollTo = "Can see the list of installed apps")
+    fun expanded_light_en() = capture("overview_expanded_light_en", dark = false, expanded, scrollTo = "Also noted (good to know) · 2")
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun noted_only_light_zh() = capture("overview_noted_only_light_zh", dark = false, notedOnly)
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun noted_only_dark_en_font200() = capture("overview_noted_only_dark_en_font200", dark = true, notedOnly)
 
     @Test
     @Config(qualifiers = "+zh-rCN")
@@ -145,6 +165,14 @@ class OverviewScreenshotTest {
     @Test
     @Config(qualifiers = "+zh-rCN")
     fun unreadable_dark_zh() = capture("overview_unreadable_dark_zh", dark = true, unreadable)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun apps_unread_light_zh() = capture("overview_apps_unread_light_zh", dark = false, appsUnread)
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun apps_unread_dark_en_font200() = capture("overview_apps_unread_dark_en_font200", dark = true, appsUnread)
 
     // ---- 还没检查过 ----
 

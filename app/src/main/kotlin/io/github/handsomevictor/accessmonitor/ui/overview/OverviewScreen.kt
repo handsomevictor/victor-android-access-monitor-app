@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +18,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,12 +56,14 @@ import io.github.handsomevictor.accessmonitor.core.overview.TrafficRange
 import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.apps.label
 import io.github.handsomevictor.accessmonitor.ui.charts.MiniBarCompact
+import io.github.handsomevictor.accessmonitor.ui.components.AppsUnreadNotice
 import io.github.handsomevictor.accessmonitor.ui.components.EmptyPage
 import io.github.handsomevictor.accessmonitor.ui.components.ErrorLine
 import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
 import io.github.handsomevictor.accessmonitor.ui.components.ListRow
 import io.github.handsomevictor.accessmonitor.ui.components.PageScaffold
 import io.github.handsomevictor.accessmonitor.ui.components.RowIconSize
+import io.github.handsomevictor.accessmonitor.ui.components.SegmentedChoice
 import io.github.handsomevictor.accessmonitor.ui.components.SeverityBadge
 import io.github.handsomevictor.accessmonitor.ui.components.SkeletonList
 import io.github.handsomevictor.accessmonitor.ui.components.UnreadableNote
@@ -89,6 +89,9 @@ class OverviewActions(
 
     /** "需要关注"展开看全部，或者收回去。 */
     val onToggleAlerts: () -> Unit = {},
+
+    /** "其他（知道就行）"那一组展开或者收回去。 */
+    val onToggleNoted: () -> Unit = {},
 
     /** 去应用页，只看最近访问过这一类数据的 App。 */
     val onShowAccessed: (DataCategory) -> Unit = {},
@@ -143,7 +146,7 @@ private fun Unchecked(state: OverviewUiState, actions: OverviewActions) {
     Column(modifier = Modifier.fillMaxSize()) {
         if (state.refreshFailed) ErrorLine(text = stringResource(R.string.refresh_failed), onRetry = actions.onRefresh)
         EmptyPage(
-            icon = AppIcons.Overview,
+            icon = AppIcons.Refresh,
             title = stringResource(R.string.feed_unchecked_title),
             text = stringResource(R.string.feed_unchecked),
             actionLabel = stringResource(R.string.action_refresh),
@@ -168,9 +171,10 @@ private fun Cards(state: OverviewUiState, actions: OverviewActions) {
     ) {
         item(key = "status", contentType = "status") {
             Column {
-                Status(state = state, text = text)
+                Status(state = state, text = text, onRetry = actions.onRefresh)
                 // 往里缩一格，和上面的状态文字左边对齐。
-                if (state.refreshFailed) {
+                // 读不到应用列表时上面已经说了，也带着"重试": 这里不再多一句"刷新失败"。
+                if (state.refreshFailed && state.appsUnreadable == null) {
                     ErrorLine(
                         text = stringResource(R.string.refresh_failed),
                         onRetry = actions.onRefresh,
@@ -186,39 +190,42 @@ private fun Cards(state: OverviewUiState, actions: OverviewActions) {
     }
 }
 
-/** 最上面的状态: 监控着多少个 App、上次什么时候检查的、缺什么授权、读不到什么。不是卡片。 */
+/**
+ * 最上面的状态: 监控着多少个 App、上次什么时候检查的、缺什么授权。不是卡片。
+ *
+ * 这次没读到应用列表时换成一处说明: "正在监控 N 个应用"和"读不到应用列表"摆在一起是自相矛盾的，
+ * 所以这时不写个数，只说没读到、下面是哪一次的结果，带一个"重试"。
+ */
 @Composable
-private fun Status(state: OverviewUiState, text: OverviewText) {
+private fun Status(state: OverviewUiState, text: OverviewText, onRetry: () -> Unit) {
     Column(
         modifier = Modifier.pageWidth().padding(start = Spacing.l, top = Spacing.s, end = Spacing.l),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        // 读不到 App 列表、手头又一个都没有时，不写"0 个": 那是读不到，不是没有。
-        if (state.appCount > 0 || state.appsUnreadable == null) {
+        if (state.appsUnreadable != null) {
+            val lastOk = state.appsLastOk
+            AppsUnreadNotice(
+                lastOk = remember(lastOk, state.today, text) { lastOk?.let { text.moment(it, state.today) } },
+                onRetry = onRetry,
+            )
+        } else {
             Text(
                 pluralStringResource(R.plurals.overview_monitoring, state.appCount, state.appCount),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.semantics { heading() },
             )
-        }
-        val last = state.lastRefresh
-        if (last != null) {
-            val checked = remember(last, state.lastRefreshDay, state.today, text) { text.checked(last, state.lastRefreshDay, state.today) }
-            Text(
-                stringResource(R.string.overview_last_check, checked),
-                style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            val last = state.lastRefresh
+            if (last != null) {
+                val checked = remember(last, state.lastRefreshDay, state.today, text) { text.checked(last, state.lastRefreshDay, state.today) }
+                Text(
+                    stringResource(R.string.overview_last_check, checked),
+                    style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         val missing = state.missingGrants
         if (missing != null) UnreadableNote(text = stringResource(missing.text), modifier = Modifier.padding(top = Spacing.xs))
-        val unreadable = state.appsUnreadable
-        if (unreadable != null) {
-            UnreadableNote(
-                text = stringResource(R.string.unreadable_apps, stringResource(unreadable.text)),
-                modifier = Modifier.padding(top = Spacing.xs),
-            )
-        }
     }
 }
 
@@ -228,9 +235,13 @@ private fun LazyListScope.alerts(state: OverviewUiState, actions: OverviewAction
     item(key = "alerts", contentType = "title") {
         CardPiece(CardPart.TOP, modifier = Modifier.padding(top = Spacing.l)) { CardTitle(stringResource(R.string.overview_alerts_title)) }
     }
+    val noted = state.noted.isNotEmpty()
+    // 多于先显示的那几条时，那几条下面有"展开全部 / 收起"。
+    val more = state.alertCount > state.alerts.size || state.alertsExpanded
     if (state.alerts.isEmpty()) {
+        // 没有高和中的提示。下面还有"知道就行"的那一组时，这句话不是卡片的最后一段。
         item(key = "alerts:none", contentType = "message") {
-            CardPiece(CardPart.BOTTOM) {
+            CardPiece(if (noted) CardPart.MIDDLE else CardPart.BOTTOM) {
                 when {
                     // 读不到 App、手头也没有提示: 不知道有没有，不说"没有"。
                     state.appsUnreadable != null -> Message(stringResource(R.string.overview_alerts_unknown))
@@ -239,40 +250,95 @@ private fun LazyListScope.alerts(state: OverviewUiState, actions: OverviewAction
                 }
             }
         }
-        return
-    }
-    // 多于先显示的那几条时，最下面有"展开全部 / 收起"。
-    val more = state.alertCount > state.alerts.size || state.alertsExpanded
-    itemsIndexed(state.alerts, key = { _, row -> "alert:${row.packageName}:${row.rule.name}" }, contentType = { _, _ -> "alert" }) { _, row ->
-        ListRow(
-            title = row.appName,
-            position = GroupPosition.MIDDLE,
-            modifier = Modifier.testTag(TestTags.OVERVIEW_ALERT),
-            summary = stringResource(row.rule.title),
-            leading = { AppIconImage(row.packageName, row.versionCode, Modifier.size(RowIconSize)) },
-            // 不只靠颜色: 标记里有图标和文字。
-            trailing = { SeverityBadge(row.severity) },
-            trailingBelow = isLargeText(),
-            // 卡片由下面那一段收尾，所以每一行都是中间的一段。
-            shape = cardShape(CardPart.MIDDLE),
-            divider = true,
-            onClick = { actions.onOpenApp(row.packageName) },
-        )
-    }
-    item(key = "alerts:more", contentType = "footer") {
-        CardPiece(CardPart.BOTTOM) {
-            if (more) {
-                FooterButton(
-                    label = if (state.alertsExpanded) {
-                        stringResource(R.string.overview_alerts_collapse)
-                    } else {
-                        pluralStringResource(R.plurals.overview_alerts_expand, state.alertCount, state.alertCount)
-                    },
-                    onClick = actions.onToggleAlerts,
-                )
-            }
-            Levels()
+        if (!noted) return
+    } else {
+        itemsIndexed(state.alerts, key = { _, row -> "alert:${row.packageName}:${row.rule.name}" }, contentType = { _, _ -> "alert" }) { _, row ->
+            AlertRow(row = row, onOpen = actions.onOpenApp)
         }
+        if (more) {
+            item(key = "alerts:more", contentType = "footer") {
+                CardPiece(CardPart.MIDDLE) {
+                    FooterButton(
+                        label = if (state.alertsExpanded) {
+                            stringResource(R.string.overview_alerts_collapse)
+                        } else {
+                            pluralStringResource(R.plurals.overview_alerts_expand, state.alertCount, state.alertCount)
+                        },
+                        onClick = actions.onToggleAlerts,
+                    )
+                }
+            }
+        }
+    }
+    if (noted) {
+        item(key = "alerts:noted", contentType = "noted") {
+            CardPiece(CardPart.MIDDLE) {
+                // 上面紧挨着的是一行提示时，那一行自己带着分隔线；是一句话或者按钮时这里补一条。
+                if (state.alerts.isEmpty() || more) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                NotedHeader(count = state.noted.size, open = state.notedExpanded, onToggle = actions.onToggleNoted)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }
+        if (state.notedExpanded) {
+            itemsIndexed(state.noted, key = { _, row -> "noted:${row.packageName}:${row.rule.name}" }, contentType = { _, _ -> "alert" }) { _, row ->
+                AlertRow(row = row, onOpen = actions.onOpenApp)
+            }
+        }
+    }
+    item(key = "alerts:levels", contentType = "footer") { CardPiece(CardPart.BOTTOM) { Levels() } }
+}
+
+/** 一条提示: 哪个 App、什么事、什么级别。点了去那个 App 的详情页。 */
+@Composable
+private fun AlertRow(row: AlertRowUi, onOpen: (String) -> Unit) {
+    ListRow(
+        title = row.appName,
+        position = GroupPosition.MIDDLE,
+        modifier = Modifier.testTag(TestTags.OVERVIEW_ALERT),
+        summary = stringResource(row.rule.title),
+        leading = { AppIconImage(row.packageName, row.versionCode, Modifier.size(RowIconSize)) },
+        // 不只靠颜色: 标记里有图标和文字。
+        trailing = { SeverityBadge(row.severity) },
+        trailingBelow = isLargeText(),
+        // 卡片由下面那一段收尾，所以每一行都是中间的一段。
+        shape = cardShape(CardPart.MIDDLE),
+        divider = true,
+        onClick = { onOpen(row.packageName) },
+    )
+}
+
+/**
+ * "其他（知道就行） · N 条": 低和信息这两个级别的提示收在这一行后面，点了展开。
+ *
+ * 它们不用人去处理。和高、中的混在一起列出来，要紧的几条反而不显眼，所以默认收着。
+ */
+@Composable
+private fun NotedHeader(count: Int, open: Boolean, onToggle: () -> Unit) {
+    val state = stringResource(if (open) R.string.detail_state_expanded else R.string.detail_state_collapsed)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(TestTags.OVERVIEW_NOTED)
+            .semantics { stateDescription = state }
+            .clickable(onClick = onToggle)
+            .heightIn(min = Spacing.touch)
+            .padding(horizontal = Spacing.l, vertical = Spacing.s),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.overview_alerts_noted, count),
+            style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        // 展开还是收起由这一行自己读出来，箭头只是装饰。
+        Icon(
+            AppIcons.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(scaledIconSize(ChevronSize)).rotate(if (open) 180f else 0f),
+        )
     }
 }
 
@@ -377,7 +443,6 @@ private fun LazyListScope.access(state: OverviewUiState, actions: OverviewAction
 
 // ---------------------------------------------------------------- 卡片 3: 后台流量前几名
 
-@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.traffic(state: OverviewUiState, actions: OverviewActions, text: OverviewText) {
     val unreadable = state.trafficUnreadable
     item(key = "traffic", contentType = "traffic-title") {
@@ -385,24 +450,13 @@ private fun LazyListScope.traffic(state: OverviewUiState, actions: OverviewActio
             CardTitle(stringResource(R.string.overview_traffic_title))
             // 读不到流量时换范围没有意义，不显示。
             if (unreadable == null) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                ) {
-                    for (range in TrafficRange.entries) {
-                        FilterChip(
-                            selected = range == state.range,
-                            onClick = { actions.onSelectRange(range) },
-                            label = { Text(stringResource(range.label)) },
-                            // 选中的带一个勾: 不只靠底色区分。
-                            leadingIcon = if (range == state.range) {
-                                { Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(scaledIconSize(ChipIconSize))) }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                }
+                SegmentedChoice(
+                    options = TrafficRange.entries,
+                    selected = state.range,
+                    label = { stringResource(it.label) },
+                    onSelect = actions.onSelectRange,
+                    modifier = Modifier.padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.s),
+                )
             }
         }
     }
@@ -445,8 +499,8 @@ private fun LazyListScope.traffic(state: OverviewUiState, actions: OverviewActio
         CardPiece(CardPart.BOTTOM) {
             if (state.traffic.isEmpty()) Message(stringResource(R.string.overview_traffic_none), bottom = Spacing.s)
             Text(
-                remember(state.range, state.trafficSince, state.trafficRecordedSince, text) {
-                    text.trafficNote(state.range, state.trafficSince, state.trafficRecordedSince)
+                remember(state.range, state.trafficSince, state.trafficRecordedSince, state.today, text) {
+                    text.trafficNote(state.range, state.trafficSince, state.trafficRecordedSince, state.today)
                 },
                 style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -573,7 +627,6 @@ private fun FooterButton(label: String, onClick: () -> Unit) {
 }
 
 private val ChevronSize = 20.dp
-private val ChipIconSize = 18.dp
 private val CheckSize = 24.dp
 
 private val MissingGrants.text: Int

@@ -170,6 +170,18 @@ object AppIcons {
         }
     }
 
+    /** 转一圈的箭头: 再检查一次。 */
+    val Refresh: ImageVector by lazy {
+        icon("Refresh") {
+            line {
+                moveTo(19.2f, 14.6f)
+                arcTo(7.65f, 7.65f, 0f, true, true, 17.4f, 6.6f)
+                lineTo(21.3f, 10.3f)
+                moveTo(21.3f, 5.2f); lineTo(21.3f, 10.3f); lineTo(16.2f, 10.3f)
+            }
+        }
+    }
+
     val ExpandMore: ImageVector by lazy {
         icon("ExpandMore") {
             line { moveTo(6f, 9f); lineTo(12f, 15f); lineTo(18f, 9f) }

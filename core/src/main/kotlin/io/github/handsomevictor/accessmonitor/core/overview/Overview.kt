@@ -9,6 +9,7 @@ import io.github.handsomevictor.accessmonitor.core.list.AppListItem
 import io.github.handsomevictor.accessmonitor.core.list.AppSort
 import io.github.handsomevictor.accessmonitor.core.model.DataCategory
 import io.github.handsomevictor.accessmonitor.core.model.Finding
+import io.github.handsomevictor.accessmonitor.core.model.Severity
 import io.github.handsomevictor.accessmonitor.core.rules.Findings
 import io.github.handsomevictor.accessmonitor.core.rules.Trust
 import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets
@@ -16,6 +17,14 @@ import java.util.EnumMap
 
 /** "需要关注"里的一条: 哪个 App 的哪条提示。 */
 data class AlertEntry(val app: AppListItem, val finding: Finding)
+
+/**
+ * "需要关注"卡片里的两组提示。两组里的顺序都和传进来的一样。
+ *
+ * @param attention 高和中: 值得去看一眼的。
+ * @param noted 低和信息: 知道就行的。和上面那组混在一起的话，要紧的几条会被冲淡。
+ */
+data class AlertGroups<T>(val attention: List<T>, val noted: List<T>)
 
 /** 一类敏感数据最近被几个 App 访问过。 */
 data class AccessCount(val category: DataCategory, val apps: Int)
@@ -99,6 +108,19 @@ object Overview {
                     .thenBy(AppList.order(AppSort.NAME, names)) { it.app }
                     .thenBy { it.finding.rule },
             )
+    }
+
+    /** 这个级别的提示算不算"需要关注": 高和中算，低和信息不算。 */
+    fun needsAttention(severity: Severity): Boolean = severity >= Severity.MEDIUM
+
+    /**
+     * 把提示按级别分成两组（见 [AlertGroups]）。一条不多一条不少，每组里保持原来的顺序。
+     *
+     * @param severity 一条提示实际显示的级别（降过级的按降级以后的算）。
+     */
+    fun <T> groups(alerts: List<T>, severity: (T) -> Severity): AlertGroups<T> {
+        val (attention, noted) = alerts.partition { needsAttention(severity(it)) }
+        return AlertGroups(attention, noted)
     }
 
     /** 没展开时只取前 [ALERT_LIMIT] 条。 */

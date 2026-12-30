@@ -10,6 +10,16 @@ enum class ByteUnit { B, KB, MB, GB, TB }
  */
 data class ByteQuantity(val whole: Long, val tenth: Int?, val unit: ByteUnit) {
     override fun toString(): String = if (tenth == null) "$whole $unit" else "$whole.$tenth $unit"
+
+    /**
+     * 界面上用的写法: 数字和单位之间是不换行空格。
+     * 地方窄、字体大的时候一行放不下，普通空格会让单位单独掉到下一行（"32"一行、"MB"一行）；这样两样总在同一行。
+     */
+    fun display(): String = toString().replace(' ', NO_BREAK_SPACE)
+
+    private companion object {
+        const val NO_BREAK_SPACE = '\u00A0'
+    }
 }
 
 /**

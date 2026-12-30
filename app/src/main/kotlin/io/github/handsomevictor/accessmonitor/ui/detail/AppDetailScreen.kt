@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -29,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,18 +130,39 @@ data class DetailExpansion(
  */
 @Composable
 fun AppDetailScreen(state: AppDetailUiState, actions: DetailActions, initial: DetailExpansion = DetailExpansion()) {
-    PageScaffold(title = stringResource(R.string.detail_title), onBack = actions.onBack) { padding ->
-        val app = state.app
+    val app = state.app
+    val listState = rememberLazyListState()
+    // 顶栏上写应用的名称。正文的第一块已经是图标、名称和包名，所以它还在屏幕上时顶栏先空着；
+    // 往下滚、那一块看不见了，顶栏才显示名称: 这样往下翻的时候一直知道看的是哪个应用，又不会同一个名字上下各写一遍。
+    val headerGone by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    PageScaffold(
+        title = when {
+            app != null -> app.label.ifBlank { app.packageName }
+            // 没有这个应用的记录时没有名称可写，写这是什么页面。
+            !state.loading -> stringResource(R.string.detail_title)
+            else -> ""
+        },
+        onBack = actions.onBack,
+        pinned = true,
+        titleVisible = app == null || headerGone,
+    ) { padding ->
         when {
             state.loading -> SkeletonList(modifier = Modifier.padding(padding))
             app == null -> EmptyState(text = stringResource(R.string.detail_loading_missing), modifier = Modifier.padding(padding))
-            else -> DetailList(state = state, app = app, actions = actions, initial = initial, padding = padding)
+            else -> DetailList(state = state, app = app, actions = actions, initial = initial, listState = listState, padding = padding)
         }
     }
 }
 
 @Composable
-private fun DetailList(state: AppDetailUiState, app: AppRecord, actions: DetailActions, initial: DetailExpansion, padding: PaddingValues) {
+private fun DetailList(
+    state: AppDetailUiState,
+    app: AppRecord,
+    actions: DetailActions,
+    initial: DetailExpansion,
+    listState: LazyListState,
+    padding: PaddingValues,
+) {
     val resources = LocalResources.current
     val text = remember(resources) { DetailText(resources) }
     var restOpen by rememberSaveable { mutableStateOf(initial.rest) }
@@ -155,9 +179,9 @@ private fun DetailList(state: AppDetailUiState, app: AppRecord, actions: DetailA
     LaunchedEffect(technicalOpen, state.packageName, removed) {
         if (technicalOpen && !removed) actions.onLoadComponents()
     }
-    LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.DETAIL_LIST), contentPadding = padding) {
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag(TestTags.DETAIL_LIST), contentPadding = padding) {
         item(key = "header", contentType = "header") {
-            Header(app = app, removedAt = state.removedAt, text = text, onCopy = actions.onCopyPackage)
+            Header(app = app, removedAt = state.removedAt, today = state.today, text = text, onCopy = actions.onCopyPackage)
         }
         if (removed) {
             item(key = "removed", contentType = "text") { Paragraph(stringResource(R.string.detail_removed_note)) }
@@ -174,6 +198,7 @@ private fun DetailList(state: AppDetailUiState, app: AppRecord, actions: DetailA
                     position = GroupPosition.of(index, state.findings.size),
                     initiallyOpen = finding.rule in initial.findings,
                     text = text,
+                    today = state.today,
                     installerLabel = state.installerLabel,
                     // 已经卸载的应用在系统设置里没有页面可开。
                     onManage = if (removed) null else actions.onOpenSettings.let { open -> { open(app.packageName) } },
@@ -195,12 +220,19 @@ private fun DetailList(state: AppDetailUiState, app: AppRecord, actions: DetailA
         // 访问记录和使用情况是按包名记的，卸载以后以前的还查得到。流量是按 UID 记的，卸载以后这个 UID 可能已经给了别的应用，不显示。
         timelineSection(state = state, chart = charts.timeline, text = text, actions = actions)
         if (!removed) trafficSection(state = state, share = charts.share, chart = charts.traffic, text = text, actions = actions)
-        usageSection(state = state, chart = charts.usage, text = text, actions = actions)
+        usageSection(
+            state = state,
+            chart = charts.usage,
+            text = text,
+            actions = actions,
+            // 流量和使用时长缺的是同一项授权。流量分区（已经卸载的应用没有这个分区）放了入口，这里就不再放一个。
+            grantOfferedAbove = !removed && (state.traffic as? SectionUi.Unreadable)?.reason == Reading.Reason.NOT_GRANTED,
+        )
         if (!removed) connectionsSection()
 
         item(key = "h-info", contentType = "heading") { Heading(stringResource(R.string.detail_section_info)) }
         item(key = "facts", contentType = "facts") {
-            Facts(app = app, installerLabel = state.installerLabel, firstSeen = state.firstSeen, text = text)
+            Facts(app = app, installerLabel = state.installerLabel, firstSeen = state.firstSeen, today = state.today, text = text)
         }
 
         technical(state = state, app = app, text = text, open = technicalOpen, onToggle = { technicalOpen = !technicalOpen })
@@ -244,8 +276,8 @@ internal fun Paragraph(text: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Header(app: AppRecord, removedAt: Long?, text: DetailText, onCopy: (String) -> Unit) {
-    Column(modifier = Modifier.pageWidth().padding(bottom = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+private fun Header(app: AppRecord, removedAt: Long?, today: Long, text: DetailText, onCopy: (String) -> Unit) {
+    Column(modifier = Modifier.pageWidth().padding(top = Spacing.xs, bottom = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
             AppIconImage(app.packageName, app.versionCode, Modifier.size(56.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -269,13 +301,15 @@ private fun Header(app: AppRecord, removedAt: Long?, text: DetailText, onCopy: (
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Tag(stringResource(if (app.isSystem) R.string.detail_tag_system else R.string.detail_tag_user))
             if (!app.hasLauncher) Tag(stringResource(R.string.detail_tag_no_launcher))
-            if (removedAt != null) Tag(stringResource(R.string.detail_tag_removed, text.time(removedAt)))
+            if (removedAt != null) Tag(stringResource(R.string.detail_tag_removed, text.time(removedAt, today)))
         }
     }
 }
 
 /**
  * 摘要: 有几条提示、最严重的是哪一条、拿到了哪几类数据。
+ *
+ * 只有一条提示时不写"最严重的一条": 它就是下面"提示"里唯一的那一条，再写一遍只是重复。级别的标记照常带着。
  *
  * 只数事实，不写"安全"或"危险"。已经卸载的 App 查不到权限，不写第三句。
  */
@@ -303,7 +337,8 @@ private fun Summary(summary: DetailSummary, removed: Boolean, accessUnreadable: 
             }
             if (top != null) {
                 if (stacked) SeverityBadge(top.severity)
-                Detail(stringResource(R.string.detail_summary_top, text.rule(top.rule)))
+                // 只有一条时它就是全部，说"最严重的一条"反而让人以为还有别的: 直接写是哪一条。
+                Detail(if (summary.open > 1) stringResource(R.string.detail_summary_top, text.rule(top.rule)) else text.rule(top.rule))
             }
             // 读不到访问记录时，依赖它的规则查不了。"没有提示"不等于"查过了没问题": 在摘要里就说清楚。
             if (accessUnreadable) UnreadableNote(stringResource(R.string.detail_summary_access_unreadable))
@@ -323,7 +358,7 @@ private fun Summary(summary: DetailSummary, removed: Boolean, accessUnreadable: 
 }
 
 @Composable
-private fun Facts(app: AppRecord, installerLabel: String?, firstSeen: Long, text: DetailText) {
+private fun Facts(app: AppRecord, installerLabel: String?, firstSeen: Long, today: Long, text: DetailText) {
     Column {
         val version = app.versionName?.takeIf { it.isNotBlank() }
             ?.let { stringResource(R.string.detail_version_value, it, app.versionCode) }
@@ -334,9 +369,9 @@ private fun Facts(app: AppRecord, installerLabel: String?, firstSeen: Long, text
             summary = text.installer(app.installer, installerLabel, app.isSystem),
             position = GroupPosition.MIDDLE,
         )
-        ListRow(title = stringResource(R.string.detail_first_install), summary = text.time(app.firstInstall), position = GroupPosition.MIDDLE)
-        ListRow(title = stringResource(R.string.detail_last_update), summary = text.time(app.lastUpdate), position = GroupPosition.MIDDLE)
-        ListRow(title = stringResource(R.string.detail_first_seen), summary = text.time(firstSeen), position = GroupPosition.LAST)
+        ListRow(title = stringResource(R.string.detail_first_install), summary = text.time(app.firstInstall, today, sentenceStart = true), position = GroupPosition.MIDDLE)
+        ListRow(title = stringResource(R.string.detail_last_update), summary = text.time(app.lastUpdate, today, sentenceStart = true), position = GroupPosition.MIDDLE)
+        ListRow(title = stringResource(R.string.detail_first_seen), summary = text.time(firstSeen, today, sentenceStart = true), position = GroupPosition.LAST)
     }
 }
 
@@ -355,6 +390,7 @@ private fun FindingItem(
     position: GroupPosition,
     initiallyOpen: Boolean,
     text: DetailText,
+    today: Long,
     installerLabel: String?,
     onManage: (() -> Unit)?,
     onSetTrusted: (RuleId, Boolean) -> Unit,
@@ -396,8 +432,8 @@ private fun FindingItem(
                 if (onManage != null) Explained(label = stringResource(R.string.detail_finding_action), body = text.action(finding.rule))
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Fine(stringResource(R.string.detail_finding_evidence))
-                    for (evidence in finding.evidence) Detail("• " + text.evidence(evidence, installerLabel))
-                    Detail(stringResource(R.string.detail_finding_since, text.time(finding.firstSeen)))
+                    for (evidence in finding.evidence) Detail("• " + text.evidence(evidence, today, installerLabel))
+                    Detail(stringResource(R.string.detail_finding_since, text.time(finding.firstSeen, today)))
                 }
                 if (onManage != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -497,10 +533,24 @@ private fun LazyListScope.permissions(
         val count = section.permissions.size + section.accesses.size
         item(key = "c:${section.category}", contentType = "section") { SectionTitle(stringResource(section.category.label)) }
         itemsIndexed(section.permissions, key = { _, line -> "p:${line.permission}" }, contentType = { _, _ -> "row" }) { index, line ->
-            PermissionRow(line = line, position = GroupPosition.of(index, count), text = text, accessReadable = accessReadable)
+            PermissionRow(
+                line = line,
+                position = GroupPosition.of(index, count),
+                text = text,
+                accessReadable = accessReadable,
+                today = state.today,
+                // 这一类只有这一行、名称又和类别的标题一样（"相机 / 相机"）时，不再写一遍名称。
+                titled = count > 1 || text.permission(line.permission) != stringResource(section.category.label),
+            )
         }
         itemsIndexed(section.accesses, key = { _, line -> "a:${line.op}" }, contentType = { _, _ -> "row" }) { index, line ->
-            AccessRow(line = line, position = GroupPosition.of(section.permissions.size + index, count), text = text)
+            AccessRow(
+                line = line,
+                position = GroupPosition.of(section.permissions.size + index, count),
+                text = text,
+                today = state.today,
+                titled = count > 1 || text.op(line.op) != stringResource(section.category.label),
+            )
         }
     }
     if (sections.otherDangerous.isNotEmpty()) {
@@ -511,6 +561,7 @@ private fun LazyListScope.permissions(
                 position = GroupPosition.of(index, sections.otherDangerous.size),
                 text = text,
                 accessReadable = accessReadable,
+                today = state.today,
                 showRawName = true,
             )
         }
@@ -548,6 +599,7 @@ private fun LazyListScope.permissions(
                     position = GroupPosition.of(index + 1, sections.rest.size + 1),
                     text = text,
                     accessReadable = accessReadable,
+                    today = state.today,
                     showRawName = true,
                 )
             }
@@ -560,6 +612,7 @@ private fun LazyListScope.permissions(
  *
  * @param showRawName 在最下面用小字写出原始的权限名。归了类的权限不写（名称已经够清楚）；
  *   "其他"和"其余"两组里写，要对照系统设置或文档的人找得到。
+ * @param titled 写不写名称。上面的类别标题已经是同一个词时不写: 这时状态的第一行当标题，其余的在下面。
  */
 @Composable
 private fun PermissionRow(
@@ -567,13 +620,15 @@ private fun PermissionRow(
     position: GroupPosition,
     text: DetailText,
     accessReadable: Boolean,
+    today: Long,
     showRawName: Boolean = false,
+    titled: Boolean = true,
 ) {
-    val summary = remember(line, accessReadable, text) { text.permissionStatus(line, accessReadable) }
+    val status = remember(line, accessReadable, today, text) { text.permissionStatus(line, accessReadable, today) }
     val raw = if (showRawName) text.permissionRawName(line.permission) else null
     ListRow(
-        title = text.permission(line.permission),
-        summary = summary,
+        title = if (titled) text.permission(line.permission) else status.substringBefore('\n'),
+        summary = if (titled) status else status.substringAfter('\n', "").ifEmpty { null },
         position = position,
         below = raw?.let { name ->
             { Text(name, style = MaterialTheme.typography.labelSmall.monospace(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -581,12 +636,19 @@ private fun PermissionRow(
     )
 }
 
+/**
+ * 一项没有对应权限的访问。
+ *
+ * @param titled 写不写名称（见 [PermissionRow]）。不写时"没有对应权限的访问"那一句当标题。
+ */
 @Composable
-private fun AccessRow(line: AccessLine, position: GroupPosition, text: DetailText) {
-    val summary = remember(line, text) {
-        (listOf(text.accessOnly()) + text.accessLines(line.access)).joinToString("\n")
+private fun AccessRow(line: AccessLine, position: GroupPosition, text: DetailText, today: Long, titled: Boolean = true) {
+    val records = remember(line, today, text) { text.accessLines(line.access, today).joinToString("\n") }
+    if (titled) {
+        ListRow(title = text.op(line.op), summary = (listOf(text.accessOnly()) + records).filter(String::isNotEmpty).joinToString("\n"), position = position)
+    } else {
+        ListRow(title = text.accessOnly(), summary = records.ifEmpty { null }, position = position)
     }
-    ListRow(title = text.op(line.op), summary = summary, position = position)
 }
 
 private fun LazyListScope.technical(state: AppDetailUiState, app: AppRecord, text: DetailText, open: Boolean, onToggle: () -> Unit) {

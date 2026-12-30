@@ -83,6 +83,9 @@ data class AppDetailUiState(
     /** 数据库的第一批结果还没到。 */
     val loading: Boolean = true,
 
+    /** 算这一屏内容时是哪一天（按手机的时区，从 1970-01-01 起的第几天），用来写"今天""昨天"。 */
+    val today: Long = 0,
+
     /** 基本信息。数据库里没有这个 App 时是 null。 */
     val app: AppRecord? = null,
 
@@ -190,6 +193,7 @@ class AppDetailViewModel(
         AppDetailUiState(
             packageName = name,
             loading = false,
+            today = Instant.ofEpochMilli(clock()).atZone(zone()).toLocalDate().toEpochDay(),
             app = detail?.app,
             installerLabel = installerLabel,
             firstSeen = detail?.firstSeen ?: 0,
@@ -407,8 +411,8 @@ class AppDetailViewModel(
         /** 访问时间线默认看 7 天。 */
         val TIMELINE_RANGE: ChartRange = ChartRange.WEEK
 
-        /** 流量和使用时长默认看 30 天。 */
-        val DAILY_RANGE: ChartRange = ChartRange.MONTH
+        /** 流量和使用时长默认也看 7 天: 三张图一打开看的是同一段时间，上下对得上。 */
+        val DAILY_RANGE: ChartRange = ChartRange.WEEK
 
         /** 没信任的在前；严重的在前；再按规则编号。 */
         private val FINDING_ORDER: Comparator<StoredFinding> =

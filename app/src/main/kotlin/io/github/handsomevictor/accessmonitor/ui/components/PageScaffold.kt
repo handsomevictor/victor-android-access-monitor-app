@@ -1,5 +1,8 @@
 package io.github.handsomevictor.accessmonitor.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -15,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
@@ -28,7 +32,9 @@ import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
  * - 其他页面（设置、详情、引导）用大标题，往上滑时收起。
  *
  * @param onBack 不是 null 就在左上角显示返回箭头。四个标签页不显示。
- * @param pinned 用固定的小标题。
+ * @param pinned 用固定的小标题。小标题只占一行，放不下的用省略号截断。
+ * @param titleVisible 现在显不显示标题（只对固定的小标题有用）。内容的开头已经写着同一个名字时先不显示，
+ *   等那一段滚出屏幕再显示: 同一个名字不在顶栏和正文里各出现一次。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,12 +43,23 @@ fun PageScaffold(
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     pinned: Boolean = false,
+    titleVisible: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     if (pinned) {
         Scaffold(
             topBar = {
-                TopAppBar(title = { Text(title) }, navigationIcon = { BackButton(onBack) }, actions = actions, modifier = Modifier.testTag(TestTags.TOP_BAR))
+                TopAppBar(
+                    title = {
+                        // 淡入淡出只在出现和消失的那一下，不是一直在动的动画。
+                        AnimatedVisibility(visible = titleVisible, enter = fadeIn(), exit = fadeOut()) {
+                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    },
+                    navigationIcon = { BackButton(onBack) },
+                    actions = actions,
+                    modifier = Modifier.testTag(TestTags.TOP_BAR),
+                )
             },
             content = content,
         )

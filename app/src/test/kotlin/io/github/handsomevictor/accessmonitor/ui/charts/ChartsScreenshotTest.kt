@@ -86,7 +86,7 @@ class ChartsScreenshotTest {
     private fun TimelineSample(state: ChartState, days: Int = 7) {
         val resources = LocalResources.current
         val text = remember(resources) { DetailText(resources) }
-        TimelineChart(data = remember(days) { ChartSamples.timeline(days) }, state = state, opLabel = remember(text) { text::op })
+        TimelineChart(data = remember(days) { ChartSamples.timeline(days) }, state = state, today = ChartSamples.NOW / ChartSamples.DAY, opLabel = remember(text) { text::op })
     }
 
     @Composable

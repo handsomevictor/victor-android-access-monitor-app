@@ -20,8 +20,7 @@ import io.github.handsomevictor.accessmonitor.core.model.Severity
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.ui.charts.ChartText
 import io.github.handsomevictor.accessmonitor.ui.apps.label
-import java.text.DateFormat
-import java.util.Date
+import io.github.handsomevictor.accessmonitor.ui.components.WhenText
 import java.util.Locale
 
 /**
@@ -34,13 +33,19 @@ import java.util.Locale
 class DetailText(private val resources: Resources) {
 
     private val locale: Locale = resources.configuration.locales[0]
-    private val dateTime: DateFormat = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)
+    private val whenText = WhenText(resources)
 
     /** 时长和几点几分的写法和图表里用同一套，图上和图外的字对得上。 */
     private val chart: ChartText = ChartText(resources)
 
-    /** 日期加时间，按当前语言和时区写，例如 "Jun 15, 2026, 10:00 AM"。 */
-    fun time(millis: Long): String = dateTime.format(Date(millis))
+    /**
+     * 哪一天加几点几分，按当前语言和时区写。离今天近的写"今天 10:00""昨天 10:00""周一 10:00"，
+     * 再早的写日期，不在今年的才带年份。
+     *
+     * @param today 今天是哪一天（从 1970-01-01 起的第几天，按手机的时区）。
+     * @param sentenceStart 放在一句话的开头或者单独成行。英文里"today""yesterday"这时首字母大写。
+     */
+    fun time(millis: Long, today: Long, sentenceStart: Boolean = false): String = whenText.moment(millis, today, sentenceStart)
 
     /** 几点几分。 */
     fun clock(millis: Long): String = chart.clock(millis)
@@ -50,7 +55,7 @@ class DetailText(private val resources: Resources) {
     /** 带天数的句子: 按 [count] 选单复数。 */
     private fun days(@PluralsRes id: Int, count: Int, vararg args: Any): String = resources.getQuantityString(id, count, *args)
 
-    private fun bytes(value: Long): String = ByteFormat.format(value).toString()
+    private fun bytes(value: Long): String = ByteFormat.format(value).display()
 
     /** 权限的名称。常见的权限有通俗的名称；别的用它的短名字（系统自带的去掉 `android.permission.`）。 */
     fun permission(name: String): String = permissionLabel(name) ?: PermissionSections.shortName(name)
@@ -140,19 +145,20 @@ class DetailText(private val resources: Resources) {
      * 一项权限的状态，一行一件事: 授予情况，然后是访问记录。
      *
      * @param accessReadable 访问记录读不读得到。读不到时不写"没有访问记录"（那是不知道，不是没有；页面上另有一句说明）。
+     * @param today 今天是哪一天，时间按离它多远来写（见 [time]）。
      */
-    fun permissionStatus(line: PermissionLine, accessReadable: Boolean): String {
+    fun permissionStatus(line: PermissionLine, accessReadable: Boolean, today: Long): String {
         val lines = ArrayList<String>()
         val since = line.deniedSince
         lines += when {
             line.foregroundOnly -> text(R.string.detail_granted_foreground)
             line.granted -> text(R.string.detail_granted)
-            since != null -> text(R.string.detail_denied_since, time(since))
+            since != null -> text(R.string.detail_denied_since, time(since, today))
             else -> text(R.string.detail_denied)
         }
         if (line.op != null) {
             val access = line.access
-            val records = if (access == null) emptyList() else accessLines(access)
+            val records = if (access == null) emptyList() else accessLines(access, today)
             when {
                 records.isNotEmpty() -> lines += records
                 accessReadable -> lines += text(R.string.detail_access_none)
@@ -162,11 +168,11 @@ class DetailText(private val resources: Resources) {
     }
 
     /** 一条访问记录里有什么，一行一件事。什么时间都没有时是空的。 */
-    fun accessLines(access: OpAccess): List<String> = buildList {
+    fun accessLines(access: OpAccess, today: Long): List<String> = buildList {
         if (access.running) add(text(R.string.detail_access_running))
-        access.lastAccessForeground?.let { add(text(R.string.detail_access_foreground, time(it))) }
-        access.lastAccessBackground?.let { add(text(R.string.detail_access_background, time(it))) }
-        access.lastReject?.let { add(text(R.string.detail_access_reject, time(it))) }
+        access.lastAccessForeground?.let { add(text(R.string.detail_access_foreground, time(it, today))) }
+        access.lastAccessBackground?.let { add(text(R.string.detail_access_background, time(it, today))) }
+        access.lastReject?.let { add(text(R.string.detail_access_reject, time(it, today))) }
     }
 
     /** 写在"没有对应权限的访问"那几行的第一行。 */
@@ -175,9 +181,10 @@ class DetailText(private val resources: Resources) {
     /**
      * 一条依据写成一句话。
      *
+     * @param today 今天是哪一天，时间按离它多远来写（见 [time]）。
      * @param installerLabel 安装来源那个应用的名称。不知道时传 null，句子里写包名。
      */
-    fun evidence(evidence: Evidence, installerLabel: String? = null): String = when (evidence) {
+    fun evidence(evidence: Evidence, today: Long, installerLabel: String? = null): String = when (evidence) {
         is Evidence.KnownCollector -> text(R.string.evidence_known_collector, evidence.what, evidence.basis)
         Evidence.NoLauncherIcon -> text(R.string.evidence_no_launcher)
         is Evidence.GrantedPermission -> {
@@ -185,11 +192,11 @@ class DetailText(private val resources: Resources) {
             if (seen == null) {
                 text(R.string.evidence_granted, permission(evidence.permission))
             } else {
-                text(R.string.evidence_granted_seen, permission(evidence.permission), time(seen))
+                text(R.string.evidence_granted_seen, permission(evidence.permission), time(seen, today))
             }
         }
-        is Evidence.DeniedPermission -> text(R.string.evidence_denied, permission(evidence.permission), time(evidence.deniedSince))
-        is Evidence.Access -> access(evidence)
+        is Evidence.DeniedPermission -> text(R.string.evidence_denied, permission(evidence.permission), time(evidence.deniedSince, today))
+        is Evidence.Access -> access(evidence, today)
         is Evidence.Special -> text(R.string.evidence_special, special(evidence.type))
         is Evidence.Traffic -> days(
             if (evidence.backgroundOnly) R.plurals.evidence_traffic_background else R.plurals.evidence_traffic,
@@ -209,11 +216,11 @@ class DetailText(private val resources: Resources) {
             if (last == null) {
                 days(R.plurals.evidence_not_used, evidence.windowDays, evidence.windowDays)
             } else {
-                days(R.plurals.evidence_not_used_since, evidence.windowDays, evidence.windowDays, time(last))
+                days(R.plurals.evidence_not_used_since, evidence.windowDays, evidence.windowDays, time(last, today))
             }
         }
         // 句子里不写签名摘要: 一串十六进制对多数人没有意义。新旧摘要都在"技术信息"里。
-        is Evidence.SignatureChange -> text(R.string.evidence_signature, time(evidence.seenAt))
+        is Evidence.SignatureChange -> text(R.string.evidence_signature, time(evidence.seenAt, today))
         is Evidence.Installer -> {
             val by = installerLabel ?: evidence.packageName
             if (by == null) text(R.string.evidence_installer_unknown) else text(R.string.evidence_installer, by)
@@ -222,8 +229,8 @@ class DetailText(private val resources: Resources) {
     }
 
     /** 一次访问写成一句话。发短信和读剪贴板各有自己的说法: 套"用了某类数据"的句式读起来不通。 */
-    private fun access(evidence: Evidence.Access): String {
-        val time = time(evidence.time)
+    private fun access(evidence: Evidence.Access, today: Long): String {
+        val time = time(evidence.time, today)
         return when (evidence.op) {
             OpCatalog.SEND_SMS -> text(if (evidence.background) R.string.evidence_sms_background else R.string.evidence_sms_foreground, time)
             OpCatalog.READ_CLIPBOARD ->

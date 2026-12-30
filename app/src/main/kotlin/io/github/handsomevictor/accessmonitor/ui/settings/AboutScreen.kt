@@ -54,10 +54,9 @@ fun AboutScreen(version: String?, onBack: () -> Unit, onOpenSource: () -> Unit) 
                 summary = version ?: stringResource(R.string.about_version_unknown),
                 position = GroupPosition.FIRST,
             )
+            // 只写去哪里看，不把整个地址摆出来: 一长串地址字体一大就占好几行，也没有人会照着它输入。
             ListRow(
                 title = stringResource(R.string.about_source),
-                // 整个地址原样显示。不在代码里拆协议头: 联网主机的检查（T-HOSTS）不允许把协议头和主机分开处理。
-                summary = stringResource(R.string.about_source_url),
                 position = GroupPosition.MIDDLE,
                 trailing = { Icon(AppIcons.OpenExternal, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 onClick = onOpenSource,

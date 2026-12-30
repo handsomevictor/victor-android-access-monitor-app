@@ -45,6 +45,16 @@ class SnapshotNotifier(context: Context) : NoticePoster {
         manager?.createNotificationChannel(channel)
     }
 
+    /**
+     * 系统设置里这一类通知是不是开着。用户可以只关掉这一类，而不收回整个通知权限；设置页要分得清这两种情况。
+     * 问不到（没有通知服务）时是 null: 不知道，不说成"关着"。类别还没建出来的算开着: 建的时候默认就是开的。
+     */
+    fun channelOn(): Boolean? {
+        val manager = manager ?: return null
+        val channel = manager.getNotificationChannel(CHANNEL_ID) ?: return true
+        return channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
     override fun ready(): Boolean {
         val manager = manager ?: return false
         if (!manager.areNotificationsEnabled()) return false

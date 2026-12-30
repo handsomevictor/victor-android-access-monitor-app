@@ -80,6 +80,9 @@ data class AppsUiState(
     val refreshing: Boolean = false,
     val refreshFailed: Boolean = false,
 
+    /** 上一次读到已装的 App 是什么时候。从来没有读到过时是 null。读不到时用它说明现在显示的是哪一次的结果。 */
+    val appsLastOk: Long? = null,
+
     /** 算这一屏内容时的时间，用来显示"多久以前"。 */
     val now: Long = 0,
 )
@@ -132,6 +135,7 @@ class AppsViewModel(
             unreadable = unreadable(sources),
             refreshing = refresh.running,
             refreshFailed = refresh.failed,
+            appsLastOk = sources[Sources.PACKAGES]?.lastOk,
             now = now,
         )
     }.combine(banner) { content, missing -> content.copy(missingGrants = missing) }

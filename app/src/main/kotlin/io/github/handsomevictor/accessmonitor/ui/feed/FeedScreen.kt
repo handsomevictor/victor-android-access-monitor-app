@@ -1,6 +1,5 @@
 package io.github.handsomevictor.accessmonitor.ui.feed
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,8 +50,8 @@ import androidx.compose.ui.unit.dp
 import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.core.feed.FeedChange
 import io.github.handsomevictor.accessmonitor.core.feed.FeedKind
-import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.ui.TestTags
+import io.github.handsomevictor.accessmonitor.ui.components.AppsUnreadNotice
 import io.github.handsomevictor.accessmonitor.ui.components.EmptyPage
 import io.github.handsomevictor.accessmonitor.ui.components.ErrorLine
 import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
@@ -63,7 +62,7 @@ import io.github.handsomevictor.accessmonitor.ui.components.SectionTitle
 import io.github.handsomevictor.accessmonitor.ui.components.SeverityBadge
 import io.github.handsomevictor.accessmonitor.ui.components.SkeletonList
 import io.github.handsomevictor.accessmonitor.ui.components.Tag
-import io.github.handsomevictor.accessmonitor.ui.components.UnreadableNote
+import io.github.handsomevictor.accessmonitor.ui.components.WhenText
 import io.github.handsomevictor.accessmonitor.ui.components.isLargeText
 import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
 import io.github.handsomevictor.accessmonitor.ui.components.scaledIconSize
@@ -128,17 +127,25 @@ fun FeedScreen(state: FeedUiState, actions: FeedActions, initialPicker: Boolean 
     }
 }
 
-/** 列表上面的说明: 读不到已装的 App（发现不了变化）、刷新失败。 */
+/**
+ * 列表上面的说明: 这次没读到已装的 App（发现不了变化），或者刷新失败。
+ *
+ * 两件事同时有时只说前一件: 它自己带着"重试"，再多一句"刷新失败"是把同一件事说两遍。
+ */
 @Composable
 private fun Notes(state: FeedUiState, onRefresh: () -> Unit) {
-    val unreadable = state.unreadable
-    if (unreadable != null) {
-        UnreadableNote(
-            text = stringResource(R.string.unreadable_apps, stringResource(unreadable.text)),
-            modifier = Modifier.pageWidth().padding(vertical = Spacing.xs),
+    if (state.unreadable != null) {
+        val resources = LocalResources.current
+        val text = remember(resources) { WhenText(resources) }
+        val lastOk = state.appsLastOk
+        AppsUnreadNotice(
+            lastOk = remember(lastOk, state.today, text) { lastOk?.let { text.moment(it, state.today) } },
+            onRetry = onRefresh,
+            modifier = Modifier.pageWidth().padding(start = Spacing.l, top = Spacing.xs, end = Spacing.xs, bottom = Spacing.xs),
         )
+    } else if (state.refreshFailed) {
+        ErrorLine(text = stringResource(R.string.refresh_failed), onRetry = onRefresh)
     }
-    if (state.refreshFailed) ErrorLine(text = stringResource(R.string.refresh_failed), onRetry = onRefresh)
 }
 
 /** 没有一条可显示时的整页说明。 */
@@ -348,10 +355,3 @@ private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = Spacing.l))
     }
 }
-
-private val Reading.Reason.text: Int
-    @StringRes get() = when (this) {
-        Reading.Reason.NOT_GRANTED -> R.string.diag_reason_not_granted
-        Reading.Reason.FAILED -> R.string.diag_reason_failed
-        Reading.Reason.UNSUPPORTED -> R.string.diag_reason_unsupported
-    }

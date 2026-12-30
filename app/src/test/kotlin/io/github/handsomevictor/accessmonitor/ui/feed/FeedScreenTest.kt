@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -86,8 +87,9 @@ class FeedScreenTest {
 
         list().performScrollToNode(hasText("Yesterday") and isHeading())
         composeRule.onNode(hasText("Yesterday") and isHeading()).assertIsDisplayed()
-        list().performScrollToNode(hasText("Wednesday, June 10, 2026") and isHeading())
-        composeRule.onNode(hasText("Wednesday, June 10, 2026") and isHeading()).assertIsDisplayed()
+        // 今年的不带年份。
+        list().performScrollToNode(hasText("Wednesday, June 10") and isHeading())
+        composeRule.onNode(hasText("Wednesday, June 10") and isHeading()).assertIsDisplayed()
     }
 
     @Test
@@ -274,17 +276,42 @@ class FeedScreenTest {
 
     @Test
     fun `读不到已装的应用、刷新失败 - 写在最上面；重试会刷新`() {
-        show(FeedSamples.state(unreadable = Reading.Reason.FAILED, refreshFailed = true))
-        composeRule.onNodeWithText("Can't read the list of apps: reading failed").assertIsDisplayed()
-        composeRule.onNodeWithText("Couldn't refresh.").assertIsDisplayed()
+        show(FeedSamples.state(unreadable = Reading.Reason.FAILED, appsLastOk = FeedSamples.NOW - 3 * 3_600_000L, refreshFailed = true))
+        // 只说一处: 标题、上次检查的时间、一个重试。不再另写一句"刷新失败"。
+        composeRule.onNode(hasText("Couldn't read the app list this time") and isHeading()).assertIsDisplayed()
+        composeRule.onNodeWithText("Showing results from the last check (today at 9:00", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Couldn't refresh.").assertDoesNotExist()
         composeRule.onNodeWithText("Try again").performClick()
         assertEquals(listOf("refresh"), events)
     }
 
     @Test
+    fun `应用列表读得到、只是刷新失败 - 照常写刷新失败，带重试`() {
+        show(FeedSamples.state(refreshFailed = true))
+        composeRule.onNodeWithText("Couldn't refresh.").assertIsDisplayed()
+        composeRule.onNodeWithText("Couldn't read the app list this time").assertDoesNotExist()
+        composeRule.onNodeWithText("Try again").performClick()
+        assertEquals(listOf("refresh"), events)
+    }
+
+    @Test
+    fun `有对应提示的变化带着那条提示的级别；没有的不带`() {
+        show(FeedSamples.state(days = listOf(FeedSamples.yesterday)))
+        val on = composeRule.onNode(hasText("Example Chat") and hasText("Turned on: Accessibility service", substring = true) and hasClickAction())
+        on.assert(hasText("Medium"))
+        // 撤销权限没有对应的提示。
+        val revoked = hasText("Example Chat") and hasText("No longer granted", substring = true) and hasClickAction()
+        list().performScrollToNode(revoked)
+        composeRule.onNode(revoked and hasText("Medium")).assertDoesNotExist()
+        composeRule.onNode(revoked and hasText("High")).assertDoesNotExist()
+    }
+
+    @Test
     fun `没有变化时读不到也照样说出来`() {
         show(FeedSamples.state(days = emptyList(), unreadable = Reading.Reason.NOT_GRANTED))
-        composeRule.onNodeWithText("Can't read the list of apps: not authorized").assertIsDisplayed()
+        // 一次都没读成过: 没有"上次检查"可说。
+        composeRule.onNodeWithText("Couldn't read the app list this time").assertIsDisplayed()
+        composeRule.onNodeWithText("Showing results from the last check", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("No changes yet").assertIsDisplayed()
     }
 

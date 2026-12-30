@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
             update = updateRow(),
             exportData = container.userData::export,
             clearData = container.userData::clear,
+            noticeChannel = container::noticeChannelOn,
         )
     }
     private val updateViewModel: UpdateViewModel by viewModels {

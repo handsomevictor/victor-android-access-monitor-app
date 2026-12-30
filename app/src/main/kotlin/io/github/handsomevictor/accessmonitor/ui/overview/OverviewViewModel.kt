@@ -18,6 +18,7 @@ import io.github.handsomevictor.accessmonitor.core.model.DataCategory
 import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.model.RuleId
 import io.github.handsomevictor.accessmonitor.core.model.Severity
+import io.github.handsomevictor.accessmonitor.core.overview.AlertEntry
 import io.github.handsomevictor.accessmonitor.core.overview.Overview
 import io.github.handsomevictor.accessmonitor.core.overview.TrafficRange
 import io.github.handsomevictor.accessmonitor.core.overview.UidTraffic
@@ -107,12 +108,19 @@ data class OverviewUiState(
     /** 已装的 App 现在读不到的原因。读得到时是 null。 */
     val appsUnreadable: Reading.Reason? = null,
 
-    /** 要显示的那几条提示（没展开时最多 `Overview.ALERT_LIMIT` 条）。 */
+    /** 上一次读到已装的 App 是什么时候。从来没有读到过时是 null。读不到时用它说明现在显示的是哪一次的结果。 */
+    val appsLastOk: Long? = null,
+
+    /** 要显示的那几条需要关注的提示: 只有高和中（没展开时最多 `Overview.ALERT_LIMIT` 条）。 */
     val alerts: List<AlertRowUi> = emptyList(),
 
-    /** 一共有几条要提示的提示。 */
+    /** 需要关注的提示一共有几条。 */
     val alertCount: Int = 0,
     val alertsExpanded: Boolean = false,
+
+    /** 知道就行的提示（低和信息），全部。默认收着，[notedExpanded] 时才列出来。 */
+    val noted: List<AlertRowUi> = emptyList(),
+    val notedExpanded: Boolean = false,
 
     /** 访问记录现在读不到的原因。读不到时 [access] 是空的: 不拿旧数据当成"最近 24 小时"。 */
     val accessUnreadable: Reading.Reason? = null,
@@ -162,6 +170,7 @@ class OverviewViewModel(
 
     private val range = MutableStateFlow(OverviewUiState.DEFAULT_RANGE)
     private val expanded = MutableStateFlow(false)
+    private val notedExpanded = MutableStateFlow(false)
 
     /** 数据库里的东西（流量和变化记录另外读）。 */
     private data class Stored(
@@ -176,7 +185,13 @@ class OverviewViewModel(
     private data class Traffic(val range: TrafficRange, val since: Long, val rows: List<UidTraffic>, val recordedSince: Long?)
 
     /** 用户在页面上选的，加上页面外面来的状态。 */
-    private data class Controls(val expanded: Boolean, val refreshing: Boolean, val refreshFailed: Boolean, val missing: MissingGrants?)
+    private data class Controls(
+        val expanded: Boolean,
+        val notedExpanded: Boolean,
+        val refreshing: Boolean,
+        val refreshFailed: Boolean,
+        val missing: MissingGrants?,
+    )
 
     private val stored = combine(
         repository.appList(),
@@ -198,8 +213,8 @@ class OverviewViewModel(
 
     private val recent = repository.feed(FEED_ROWS).map { items -> items.map { RecordedChange(it.id, it.time, it.event) } }
 
-    private val controls = combine(expanded, refresher.state, grants.state) { expanded, refresh, current ->
-        Controls(expanded, refresh.running, refresh.failed, MissingGrants.of(current))
+    private val controls = combine(expanded, notedExpanded, refresher.state, grants.state) { expanded, noted, refresh, current ->
+        Controls(expanded, noted, refresh.running, refresh.failed, MissingGrants.of(current))
     }
 
     val state: StateFlow<OverviewUiState> = combine(stored, traffic, recent, controls) { stored, traffic, recent, controls ->
@@ -209,7 +224,8 @@ class OverviewViewModel(
         val accessUnreadable = unreadable(stored.sources, Sources.APP_OPS)
         val trafficUnreadable = unreadable(stored.sources, Sources.NET)
         val trusted = stored.findings.filter { it.trusted }.mapTo(HashSet()) { Trust(it.finding.packageName, it.finding.rule) }
-        val alerts = Overview.alerts(stored.findings.map { it.finding }, trusted, stored.items, names)
+        val alerts = Overview.groups(Overview.alerts(stored.findings.map { it.finding }, trusted, stored.items, names)) { it.finding.severity }
+        val packages = stored.sources[Sources.PACKAGES]
         val known = FeedEntries.records(recent)
         OverviewUiState(
             loading = false,
@@ -219,12 +235,13 @@ class OverviewViewModel(
             today = FeedEntries.dayOf(now, zone),
             appCount = stored.items.size,
             missingGrants = controls.missing,
-            appsUnreadable = stored.sources[Sources.PACKAGES]?.unavailable?.reason,
-            alerts = Overview.visible(alerts, controls.expanded).map { entry ->
-                AlertRowUi(entry.app.packageName, entry.app.displayName, entry.app.versionCode, entry.finding.rule, entry.finding.severity)
-            },
-            alertCount = alerts.size,
+            appsUnreadable = packages?.unavailable?.reason,
+            appsLastOk = packages?.lastOk,
+            alerts = Overview.visible(alerts.attention, controls.expanded).map(::alertRow),
+            alertCount = alerts.attention.size,
             alertsExpanded = controls.expanded,
+            noted = alerts.noted.map(::alertRow),
+            notedExpanded = controls.notedExpanded,
             accessUnreadable = accessUnreadable,
             access = if (accessUnreadable != null) {
                 emptyList()
@@ -257,6 +274,12 @@ class OverviewViewModel(
 
     /** "需要关注"展开看全部，或者收回去。 */
     fun toggleAlerts() = expanded.update { !it }
+
+    /** "其他（知道就行）"那一组展开或者收回去。 */
+    fun toggleNoted() = notedExpanded.update { !it }
+
+    private fun alertRow(entry: AlertEntry): AlertRowUi =
+        AlertRowUi(entry.app.packageName, entry.app.displayName, entry.app.versionCode, entry.finding.rule, entry.finding.severity)
 
     fun refresh() = refresher.manual()
 

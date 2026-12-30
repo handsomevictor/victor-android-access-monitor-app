@@ -30,6 +30,37 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
+ * 现在为什么发不出通知。几个原因同时成立时只说最先要处理的那一个（排在前面的先处理）:
+ * 权限没给时，别的开着也没用；权限给了、这一类被关了，同理；最后才轮到自动检查。
+ */
+enum class NotifyBlock {
+    /** 系统里没有允许本 App 发通知。 */
+    PERMISSION,
+
+    /** 允许了，但系统设置里把本 App 的这一类通知关掉了。 */
+    CHANNEL,
+
+    /** 自动检查关着: 通知只在自动检查跑完时发，所以不会有。 */
+    CHECKS_OFF,
+    ;
+
+    companion object {
+        /**
+         * @param grants 本 App 的授权。null 是还不知道。
+         * @param channelOn 这一类通知在系统里是不是开着。null 是还不知道。
+         * @param settings 用户的设置。null 是还没读出来。
+         * @return 发得出去、或者还不知道发不发得出去时是 null: 不知道的时候不说"发不出"。
+         */
+        fun of(grants: Grants?, channelOn: Boolean?, settings: UserSettings?): NotifyBlock? = when {
+            grants?.notifications == false -> PERMISSION
+            channelOn == false -> CHANNEL
+            settings?.snapshotEnabled == false -> CHECKS_OFF
+            else -> null
+        }
+    }
+}
+
+/**
  * 设置页要显示的全部内容。每一项的 null 都是"还没读出来"，界面上写"正在查看"，不写成默认值。
  */
 @Immutable
@@ -38,6 +69,9 @@ data class SettingsUiState(
 
     /** 本 App 自己的三项授权现在有没有。 */
     val grants: Grants? = null,
+
+    /** 系统设置里本 App 的那一类通知是不是开着。null 是还不知道。 */
+    val noticeChannelOn: Boolean? = null,
 
     /** 数据库占多少字节。 */
     val storageBytes: Long? = null,
@@ -56,7 +90,10 @@ data class SettingsUiState(
 
     /** 清除全部数据进行到哪了。 */
     val clear: ClearStatus = ClearStatus.IDLE,
-)
+) {
+    /** 现在发不出通知的原因。发得出去（或者还不知道）时是 null。 */
+    val notifyBlock: NotifyBlock? get() = NotifyBlock.of(grants, noticeChannelOn, settings)
+}
 
 /** "导出数据"那一行现在的状态。结果一直留在那一行上，直到下一次导出或离开设置页。 */
 @Immutable
@@ -93,6 +130,7 @@ data class UpdateRow(val current: String?, val available: String?)
  * @param update "更新"那一行。一直是 null 就是这个版本没有应用内更新。
  * @param exportData 把全部数据导出到用户选的位置。自己负责放到后台线程。
  * @param clearData 清除全部监控数据，返回成没成功。自己负责放到后台线程。
+ * @param noticeChannel 系统设置里本 App 的那一类通知是不是开着（null: 问不到）。自己负责放到后台线程。
  */
 // 整个 App 只有一个，不会被换掉；对外只有不会变的 Flow 和方法。标成稳定，界面拿着它不会因此多重画。
 @Stable
@@ -106,12 +144,14 @@ class SettingsViewModel(
     update: Flow<UpdateRow?> = flowOf(null),
     private val exportData: suspend (ExportTarget) -> ExportResult,
     private val clearData: suspend () -> Boolean,
+    private val noticeChannel: suspend () -> Boolean? = { null },
 ) : ViewModel() {
 
     private val storageBytes = MutableStateFlow<Long?>(null)
     private val selectedLanguage = MutableStateFlow<AppLanguage?>(null)
     private val exportStatus = MutableStateFlow<ExportStatus>(ExportStatus.Idle)
     private val clearStatus = MutableStateFlow(ClearStatus.IDLE)
+    private val channelOn = MutableStateFlow<Boolean?>(null)
 
     /** 信任列表。null 是还没读出来。 */
     val trusted: StateFlow<List<TrustedRule>?> =
@@ -123,6 +163,7 @@ class SettingsViewModel(
         }.combine(update) { state, row -> state.copy(update = row) }
             .combine(exportStatus) { state, status -> state.copy(export = status) }
             .combine(clearStatus) { state, status -> state.copy(clear = status) }
+            .combine(channelOn) { state, on -> state.copy(noticeChannelOn = on) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), SettingsUiState())
 
     /** 设置页出现时调用: 看一次数据库现在有多大。 */
@@ -132,6 +173,19 @@ class SettingsViewModel(
                 storageBytes.value = storage()
             } catch (_: IOException) {
                 // 看不了就保持原样（"正在查看"或上一次的值），不让页面崩。
+            }
+        }
+    }
+
+    /**
+     * 设置页出现时调用: 看一次系统设置里这一类通知是不是开着（用户可能刚从系统设置回来）。不是一直盯着的。
+     */
+    fun refreshNoticeChannel() {
+        val _ = viewModelScope.launch {
+            try {
+                channelOn.value = noticeChannel()
+            } catch (_: RuntimeException) {
+                // 系统调用失败: 保持原来的值，下次再看。
             }
         }
     }
@@ -220,8 +274,9 @@ class SettingsViewModel(
             update: Flow<UpdateRow?> = flowOf(null),
             exportData: suspend (ExportTarget) -> ExportResult,
             clearData: suspend () -> Boolean,
+            noticeChannel: suspend () -> Boolean? = { null },
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { SettingsViewModel(store, grants, trusts, storage, setTrusted, language, update, exportData, clearData) }
+            initializer { SettingsViewModel(store, grants, trusts, storage, setTrusted, language, update, exportData, clearData, noticeChannel) }
         }
     }
 }

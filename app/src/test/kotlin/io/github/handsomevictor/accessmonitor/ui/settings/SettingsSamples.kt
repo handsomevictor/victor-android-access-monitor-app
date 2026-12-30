@@ -25,13 +25,21 @@ internal object SettingsSamples {
     const val CHAT = "com.example.chat"
     const val MAPS = "com.example.maps"
 
-    /** 本 App 已经没有记录的包（卸载很久了）。 */
+    /** 本 App 已经没有记录的包（卸载很久了），变化记录里也找不到它的名称。 */
     const val GONE = "com.example.gone"
+
+    /** 已经卸载、记录清掉了，但变化记录里还留着卸载前的名称。 */
+    const val OLD = "com.example.old"
+
+    /** 刚卸载不久，记录还在: 详情页还打得开。 */
+    const val RECENT = "com.example.recent"
 
     val trusted: List<TrustedRule> = listOf(
         TrustedRule(CHAT, RuleId.R01, since = 1, app = app(CHAT, "Chat")),
         TrustedRule(CHAT, RuleId.R17, since = 2, app = app(CHAT, "Chat")),
-        TrustedRule(GONE, RuleId.R17, since = 3, app = null),
+        TrustedRule(GONE, RuleId.R17, since = 3, app = null, removed = true),
         TrustedRule(MAPS, RuleId.R15, since = 4, app = app(MAPS, "Maps")),
+        TrustedRule(OLD, RuleId.R01, since = 5, app = app(OLD, "Old Notes"), removed = true, recorded = false),
+        TrustedRule(RECENT, RuleId.R15, since = 6, app = app(RECENT, "Recent Game"), removed = true),
     )
 }

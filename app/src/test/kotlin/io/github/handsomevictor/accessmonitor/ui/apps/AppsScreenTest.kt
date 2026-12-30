@@ -86,10 +86,10 @@ class AppsScreenTest {
         show(AppsSamples.state())
         composeRule.onNodeWithText("6 apps").assertIsDisplayed()
         composeRule.onNodeWithText("Example Maps").assertIsDisplayed()
-        composeRule.onNodeWithText("Can access: Location, Camera · 120 MB in the background over 7 days").assertIsDisplayed()
+        composeRule.onNodeWithText("Can access: Location, Camera · 120\u00a0MB in the background over 7 days").assertIsDisplayed()
         composeRule.onNodeWithText("High").assertIsDisplayed()
-        composeRule.onNodeWithText("Can access: Camera, Microphone, Contacts, +2 · 3.4 MB in the background over 7 days").assertIsDisplayed()
-        composeRule.onNodeWithText("1.2 GB in the background over 7 days (combined with other apps; the phone can't split it)").assertIsDisplayed()
+        composeRule.onNodeWithText("Can access: Camera, Microphone, Contacts, +2 · 3.4\u00a0MB in the background over 7 days").assertIsDisplayed()
+        composeRule.onNodeWithText("1.2\u00a0GB in the background over 7 days (combined with other apps; the phone can't split it)").assertIsDisplayed()
     }
 
     @Test
@@ -207,7 +207,25 @@ class AppsScreenTest {
         )
         composeRule.onNodeWithText("Can't read recent access: not authorized").assertIsDisplayed()
         composeRule.onNodeWithText("Can't read data usage: not supported on this system").assertIsDisplayed()
-        composeRule.onNodeWithText("Can't read the list of apps: reading failed").assertIsDisplayed()
+        // 应用列表读不到不写成这样的一句: 它有自己的一处说明。从没读成过的，不写"上次检查"。
+        composeRule.onNodeWithText("Couldn't read the app list this time").assertIsDisplayed()
+        composeRule.onNodeWithText("Showing results from the last check", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `这次没读到应用列表 - 只说一处 - 标题、上次检查的时间、重试；不再另写刷新失败`() {
+        show(
+            AppsSamples.state(
+                unreadable = listOf(UnreadableUi(UnreadableKind.APPS, Reading.Reason.FAILED)),
+                appsLastOk = AppsSamples.NOW - 3 * 3_600_000L,
+                refreshFailed = true,
+            ),
+        )
+        composeRule.onNodeWithText("Couldn't read the app list this time").assertIsDisplayed()
+        composeRule.onNodeWithText("Showing results from the last check (today at 9:00", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Couldn't refresh.").assertDoesNotExist()
+        composeRule.onNodeWithText("Try again").performClick()
+        assertEquals(listOf("refresh"), events)
     }
 
     @Test
@@ -340,7 +358,7 @@ class AppsScreenTest {
         // 流量读不到是因为读取时出错，不是没授权: 横幅没说这个，要写。
         composeRule.onNodeWithText("Can't read data usage: reading failed").assertIsDisplayed()
         // 应用列表不归横幅管。
-        composeRule.onNodeWithText("Can't read the list of apps: not authorized").assertIsDisplayed()
+        composeRule.onNodeWithText("Couldn't read the app list this time").assertIsDisplayed()
     }
 
     @Test

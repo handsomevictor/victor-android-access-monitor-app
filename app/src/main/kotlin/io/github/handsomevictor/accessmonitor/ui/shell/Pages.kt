@@ -104,6 +104,7 @@ fun OverviewPage(
             onSettings = nav.openSettings,
             onOpenApp = nav.openApp,
             onToggleAlerts = viewModel::toggleAlerts,
+            onToggleNoted = viewModel::toggleNoted,
             onShowAccessed = { category ->
                 onShowAccessed(category)
                 nav.openTab(Route.Apps)
@@ -346,6 +347,7 @@ fun SettingsPage(viewModel: SettingsViewModel, nav: ShellNav) {
     LifecycleResumeEffect(viewModel) {
         viewModel.refreshStorage()
         viewModel.refreshLanguage()
+        viewModel.refreshNoticeChannel()
         onPauseOrDispose { }
     }
     val context = LocalContext.current
@@ -353,7 +355,7 @@ fun SettingsPage(viewModel: SettingsViewModel, nav: ShellNav) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(UserData.MIME_TYPE)) { uri ->
         if (uri != null) viewModel.export(DocumentTarget(context.applicationContext.contentResolver, uri))
     }
-    val actions = remember(viewModel, nav, picker) {
+    val actions = remember(viewModel, nav, picker, context) {
         SettingsActions(
             onBack = nav.back,
             onGrant = nav.openOnboarding,
@@ -364,6 +366,7 @@ fun SettingsPage(viewModel: SettingsViewModel, nav: ShellNav) {
             onLanguage = viewModel::setLanguage,
             onDynamicColor = viewModel::setDynamicColor,
             onNotifications = viewModel::setNotificationsEnabled,
+            onNotificationSettings = { openNotificationSettings(context) },
             onNoticeKind = viewModel::setNoticeKind,
             onExport = {
                 try {

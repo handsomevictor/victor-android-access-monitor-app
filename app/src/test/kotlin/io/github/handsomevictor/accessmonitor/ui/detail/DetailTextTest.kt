@@ -32,6 +32,7 @@ class DetailTextTest {
 
     private val zone = TimeZone.getDefault()
     private val p = "android.permission."
+    private val today = NOW / DAY
     private lateinit var text: DetailText
 
     @Before
@@ -134,40 +135,41 @@ class DetailTextTest {
 
     @Test
     fun `权限的状态 - 授予情况和访问记录各占一行`() {
-        assertEquals("Granted\nNo use on record", text.permissionStatus(line(true), accessReadable = true))
-        assertEquals("Not granted\nNo use on record", text.permissionStatus(line(false), accessReadable = true))
+        assertEquals("Granted\nNo use on record", text.permissionStatus(line(true), accessReadable = true, today = today))
+        assertEquals("Not granted\nNo use on record", text.permissionStatus(line(false), accessReadable = true, today = today))
         assertEquals(
-            "Granted · only while in use\nLast use while you were using it: Jun 15, 2026, 11:00 AM",
-            text.permissionStatus(line(true, OpAccess(OpMode.FOREGROUND, lastAccessForeground = NOW - HOUR)), accessReadable = true).plain(),
+            "Granted · only while in use\nLast use while you were using it: today at 11:00 AM",
+            text.permissionStatus(line(true, OpAccess(OpMode.FOREGROUND, lastAccessForeground = NOW - HOUR)), accessReadable = true, today = today).plain(),
         )
         assertEquals(
-            "Not granted (seen off since Jun 14, 2026, 12:00 PM)\n" +
-                "Last use in the background: Jun 15, 2026, 9:00 AM\n" +
-                "Last blocked by the system: Jun 15, 2026, 10:00 AM",
+            "Not granted (seen off since yesterday at 12:00 PM)\n" +
+                "Last use in the background: today at 9:00 AM\n" +
+                "Last blocked by the system: today at 10:00 AM",
             text.permissionStatus(
                 line(false, OpAccess(OpMode.IGNORED, lastAccessBackground = NOW - 3 * HOUR, lastReject = NOW - 2 * HOUR), deniedSince = NOW - DAY),
                 accessReadable = true,
+                today = today,
             ).plain(),
         )
     }
 
     @Test
     fun `读不到访问记录时 - 不写没有访问记录`() {
-        assertEquals("Granted", text.permissionStatus(line(true), accessReadable = false))
+        assertEquals("Granted", text.permissionStatus(line(true), accessReadable = false, today = today))
     }
 
     @Test
     fun `没有对应操作的权限 - 只写授予情况`() {
-        assertEquals("Granted", text.permissionStatus(line(true, permission = p + "ACCESS_BACKGROUND_LOCATION"), accessReadable = true))
+        assertEquals("Granted", text.permissionStatus(line(true, permission = p + "ACCESS_BACKGROUND_LOCATION"), accessReadable = true, today = today))
     }
 
     @Test
     fun `正在使用的写在最前面`() {
         assertEquals(
-            listOf("In use right now", "Last use while you were using it: Jun 15, 2026, 12:00 PM"),
-            text.accessLines(OpAccess(OpMode.ALLOWED, lastAccessForeground = NOW, running = true)).map { it.plain() },
+            listOf("In use right now", "Last use while you were using it: today at 12:00 PM"),
+            text.accessLines(OpAccess(OpMode.ALLOWED, lastAccessForeground = NOW, running = true), today).map { it.plain() },
         )
-        assertEquals(emptyList<String>(), text.accessLines(OpAccess(OpMode.DEFAULT)))
+        assertEquals(emptyList<String>(), text.accessLines(OpAccess(OpMode.DEFAULT), today))
     }
 
     @Test
@@ -210,39 +212,39 @@ class DetailTextTest {
             Evidence.NoLauncherIcon to "It has no home-screen icon",
             Evidence.GrantedPermission(p + "CAMERA", null) to "Camera permission is on",
             Evidence.GrantedPermission(p + "INTERNET", null) to "Network access permission is on",
-            Evidence.GrantedPermission(p + "CAMERA", NOW) to "Camera permission is on (first seen on Jun 15, 2026, 12:00 PM)",
-            Evidence.DeniedPermission(p + "CAMERA", NOW) to "Camera permission is off (off since Jun 15, 2026, 12:00 PM)",
-            Evidence.Access(OpCatalog.CAMERA, NOW, background = true) to "Used camera in the background on Jun 15, 2026, 12:00 PM",
+            Evidence.GrantedPermission(p + "CAMERA", NOW) to "Camera permission is on (first seen today at 12:00 PM)",
+            Evidence.DeniedPermission(p + "CAMERA", NOW) to "Camera permission is off (off since today at 12:00 PM)",
+            Evidence.Access(OpCatalog.CAMERA, NOW, background = true) to "Used camera in the background, today at 12:00 PM",
             Evidence.Access(OpCatalog.RECORD_AUDIO, NOW, background = false) to
-                "Used microphone while you were using the app, on Jun 15, 2026, 12:00 PM",
+                "Used microphone while you were using the app, today at 12:00 PM",
             // 句子里说到哪一类数据就够了，不分精确还是大致。
-            Evidence.Access(OpCatalog.FINE_LOCATION, NOW, background = true) to "Used location in the background on Jun 15, 2026, 12:00 PM",
+            Evidence.Access(OpCatalog.FINE_LOCATION, NOW, background = true) to "Used location in the background, today at 12:00 PM",
             // 缩写不改成小写。
-            Evidence.Access(OpCatalog.READ_SMS, NOW, background = true) to "Used SMS in the background on Jun 15, 2026, 12:00 PM",
+            Evidence.Access(OpCatalog.READ_SMS, NOW, background = true) to "Used SMS in the background, today at 12:00 PM",
             // 发短信和读剪贴板各有自己的说法。
-            Evidence.Access(OpCatalog.SEND_SMS, NOW, background = true) to "Sent an SMS in the background on Jun 15, 2026, 12:00 PM",
+            Evidence.Access(OpCatalog.SEND_SMS, NOW, background = true) to "Sent an SMS in the background, today at 12:00 PM",
             Evidence.Access(OpCatalog.SEND_SMS, NOW, background = false) to
-                "Sent an SMS while you were using the app, on Jun 15, 2026, 12:00 PM",
-            Evidence.Access(OpCatalog.READ_CLIPBOARD, NOW, background = true) to "Read the clipboard in the background on Jun 15, 2026, 12:00 PM",
+                "Sent an SMS while you were using the app, today at 12:00 PM",
+            Evidence.Access(OpCatalog.READ_CLIPBOARD, NOW, background = true) to "Read the clipboard in the background, today at 12:00 PM",
             Evidence.Access(OpCatalog.READ_CLIPBOARD, NOW, background = false) to
-                "Read the clipboard while you were using the app, on Jun 15, 2026, 12:00 PM",
+                "Read the clipboard while you were using the app, today at 12:00 PM",
             Evidence.Special(SpecialAccessType.ACCESSIBILITY) to "Accessibility service is on",
-            Evidence.Traffic(5_000_000, 7, backgroundOnly = false) to "Used 5.0 MB of data in the last 7 days",
-            Evidence.Traffic(5_000_000, 7, backgroundOnly = true) to "Used 5.0 MB in the background in the last 7 days",
-            Evidence.RegularUpload(6, 7, 2_000_000) to "Sent data out in the background on 6 of the last 7 days, 2.0 MB in total",
+            Evidence.Traffic(5_000_000, 7, backgroundOnly = false) to "Used 5.0\u00a0MB of data in the last 7 days",
+            Evidence.Traffic(5_000_000, 7, backgroundOnly = true) to "Used 5.0\u00a0MB in the background in the last 7 days",
+            Evidence.RegularUpload(6, 7, 2_000_000) to "Sent data out in the background on 6 of the last 7 days, 2.0\u00a0MB in total",
             Evidence.NotUsed(30, null) to "You haven't opened it in the last 30 days",
-            Evidence.NotUsed(30, NOW) to "You haven't opened it in the last 30 days (last opened Jun 15, 2026, 12:00 PM)",
+            Evidence.NotUsed(30, NOW) to "You haven't opened it in the last 30 days (last opened today at 12:00 PM)",
             // 签名摘要不写进句子里。
             Evidence.SignatureChange(setOf("aabbccddeeff00112233"), setOf("ffeeddccbbaa99887766"), NOW) to
-                "The signature was replaced: the old and the new one have no signer in common (noticed Jun 15, 2026, 12:00 PM). " +
+                "The signature was replaced: the old and the new one have no signer in common (noticed today at 12:00 PM). " +
                 "Both are listed under Technical details.",
             Evidence.Installer("com.example.store") to "Installed from com.example.store",
             Evidence.Installer(null) to "The system has no record of where it was installed from",
             Evidence.PersistentSystemUid("android.uid.system") to "It shares the core system's identity (android.uid.system) and is always running",
         )
-        for ((evidence, expected) in cases) assertEquals(expected, text.evidence(evidence).plain())
+        for ((evidence, expected) in cases) assertEquals(expected, text.evidence(evidence, today).plain())
         // 知道安装来源那个应用叫什么时，写它的名称，不写包名。
-        assertEquals("Installed from Example Store", text.evidence(Evidence.Installer("com.example.store"), installerLabel = "Example Store"))
+        assertEquals("Installed from Example Store", text.evidence(Evidence.Installer("com.example.store"), today, installerLabel = "Example Store"))
         // 每一种依据都要在上面出现过: 以后加了新的种类，这里会提醒补上。
         val kinds = Evidence::class.java.declaredClasses.filter { Evidence::class.java.isAssignableFrom(it) }.toSet()
         assertEquals(kinds, cases.map { it.first.javaClass }.toSet())
@@ -250,21 +252,30 @@ class DetailTextTest {
     }
 
     @Test
+    fun `依据里的时间 - 昨天、这一周、今年、往年各有各的写法`() {
+        fun used(ago: Long) = text.evidence(Evidence.Access(OpCatalog.CAMERA, NOW - ago, background = true), today).plain()
+        assertEquals("Used camera in the background, yesterday at 12:00 PM", used(DAY))
+        assertEquals("Used camera in the background, Friday at 12:00 PM", used(3 * DAY))
+        assertEquals("Used camera in the background, Jun 8 at 12:00 PM", used(7 * DAY))
+        assertEquals("Used camera in the background, Jun 15, 2025 at 12:00 PM", used(365 * DAY))
+    }
+
+    @Test
     fun `天数是 1 的时候用单数`() {
-        assertEquals("You haven't opened it in the last day", text.evidence(Evidence.NotUsed(1, null)))
-        assertEquals("Used 5.0 MB in the background in the last day", text.evidence(Evidence.Traffic(5_000_000, 1, backgroundOnly = true)))
+        assertEquals("You haven't opened it in the last day", text.evidence(Evidence.NotUsed(1, null), today))
+        assertEquals("Used 5.0\u00a0MB in the background in the last day", text.evidence(Evidence.Traffic(5_000_000, 1, backgroundOnly = true), today))
     }
 
     @Test
     @Config(qualifiers = "zh-rCN")
     fun `中文也写得出来`() {
-        assertEquals("最近 7 天里有 6 天在后台往外发数据，共 2.0 MB", text.evidence(Evidence.RegularUpload(6, 7, 2_000_000)))
-        assertEquals("你最近 30 天没有打开过它", text.evidence(Evidence.NotUsed(30, null)))
-        assertEquals("已授予 · 仅使用期间", text.permissionStatus(line(true, OpAccess(OpMode.FOREGROUND)), accessReadable = false))
-        assertEquals("相机权限是关着的（从 2026年6月15日 12:00 起一直关着）", text.evidence(Evidence.DeniedPermission(p + "CAMERA", NOW)).plain())
-        assertEquals("2026年6月15日 12:00，它在后台用了位置", text.evidence(Evidence.Access(OpCatalog.FINE_LOCATION, NOW, background = true)).plain())
-        assertEquals("2026年6月15日 12:00，它在后台读了剪贴板", text.evidence(Evidence.Access(OpCatalog.READ_CLIPBOARD, NOW, background = true)).plain())
-        assertEquals("从“示例商店”安装", text.evidence(Evidence.Installer("com.example.store"), installerLabel = "示例商店"))
+        assertEquals("最近 7 天里有 6 天在后台往外发数据，共 2.0\u00a0MB", text.evidence(Evidence.RegularUpload(6, 7, 2_000_000), today))
+        assertEquals("你最近 30 天没有打开过它", text.evidence(Evidence.NotUsed(30, null), today))
+        assertEquals("已授予 · 仅使用期间", text.permissionStatus(line(true, OpAccess(OpMode.FOREGROUND)), accessReadable = false, today = today))
+        assertEquals("相机权限是关着的（从 今天 12:00 起一直关着）", text.evidence(Evidence.DeniedPermission(p + "CAMERA", NOW), today).plain())
+        assertEquals("今天 12:00，它在后台用了位置", text.evidence(Evidence.Access(OpCatalog.FINE_LOCATION, NOW, background = true), today).plain())
+        assertEquals("今天 12:00，它在后台读了剪贴板", text.evidence(Evidence.Access(OpCatalog.READ_CLIPBOARD, NOW, background = true), today).plain())
+        assertEquals("从“示例商店”安装", text.evidence(Evidence.Installer("com.example.store"), today, installerLabel = "示例商店"))
         assertEquals("权限关着，却有访问记录", text.rule(RuleId.R19))
         val rules = RuleId.entries.map(text::rule)
         assertEquals(rules.size, rules.toSet().size)

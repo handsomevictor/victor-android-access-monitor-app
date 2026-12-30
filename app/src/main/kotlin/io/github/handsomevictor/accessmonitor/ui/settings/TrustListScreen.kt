@@ -26,6 +26,7 @@ import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
 import io.github.handsomevictor.accessmonitor.ui.components.ListRow
 import io.github.handsomevictor.accessmonitor.ui.components.PageScaffold
 import io.github.handsomevictor.accessmonitor.ui.components.RowIconSize
+import io.github.handsomevictor.accessmonitor.ui.components.Tag
 import io.github.handsomevictor.accessmonitor.ui.components.isLargeText
 import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
 import io.github.handsomevictor.accessmonitor.ui.detail.title
@@ -38,6 +39,8 @@ import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
  * 移除不用确认: 随时可以在那个 App 的详情页里重新标上。
  *
  * @param items null 是还没读出来，这时只有标题，不写"还没有"。
+ * 已经卸载的应用写卸载前的名称（查得到的话），后面标"已卸载": 光摆一个包名，认不出是哪个应用。
+ *
  * @param onOpenApp 点一行: 去那个 App 的详情页。本 App 已经没有记录的 App 点不了。
  */
 @Composable
@@ -71,6 +74,7 @@ fun TrustListScreen(
                         position = GroupPosition.of(index, items.size),
                         summary = rule,
                         leading = { AppIconImage(item.packageName, item.app?.versionCode ?: 0, Modifier.size(RowIconSize)) },
+                        below = if (item.removed) ({ Tag(stringResource(R.string.feed_tag_removed)) }) else null,
                         trailing = {
                             // 每一行的按钮都叫"移除"，读屏软件要知道移除的是哪一项。
                             TextButton(onClick = { onRemove(item.packageName, item.rule) }, modifier = Modifier.semantics { contentDescription = describe }) {
@@ -78,7 +82,7 @@ fun TrustListScreen(
                             }
                         },
                         trailingBelow = isLargeText(),
-                        onClick = if (item.app != null) ({ onOpenApp(item.packageName) }) else null,
+                        onClick = if (item.recorded) ({ onOpenApp(item.packageName) }) else null,
                     )
                 }
                 item(key = "end", contentType = "space") { Spacer(Modifier.height(Spacing.xl)) }

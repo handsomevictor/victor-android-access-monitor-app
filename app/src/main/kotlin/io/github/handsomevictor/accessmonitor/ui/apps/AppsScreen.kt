@@ -67,6 +67,7 @@ import io.github.handsomevictor.accessmonitor.core.model.DataCategory
 import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.ui.TestTags
+import io.github.handsomevictor.accessmonitor.ui.components.AppsUnreadNotice
 import io.github.handsomevictor.accessmonitor.ui.components.EmptyState
 import io.github.handsomevictor.accessmonitor.ui.components.ErrorLine
 import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
@@ -77,6 +78,7 @@ import io.github.handsomevictor.accessmonitor.ui.components.SectionTitle
 import io.github.handsomevictor.accessmonitor.ui.components.SeverityBadge
 import io.github.handsomevictor.accessmonitor.ui.components.SkeletonList
 import io.github.handsomevictor.accessmonitor.ui.components.UnreadableNote
+import io.github.handsomevictor.accessmonitor.ui.components.WhenText
 import io.github.handsomevictor.accessmonitor.ui.components.isLargeText
 import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
 import io.github.handsomevictor.accessmonitor.ui.components.scaledIconSize
@@ -158,7 +160,10 @@ private fun AppList(state: AppsUiState, actions: AppsActions) {
     // 列表顶上的那几项（横幅、"读不到"的说明、刷新失败）可能是列表已经在显示以后才出现的。
     // 列表会让原来的第一行留在原地，新出现的就被挤到屏幕上方、看不见。
     // 所以: 用户本来就停在最上面时，跟着回到最上面；已经往下翻了就不动，不打断用户。
-    val headerCount = (if (missing != null) 1 else 0) + notes.size + (if (state.refreshFailed) 1 else 0)
+    // 这次没读到应用列表时，那一条说明自己带着"重试"，不再另外写一句"刷新失败"。
+    val appsUnread = notes.any { it.kind == UnreadableKind.APPS }
+    val refreshFailed = state.refreshFailed && !appsUnread
+    val headerCount = (if (missing != null) 1 else 0) + notes.size + (if (refreshFailed) 1 else 0)
     val knownHeaders = remember { intArrayOf(headerCount) }
     if (headerCount > knownHeaders[0]) {
         // 这里列表还没按新内容重新排，读到的是变化之前的位置。重排以后就看不出"原来是不是停在最上面"了。
@@ -183,12 +188,24 @@ private fun AppList(state: AppsUiState, actions: AppsActions) {
             }
         }
         items(notes, key = { "note:${it.kind}" }, contentType = { "note" }) { item ->
-            UnreadableNote(
-                text = stringResource(item.kind.text, stringResource(item.reason.text)),
-                modifier = Modifier.pageWidth().padding(vertical = Spacing.xs),
-            )
+            val kind = item.kind.text
+            if (kind == null) {
+                val resources = LocalResources.current
+                val text = remember(resources) { WhenText(resources) }
+                val lastOk = state.appsLastOk
+                AppsUnreadNotice(
+                    lastOk = remember(lastOk, state.now, text) { lastOk?.let { text.moment(it, text.dayOf(state.now)) } },
+                    onRetry = actions.onRefresh,
+                    modifier = Modifier.pageWidth().padding(start = Spacing.l, top = Spacing.xs, bottom = Spacing.xs),
+                )
+            } else {
+                UnreadableNote(
+                    text = stringResource(kind, stringResource(item.reason.text)),
+                    modifier = Modifier.pageWidth().padding(vertical = Spacing.xs),
+                )
+            }
         }
-        if (state.refreshFailed) {
+        if (refreshFailed) {
             item(key = "error", contentType = "error") {
                 ErrorLine(text = stringResource(R.string.refresh_failed), onRetry = actions.onRefresh)
             }
@@ -295,7 +312,7 @@ internal fun rowSummary(resources: Resources, row: AppRowUi, sort: AppSort, now:
     val bytes = row.backgroundBytes
     if (bytes != null && bytes > 0) {
         val text = if (row.sharedUid) R.string.apps_summary_traffic_shared else R.string.apps_summary_traffic
-        parts += resources.getString(text, ByteFormat.format(bytes).toString())
+        parts += resources.getString(text, ByteFormat.format(bytes).display())
     }
     return if (parts.isEmpty()) null else parts.joinToString(SEPARATOR)
 }
@@ -480,9 +497,10 @@ private fun MissingGrants.covers(kind: UnreadableKind): Boolean = when (kind) {
     UnreadableKind.TRAFFIC -> usageAccess
 }
 
-private val UnreadableKind.text: Int
+/** "读不到某一种数据"那句话。应用列表读不到时不用这种一句话的说明（见 AppsUnreadNotice），所以是 null。 */
+private val UnreadableKind.text: Int?
     @StringRes get() = when (this) {
-        UnreadableKind.APPS -> R.string.unreadable_apps
+        UnreadableKind.APPS -> null
         UnreadableKind.ACCESS -> R.string.unreadable_access
         UnreadableKind.TRAFFIC -> R.string.unreadable_traffic
     }

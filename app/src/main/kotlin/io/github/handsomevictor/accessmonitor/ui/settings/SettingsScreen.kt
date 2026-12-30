@@ -42,6 +42,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.core.notify.NoticeKind
@@ -76,6 +79,9 @@ class SettingsActions(
     val onLanguage: (AppLanguage) -> Unit = {},
     val onDynamicColor: (Boolean) -> Unit = {},
     val onNotifications: (Boolean) -> Unit = {},
+
+    /** 打开系统设置里本 App 的通知页面（系统里把这一类通知关掉了时用）。 */
+    val onNotificationSettings: () -> Unit = {},
     val onNoticeKind: (NoticeKind, Boolean) -> Unit = { _, _ -> },
 
     /** 用户看过导出之前的说明，点了"选择保存位置": 打开系统的文件选择器。 */
@@ -305,45 +311,116 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, initialDial
 /**
  * "通知"那一组。
  *
- * 发不发得出去要三样都满足: 系统里允许了通知、这里的开关开着、定时快照开着（通知只在定时快照跑完时发）。
- * 哪一样不满足，就在对应的那一行直接写出来，不让用户以为开了就一定会收到。
+ * 发不发得出去要几样都满足: 系统里允许了通知、系统里没把这一类通知关掉、自动检查开着（通知只在自动检查跑完时发）、
+ * 这里的开关开着。前三样里有一样不满足（[NotifyBlock]）时:
+ * - 开关置灰、显示成关的样子: 这时它开着也没有用，显示成"开"会让人以为会收到通知。
+ *   用户原来选的不改，条件恢复以后开关回到原来的选择。
+ * - 只写一句原因、给一个去处理的入口；几个原因同时成立时只说最先要处理的那一个。
+ * - "通知哪些变化"也置灰: 发不出通知时选哪几种没有意义。
  */
 @Composable
 private fun NotificationRows(state: SettingsUiState, actions: SettingsActions, loading: String, onKinds: () -> Unit) {
     val settings = state.settings
     SectionTitle(stringResource(R.string.settings_section_notifications))
-    val blocked = state.grants?.notifications == false
-    if (blocked) {
-        LinkRow(
-            title = stringResource(R.string.settings_notify_blocked),
-            summary = stringResource(R.string.settings_notify_blocked_summary),
+    val block = state.notifyBlock
+    if (settings != null && block != null) {
+        BlockedSwitchRow(
+            title = stringResource(R.string.settings_notify),
+            reason = stringResource(
+                when (block) {
+                    NotifyBlock.PERMISSION -> R.string.settings_notify_need_permission
+                    NotifyBlock.CHANNEL -> R.string.settings_notify_channel_off
+                    NotifyBlock.CHECKS_OFF -> R.string.settings_notify_no_snapshot
+                },
+            ),
+            // 自动检查的开关就在上面那一组里，不用跳到别处，所以只写去哪里开，不放按钮。
+            action = when (block) {
+                NotifyBlock.PERMISSION -> stringResource(R.string.onboarding_notify_allow)
+                NotifyBlock.CHANNEL -> stringResource(R.string.onboarding_notify_settings)
+                NotifyBlock.CHECKS_OFF -> null
+            },
+            onAction = when (block) {
+                NotifyBlock.PERMISSION -> ({ actions.onGrant(OnboardingStep.NOTIFICATIONS) })
+                NotifyBlock.CHANNEL -> actions.onNotificationSettings
+                NotifyBlock.CHECKS_OFF -> ({})
+            },
             position = GroupPosition.FIRST,
-        ) { actions.onGrant(OnboardingStep.NOTIFICATIONS) }
+        )
+    } else {
+        SwitchRow(
+            title = stringResource(R.string.settings_notify),
+            summary = when {
+                settings == null -> loading
+                !settings.notificationsEnabled -> stringResource(R.string.settings_notify_off)
+                else -> stringResource(R.string.settings_notify_on)
+            },
+            checked = settings?.notificationsEnabled,
+            position = GroupPosition.FIRST,
+            onChange = actions.onNotifications,
+        )
     }
-    SwitchRow(
-        title = stringResource(R.string.settings_notify),
-        summary = when {
-            settings == null -> loading
-            !settings.notificationsEnabled -> stringResource(R.string.settings_notify_off)
-            !settings.snapshotEnabled -> stringResource(R.string.settings_notify_no_snapshot)
-            else -> stringResource(R.string.settings_notify_on)
-        },
-        checked = settings?.notificationsEnabled,
-        position = if (blocked) GroupPosition.MIDDLE else GroupPosition.FIRST,
-        onChange = actions.onNotifications,
-    )
     val total = NoticeKind.entries.size
-    LinkRow(
-        title = stringResource(R.string.settings_notify_kinds),
-        summary = when (val chosen = settings?.noticeKinds?.size) {
-            null -> loading
-            total -> pluralStringResource(R.plurals.settings_notify_kinds_all, total, total)
-            0 -> stringResource(R.string.settings_notify_kinds_none)
-            else -> pluralStringResource(R.plurals.settings_notify_kinds_some, total, chosen, total)
-        },
-        position = GroupPosition.LAST,
-        onClick = onKinds,
-    )
+    val kinds = when (val chosen = settings?.noticeKinds?.size) {
+        null -> loading
+        total -> pluralStringResource(R.plurals.settings_notify_kinds_all, total, total)
+        0 -> stringResource(R.string.settings_notify_kinds_none)
+        else -> pluralStringResource(R.plurals.settings_notify_kinds_some, total, chosen, total)
+    }
+    if (block != null) {
+        val unavailable = stringResource(R.string.settings_unavailable)
+        val faded = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
+        // 点不了: 没有箭头，颜色变淡，读屏时读成"不可用"。
+        ListRow(
+            title = stringResource(R.string.settings_notify_kinds),
+            summary = kinds,
+            position = GroupPosition.LAST,
+            titleColor = faded,
+            summaryColor = faded,
+            modifier = Modifier.semantics {
+                disabled()
+                stateDescription = unavailable
+            },
+        )
+    } else {
+        LinkRow(title = stringResource(R.string.settings_notify_kinds), summary = kinds, position = GroupPosition.LAST, onClick = onKinds)
+    }
+}
+
+/** 置灰的文字有多淡。和 Material 3 里不可用的控件一样。 */
+private const val DISABLED_ALPHA = 0.38f
+
+/**
+ * 现在用不了的开关: 置灰、显示成关的样子，下面一句原因，可以带一个去处理的按钮。
+ *
+ * 读屏时这一行读成一个不可用的开关，连同原因一起读出来；按钮单独是一个可以点的东西。
+ *
+ * @param action 按钮上的字。null 是不放按钮。
+ */
+@Composable
+private fun BlockedSwitchRow(title: String, reason: String, action: String?, onAction: () -> Unit, position: GroupPosition) {
+    val unavailable = stringResource(R.string.settings_unavailable)
+    GroupBox(position = position) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(value = false, enabled = false, role = Role.Switch, onValueChange = {})
+                .semantics { stateDescription = unavailable }
+                .heightIn(min = 64.dp)
+                .padding(start = Spacing.l, top = Spacing.m, end = Spacing.l, bottom = if (action != null) Spacing.xs else Spacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = Spacing.l)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA))
+                // 原因不置灰: 这是现在最要紧的一句话，要看得清。
+                Text(reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = false, onCheckedChange = null, enabled = false)
+        }
+        if (action != null) {
+            // 按钮自己带着留白: 往左挪一点，字才和上面的文字对齐。
+            TextButton(onClick = onAction, modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.xs)) { Text(action) }
+        }
+    }
 }
 
 /** 最下面的"数据"那一组: 导出、清除。进行中和结果都直接写在各自那一行上。 */

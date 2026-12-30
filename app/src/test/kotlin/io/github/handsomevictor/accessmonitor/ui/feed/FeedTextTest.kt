@@ -201,12 +201,14 @@ class FeedTextTest {
     }
 
     @Test
-    fun `日期 - 今天、昨天，再早的写带星期的日期`() {
+    fun `日期 - 今天、昨天，再早的写带星期的日期；今年的不带年份`() {
         val today = FeedSamples.TODAY
         assertEquals("Today", text.day(today, today))
         assertEquals("Yesterday", text.day(today - 1, today))
-        assertEquals("Wednesday, June 10, 2026", text.day(today - 5, today))
-        assertEquals("明天以后的（手机时钟改过）也写日期", "Tuesday, June 16, 2026", text.day(today + 1, today))
+        assertEquals("Wednesday, June 10", text.day(today - 5, today))
+        assertEquals("Tuesday, May 26", text.day(today - 20, today))
+        assertEquals("往年的带年份", "Sunday, June 15, 2025", text.day(today - 365, today))
+        assertEquals("明天以后的（手机时钟改过）也写日期", "Tuesday, June 16", text.day(today + 1, today))
     }
 
     @Test
@@ -245,6 +247,7 @@ class FeedTextTest {
         assertEquals("新开启：无障碍服务", text.change(FeedChange.Special(SpecialAccessType.ACCESSIBILITY, enabled = true)))
         assertEquals("第一次记录到后台访问：位置", text.change(FeedChange.BackgroundAccess(DataCategory.LOCATION, "android:fine_location", 0)))
         assertEquals("今天" to "昨天", text.day(7, 7) to text.day(6, 7))
-        assertEquals("2026年6月10日星期三", text.day(FeedSamples.TODAY - 5, FeedSamples.TODAY))
+        assertEquals("6月10日星期三", text.day(FeedSamples.TODAY - 5, FeedSamples.TODAY))
+        assertEquals("2025年6月15日星期日", text.day(FeedSamples.TODAY - 365, FeedSamples.TODAY))
     }
 }
