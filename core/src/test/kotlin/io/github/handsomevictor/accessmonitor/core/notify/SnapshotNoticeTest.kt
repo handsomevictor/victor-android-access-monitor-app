@@ -372,7 +372,7 @@ class SnapshotNoticeTest {
     }
 
     @Test
-    fun `PT-44 通知的内容和输入的顺序无关`() {
+    fun `PT-56 通知的内容和输入的顺序无关`() {
         PropTest.forAll(inputArb, Arb.long()) { input, seed ->
             val random = java.util.Random(seed)
             val shuffled = input.copy(changes = input.changes.shuffled(random), newFindings = input.newFindings.shuffled(random))
@@ -381,7 +381,7 @@ class SnapshotNoticeTest {
     }
 
     @Test
-    fun `PT-45 通知里的每一件事都属于开着的类型，不重复，没有信任的、降级的、通知过的；发过以后原样再来一遍就不发`() {
+    fun `PT-57 通知里的每一件事都属于开着的类型，不重复，没有信任的、降级的、通知过的；发过以后原样再来一遍就不发`() {
         PropTest.forAll(inputArb) { input ->
             val notice = SnapshotNotice.decide(input)
             if (notice == null) return@forAll

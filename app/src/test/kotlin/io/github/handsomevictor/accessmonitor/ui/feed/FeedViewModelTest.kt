@@ -148,7 +148,11 @@ class FeedViewModelTest {
 
     private fun seeded(): FeedUiState {
         seed()
-        return await("三次检查的记录") { state -> state.days.size == 2 && state.days[0].rows.size == 2 && state.apps.size == 4 }
+        // 变化记录和"还装着哪些应用"是两条查询，先后到。只等记录到齐的话，行上的"已卸载"可能还是上一次检查时的样子。
+        return await("三次检查的记录") { state ->
+            state.days.size == 2 && state.days[0].rows.size == 2 && state.apps.size == 4 &&
+                state.apps.filterNot { it.installed }.map { it.packageName } == listOf(old)
+        }
     }
 
     private fun FeedUiState.rows() = days.flatMap { it.rows }
