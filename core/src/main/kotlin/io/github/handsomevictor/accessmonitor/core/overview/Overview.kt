@@ -51,11 +51,16 @@ data class TrafficEntry(
 
     /** 前台加后台。不比 [background] 小。 */
     val total: Long,
+
+    /**
+     * 这一行的横条画多长，0 到 1: 它的后台流量 ÷ 第一名的后台流量。第一名是满的。
+     *
+     * 横条比的是"谁用得多"，所以拿第一名当尺子。"后台占它自己全部流量的百分之几"是另一件事，只写成字（[percent]）:
+     * 画成横条的话，只用了一点点流量、但全在后台的 App 会是最长的一条。
+     */
+    val bar: Float,
 ) {
     val uid: Int get() = app.uid
-
-    /** 后台占全部流量的比例，0 到 1。 */
-    val share: Float get() = Share.fraction(background, total)
 
     /** 后台占全部流量的百分之几。有一点的最少写 1，没到全部的最多写 99（见 [Share.percent]）。 */
     val percent: Int get() = Share.percent(background, total)
@@ -119,7 +124,7 @@ object Overview {
         Math.floorDiv(now, TimeBuckets.DAY) * TimeBuckets.DAY - (range.days - 1) * TimeBuckets.DAY
 
     /**
-     * 后台流量最多的前 [TRAFFIC_LIMIT] 名，多的在前；一样多的按名称。
+     * 后台流量最多的前 [TRAFFIC_LIMIT] 名，多的在前；一样多的按名称。每一行带着横条的长度（见 [TrafficEntry.bar]）。
      *
      * - 没有后台流量的不列。
      * - 流量是按 UID 记的。几个 App 共用一个 UID 时合成一行，不拆（拆不开），也不重复列。
@@ -134,14 +139,16 @@ object Overview {
     ): List<TrafficEntry> {
         val order = AppList.order(AppSort.NAME, names)
         val byUid = apps.groupBy { it.uid }
-        return traffic
+        val ranked = traffic
             .filter { it.background > 0 }
             .mapNotNull { row ->
                 val sharing = byUid[row.uid] ?: return@mapNotNull null
-                TrafficEntry(sharing.minWith(order), sharing.size - 1, row.background, maxOf(row.total, row.background))
+                TrafficEntry(sharing.minWith(order), sharing.size - 1, row.background, maxOf(row.total, row.background), bar = 1f)
             }
             .sortedWith(compareByDescending<TrafficEntry> { it.background }.thenBy(order) { it.app })
             .take(TRAFFIC_LIMIT)
+        val most = ranked.firstOrNull()?.background ?: return ranked
+        return ranked.map { it.copy(bar = Share.fraction(it.background, most)) }
     }
 
     /** 最近的 [CHANGE_LIMIT] 条变化，新的在前。整理的方法和动态页一样（一批权限算一条）。 */

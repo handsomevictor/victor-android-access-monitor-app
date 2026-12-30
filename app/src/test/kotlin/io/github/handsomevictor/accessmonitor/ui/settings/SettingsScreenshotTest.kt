@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 设置页、信任列表页、关于页的截图。 */
+/** 设置页、已信任的提示页、关于页的截图。 */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = RobolectricDeviceQualifiers.Pixel7)
@@ -156,7 +156,7 @@ class SettingsScreenshotTest {
     @Config(fontScale = 2.0f)
     fun settings_clear_dialog_light_en_font200() = dialog("settings_clear_dialog_light_en_font200", dark = false, SettingsDialog.CLEAR)
 
-    // ---------------------------------------------------------------- 信任列表
+    // ---------------------------------------------------------------- 已信任的提示
 
     private fun trust(name: String, dark: Boolean, empty: Boolean = false) = capture(name, dark) {
         TrustListScreen(items = if (empty) emptyList() else SettingsSamples.trusted, onBack = {}, onRemove = { _, _ -> }, onOpenApp = {})

@@ -49,7 +49,7 @@ class FeedScreenshotTest {
     /** 更早的两天: 卸载、已卸载应用更早的记录、没有名称的应用、一行里说几件事。 */
     private val history = FeedSamples.state(days = listOf(FeedSamples.yesterday, FeedSamples.earlier), truncated = true)
 
-    /** 只看一个应用，再加一类: 筛选标签那一排多一个"清除筛选"。 */
+    /** 选择要看的应用，再加一类: 筛选标签那一排多一个"清除筛选"。 */
     private val filtered = FeedSamples.state(
         days = FeedSamples.days.map { day -> day.copy(rows = day.rows.filter { it.packageName == "com.example.chat" && it.change.kind != FeedKind.INFO }) },
         kinds = setOf(FeedKind.PERMISSION, FeedKind.SIGNATURE),

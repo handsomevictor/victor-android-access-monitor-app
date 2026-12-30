@@ -136,8 +136,8 @@ class ChartsTest {
     @Test
     fun `时间线 - 有图例，每一项有字`() {
         showTimeline()
-        legend(Timeline.FOREGROUND).assert(hasText("In the foreground")).assertIsOn()
-        legend(Timeline.BACKGROUND).assert(hasText("In the background")).assertIsOn()
+        legend(Timeline.FOREGROUND).assert(hasText("While you were using it")).assertIsOn()
+        legend(Timeline.BACKGROUND).assert(hasText("While you weren't using it (background)")).assertIsOn()
         assertEquals("Shown", stateOf(Timeline.FOREGROUND))
         // 每一行写着是哪类数据。
         composeRule.onNode(hasText("Location")).assertExists()
@@ -168,12 +168,12 @@ class ChartsTest {
         readout().assertTextEquals(hint)
 
         // 3 小时前相机在后台的那一次。
-        val camera = "Jun 15 9:00\u202fAM, in the background: camera"
+        val camera = "Jun 15 9:00\u202fAM, while you weren't using it (background): camera"
         composeRule.onNode(hasTestTag(TestTags.CHART_MARK) and hasContentDescription(camera)).performClick()
         readout().assertTextEquals(camera)
 
         // 换一个: 26 小时前位置在前台的那一次，两个操作合成了一个标记。
-        val location = "Jun 14 10:00\u202fAM, in the foreground: coarse_location · fine_location"
+        val location = "Jun 14 10:00\u202fAM, while you were using it: coarse_location · fine_location"
         composeRule.onNode(hasTestTag(TestTags.CHART_MARK) and hasContentDescription(location)).performClick()
         readout().assertTextEquals(location)
         assertEquals(ChartSamples.LOCATION_FOREGROUND, state.selection)
@@ -187,7 +187,7 @@ class ChartsTest {
     @Test
     fun `时间线 - 有时长的访问写出持续了多久；读屏的点击动作也能选中`() {
         showTimeline()
-        val call = "Jun 13 12:00\u202fPM, in the foreground: record_audio Lasted 3 h."
+        val call = "Jun 13 12:00\u202fPM, while you were using it: record_audio Lasted 3 h."
         composeRule.onNode(hasTestTag(TestTags.CHART_MARK) and hasContentDescription(call)).assert(hasClick).performSemanticsAction(SemanticsActions.OnClick)
         readout().assertTextEquals(call)
     }
@@ -195,8 +195,8 @@ class ChartsTest {
     @Test
     fun `时间线 - 同一时刻前台后台都有访问时，点上半边选前台的，点下半边选后台的`() {
         showTimeline()
-        val foreground = "Jun 11 10:00\u202fAM, in the foreground: fine_location"
-        val background = "Jun 11 10:00\u202fAM, in the background: fine_location"
+        val foreground = "Jun 11 10:00\u202fAM, while you were using it: fine_location"
+        val background = "Jun 11 10:00\u202fAM, while you weren't using it (background): fine_location"
         composeRule.onNode(hasTestTag(TestTags.CHART_MARK) and hasContentDescription(foreground)).performClick()
         readout().assertTextEquals(foreground)
         // 隔一会儿再点: 紧接着在旁边再点一下算双击。
@@ -208,7 +208,7 @@ class ChartsTest {
     @Test
     fun `时间线 - 隐藏一种访问时，选中的那个如果是它就不再选中`() {
         showTimeline()
-        composeRule.onNode(hasTestTag(TestTags.CHART_MARK) and hasContentDescription("Jun 15 9:00\u202fAM, in the background: camera")).performClick()
+        composeRule.onNode(hasTestTag(TestTags.CHART_MARK) and hasContentDescription("Jun 15 9:00\u202fAM, while you weren't using it (background): camera")).performClick()
         legend(Timeline.BACKGROUND).performClick()
         readout().assertTextEquals("Tap a mark to see when it happened. Pinch to zoom, double-tap to reset.")
     }
@@ -284,7 +284,7 @@ class ChartsTest {
     fun `时间线 - 整张图有一句读屏用的摘要；按钮和图例够大`() {
         showTimeline()
         composeRule.onNodeWithTag(TestTags.CHART_CANVAS).assert(
-            hasContentDescription("Access timeline, Jun 8 to Jun 15. Location: 4 in the foreground, 3 in the background.", substring = true),
+            hasContentDescription("Access timeline, Jun 8 to Jun 15. Location: while you were using it 4, in the background 3.", substring = true),
         )
         // 能点的范围（按钮本身可以小一点，系统会把它周围也算进来）不小于 48dp 见方。
         val least = with(composeRule.density) { 48.dp.toPx() }
@@ -312,7 +312,7 @@ class ChartsTest {
         tester.setContent {
             Page { TimelineChart(data = ChartSamples.timeline(), state = rememberChartState(), opLabel = opLabel) }
         }
-        val location = "Jun 14 10:00\u202fAM, in the foreground: coarse_location · fine_location"
+        val location = "Jun 14 10:00\u202fAM, while you were using it: coarse_location · fine_location"
         composeRule.onNode(hasTestTag(TestTags.CHART_MARK) and hasContentDescription(location)).performClick()
         legend(Timeline.BACKGROUND).performClick()
         composeRule.onNodeWithTag(TestTags.CHART_ZOOM_IN).performClick()
@@ -331,8 +331,8 @@ class ChartsTest {
     @Test
     fun `柱状图 - 有图例，每一项有字`() {
         showBars()
-        legend(0).assert(hasText("In the background")).assertIsOn()
-        legend(1).assert(hasText("In the foreground")).assertIsOn()
+        legend(0).assert(hasText("While you weren't using it (background)")).assertIsOn()
+        legend(1).assert(hasText("While you were using it")).assertIsOn()
         composeRule.onAllNodesWithTag(TestTags.CHART_BAR).assertCountEquals(7)
     }
 
@@ -357,8 +357,8 @@ class ChartsTest {
         readout().assertTextEquals(hint)
         val data = ChartSamples.traffic(days = 7, recordedDays = 7)
         val today = data.bars.last()
-        val reading = text.bar(today, ValueUnit.BYTES, listOf("In the background", "In the foreground"))
-        assertTrue(reading, reading.startsWith("Jun 15: In the background "))
+        val reading = text.bar(today, ValueUnit.BYTES, listOf("While you weren't using it (background)", "While you were using it"))
+        assertTrue(reading, reading.startsWith("Jun 15: While you weren't using it (background) "))
 
         composeRule.onNode(hasTestTag(TestTags.CHART_BAR) and hasContentDescription(reading)).performClick()
         readout().assertTextEquals(reading)
@@ -370,7 +370,7 @@ class ChartsTest {
 
         // 读屏的"点击"动作也能选中。
         composeRule.onAllNodesWithTag(TestTags.CHART_BAR)[0].assert(hasClick).performSemanticsAction(SemanticsActions.OnClick)
-        readout().assertTextEquals(text.bar(data.bars.first(), ValueUnit.BYTES, listOf("In the background", "In the foreground")))
+        readout().assertTextEquals(text.bar(data.bars.first(), ValueUnit.BYTES, listOf("While you weren't using it (background)", "While you were using it")))
     }
 
     @Test
@@ -435,14 +435,14 @@ class ChartsTest {
     fun `柱状图 - 全是 0、只有一天有数、数值差得很远，都画得出来`() {
         showBars(ChartSamples.traffic(days = 7, recordedDays = 7, usage = emptyList()))
         composeRule.onAllNodesWithTag(TestTags.CHART_BAR).assertCountEquals(7)
-        composeRule.onNode(hasTestTag(TestTags.CHART_BAR) and hasContentDescription("Jun 15: In the background 0 B, In the foreground 0 B")).assertExists()
+        composeRule.onNode(hasTestTag(TestTags.CHART_BAR) and hasContentDescription("Jun 15: While you weren't using it (background) 0 B, While you were using it 0 B")).assertExists()
     }
 
     @Test
     fun `柱状图 - 数值差得很远时两头都读得出来`() {
         showBars(ChartSamples.wideSpan)
-        composeRule.onNode(hasTestTag(TestTags.CHART_BAR) and hasContentDescription("Jun 10: In the background 400 B, In the foreground 600 B")).assertExists()
-        composeRule.onNode(hasTestTag(TestTags.CHART_BAR) and hasContentDescription("Jun 12: In the background 800 MB, In the foreground 4.2 GB")).assertExists()
+        composeRule.onNode(hasTestTag(TestTags.CHART_BAR) and hasContentDescription("Jun 10: While you weren't using it (background) 400 B, While you were using it 600 B")).assertExists()
+        composeRule.onNode(hasTestTag(TestTags.CHART_BAR) and hasContentDescription("Jun 12: While you weren't using it (background) 800 MB, While you were using it 4.2 GB")).assertExists()
     }
 
     @Test
@@ -467,11 +467,11 @@ class ChartsTest {
     @Test
     fun `小比例条 - 有图例，每一项有字`() {
         showMini()
-        legend(0).assert(hasText("In the background")).assertIsOn()
-        legend(1).assert(hasText("In the foreground")).assertIsOn()
+        legend(0).assert(hasText("While you weren't using it (background)")).assertIsOn()
+        legend(1).assert(hasText("While you were using it")).assertIsOn()
         composeRule.onAllNodesWithTag(TestTags.CHART_SEGMENT).assertCountEquals(2)
         composeRule.onNodeWithTag(TestTags.CHART_CANVAS).assert(
-            hasContentDescription("Share bar. In the background: 250 MB, 25% of the total\nIn the foreground: 750 MB, 75% of the total"),
+            hasContentDescription("Share bar. While you weren't using it (background): 250 MB, 25% of the total\nWhile you were using it: 750 MB, 75% of the total"),
         )
     }
 
@@ -481,7 +481,7 @@ class ChartsTest {
         legend(0).performClick()
         legend(0).assertIsOff()
         composeRule.onAllNodesWithTag(TestTags.CHART_SEGMENT).assertCountEquals(1)
-        composeRule.onNode(hasTestTag(TestTags.CHART_SEGMENT) and hasContentDescription("In the foreground: 750 MB, 75% of the total")).assertExists()
+        composeRule.onNode(hasTestTag(TestTags.CHART_SEGMENT) and hasContentDescription("While you were using it: 750 MB, 75% of the total")).assertExists()
 
         legend(0).performClick()
         legend(0).assertIsOn()
@@ -492,11 +492,11 @@ class ChartsTest {
     fun `小比例条 - 点一段，下面写出它是多少、占百分之几；点隐藏了的那一段的位置取消`() {
         showMini()
         readout().assertTextEquals("Tap the bar to see each share.")
-        val background = "In the background: 250 MB, 25% of the total"
+        val background = "While you weren't using it (background): 250 MB, 25% of the total"
         composeRule.onNode(hasTestTag(TestTags.CHART_SEGMENT) and hasContentDescription(background)).performClick()
         readout().assertTextEquals(background)
 
-        val foreground = "In the foreground: 750 MB, 75% of the total"
+        val foreground = "While you were using it: 750 MB, 75% of the total"
         composeRule.onNode(hasTestTag(TestTags.CHART_SEGMENT) and hasContentDescription(foreground)).performClick()
         readout().assertTextEquals(foreground)
 
@@ -516,7 +516,7 @@ class ChartsTest {
     @Test
     fun `小比例条 - 很小的一段也有自己的位置，数值照实写`() {
         showMini(listOf(1_000, 5_000_000_000))
-        val small = "In the background: 1.0 KB, 1% of the total"
+        val small = "While you weren't using it (background): 1.0 KB, 1% of the total"
         composeRule.onNode(hasTestTag(TestTags.CHART_SEGMENT) and hasContentDescription(small)).performClick()
         readout().assertTextEquals(small)
     }

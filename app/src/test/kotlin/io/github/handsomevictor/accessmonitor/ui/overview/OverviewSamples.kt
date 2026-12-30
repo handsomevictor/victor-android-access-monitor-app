@@ -45,11 +45,11 @@ internal object OverviewSamples {
 
     /** 五行: 一行是几个应用记在一起的，一行后台占全部，一行只占一点点。 */
     val traffic: List<TrafficRowUi> = listOf(
-        TrafficRowUi(MAPS, "Example Maps", 1, others = 0, background = 412 * MB, percent = 86, share = 0.86f),
-        TrafficRowUi(CHAT, "Example Chat", 1, others = 2, background = 120 * MB, percent = 34, share = 0.34f),
-        TrafficRowUi(NOTES, "示例笔记", 1, others = 0, background = 18_400_000, percent = 100, share = 1f),
-        TrafficRowUi(SERVICE, SERVICE, 1, others = 0, background = 2_100_000, percent = 12, share = 0.12f),
-        TrafficRowUi(WEATHER, "Example Weather", 1, others = 0, background = 640_000, percent = 1, share = 0.004f),
+        TrafficRowUi(MAPS, "Example Maps", 1, others = 0, background = 412 * MB, percent = 86, bar = 1f),
+        TrafficRowUi(CHAT, "Example Chat", 1, others = 2, background = 120 * MB, percent = 34, bar = 0.29f),
+        TrafficRowUi(NOTES, "示例笔记", 1, others = 0, background = 18_400_000, percent = 100, bar = 0.045f),
+        TrafficRowUi(SERVICE, SERVICE, 1, others = 0, background = 2_100_000, percent = 12, bar = 0.005f),
+        TrafficRowUi(WEATHER, "Example Weather", 1, others = 0, background = 640_000, percent = 1, bar = 0.0016f),
     )
 
     /** 今天四条、昨天一条。 */

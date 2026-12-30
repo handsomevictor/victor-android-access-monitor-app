@@ -100,8 +100,8 @@ class StringResourcesTest {
         assertNone("英文里混进了汉字", english.filterValues { it.translatable }.allTexts().filter { cjk.containsMatchIn(it.second) }.map { it.first })
         // 只有格式或者技术名词、本来就没有字可翻的。
         val formatOnly = setOf(
-            "filter_one", "filter_many", "apps_summary_more", "detail_version_value", "detail_op_label",
-            "detail_uid", "detail_target_sdk", "about_libraries_license",
+            "filter_one", "filter_many", "apps_summary_more", "list_join", "detail_version_value",
+            "detail_target_sdk", "about_libraries_license",
         )
         val untranslated = chinese.allTexts().filter { !cjk.containsMatchIn(it.second) }.map { it.first }
         assertEquals("中文里没翻译的", formatOnly, untranslated.toSet())

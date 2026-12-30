@@ -262,7 +262,9 @@ private const val SUMMARY_CATEGORIES = 3
 private const val SEPARATOR = " · "
 
 /**
- * 一行的摘要，例如"位置 · 相机 · 7 天后台流量 120 MB"。
+ * 一行的摘要，例如"有权限：位置、相机 · 7 天后台流量 120 MB"。
+ *
+ * 权限那一段前面写明"有权限"，和详情页摘要里是同一句: 光摆几个词，看不出是"有权限"还是"用过"。
  *
  * 按最近访问或安装时间排序时，把那个时间放在最前面，这样看得出为什么是这个顺序。
  * 访问记录读不到（[accessReadable] 是 false）时写"读不到"，不写成"没有访问记录": 读不到不等于没有。
@@ -285,9 +287,10 @@ internal fun rowSummary(resources: Resources, row: AppRowUi, sort: AppSort, now:
         }
         else -> Unit
     }
-    row.granted.take(SUMMARY_CATEGORIES).mapTo(parts) { resources.getString(it.label) }
-    if (row.granted.size > SUMMARY_CATEGORIES) {
-        parts += resources.getString(R.string.apps_summary_more, row.granted.size - SUMMARY_CATEGORIES)
+    if (row.granted.isNotEmpty()) {
+        val names = row.granted.take(SUMMARY_CATEGORIES).map { resources.getString(it.label) }
+        val more = row.granted.size - SUMMARY_CATEGORIES
+        parts += grantedSummary(resources, if (more > 0) names + resources.getString(R.string.apps_summary_more, more) else names)
     }
     val bytes = row.backgroundBytes
     if (bytes != null && bytes > 0) {
@@ -296,6 +299,14 @@ internal fun rowSummary(resources: Resources, row: AppRowUi, sort: AppSort, now:
     }
     return if (parts.isEmpty()) null else parts.joinToString(SEPARATOR)
 }
+
+/**
+ * "有权限：位置、相机、麦克风"。应用列表和详情页的摘要都用它，两处是同一句话。
+ *
+ * 几类之间用顿号（英文是逗号）连，不用"·": 列表的摘要里"·"是用来隔开不同的事的。
+ */
+internal fun grantedSummary(resources: Resources, names: List<String>): String =
+    resources.getString(R.string.detail_summary_granted, names.reduce { all, name -> resources.getString(R.string.list_join, all, name) })
 
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit) {

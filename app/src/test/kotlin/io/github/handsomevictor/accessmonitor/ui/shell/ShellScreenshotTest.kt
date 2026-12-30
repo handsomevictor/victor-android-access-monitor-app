@@ -55,7 +55,7 @@ class ShellScreenshotTest {
                     detail = { _, _ -> error("详情页的截图在 AppDetailScreenshotTest") },
                     onboarding = { _, _ -> error("引导页的截图在 OnboardingScreenshotTest") },
                     settings = { error("设置页的截图在 SettingsScreenshotTest") },
-                    trustList = { error("信任列表的截图在 SettingsScreenshotTest") },
+                    trustList = { error("已信任的提示的截图在 SettingsScreenshotTest") },
                 )
             }
         }

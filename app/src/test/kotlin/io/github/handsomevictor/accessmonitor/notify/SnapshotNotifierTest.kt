@@ -66,7 +66,7 @@ class SnapshotNotifierTest {
         val channel = manager.notificationChannels.single()
         assertEquals(SnapshotNotifier.CHANNEL_ID, channel.id)
         assertEquals("Changes worth knowing about", channel.name.toString())
-        assertEquals("At most one summary after each scheduled check, and only for the kinds of change chosen in Settings.", channel.description)
+        assertEquals("At most one summary after each automatic check, and only for the kinds of change chosen in Settings.", channel.description)
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, channel.importance)
         assertEquals(Notification.VISIBILITY_PRIVATE, channel.lockscreenVisibility)
     }

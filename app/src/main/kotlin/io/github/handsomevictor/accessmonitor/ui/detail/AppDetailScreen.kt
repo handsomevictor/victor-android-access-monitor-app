@@ -57,9 +57,11 @@ import io.github.handsomevictor.accessmonitor.core.detail.DetailSummary
 import io.github.handsomevictor.accessmonitor.core.detail.PermissionLine
 import io.github.handsomevictor.accessmonitor.core.detail.PermissionSections
 import io.github.handsomevictor.accessmonitor.core.model.AppRecord
+import io.github.handsomevictor.accessmonitor.core.model.Evidence
 import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.model.RuleId
 import io.github.handsomevictor.accessmonitor.ui.TestTags
+import io.github.handsomevictor.accessmonitor.ui.apps.grantedSummary
 import io.github.handsomevictor.accessmonitor.ui.apps.label
 import io.github.handsomevictor.accessmonitor.ui.charts.ChartInitial
 import io.github.handsomevictor.accessmonitor.ui.charts.rememberChartState
@@ -172,6 +174,9 @@ private fun DetailList(state: AppDetailUiState, app: AppRecord, actions: DetailA
                     position = GroupPosition.of(index, state.findings.size),
                     initiallyOpen = finding.rule in initial.findings,
                     text = text,
+                    installerLabel = state.installerLabel,
+                    // 已经卸载的应用在系统设置里没有页面可开。
+                    onManage = if (removed) null else actions.onOpenSettings.let { open -> { open(app.packageName) } },
                     onSetTrusted = actions.onSetTrusted,
                 )
             }
@@ -194,7 +199,9 @@ private fun DetailList(state: AppDetailUiState, app: AppRecord, actions: DetailA
         if (!removed) connectionsSection()
 
         item(key = "h-info", contentType = "heading") { Heading(stringResource(R.string.detail_section_info)) }
-        item(key = "facts", contentType = "facts") { Facts(app = app, firstSeen = state.firstSeen, text = text) }
+        item(key = "facts", contentType = "facts") {
+            Facts(app = app, installerLabel = state.installerLabel, firstSeen = state.firstSeen, text = text)
+        }
 
         technical(state = state, app = app, text = text, open = technicalOpen, onToggle = { technicalOpen = !technicalOpen })
 
@@ -307,7 +314,7 @@ private fun Summary(summary: DetailSummary, removed: Boolean, accessUnreadable: 
                     if (names.isEmpty()) {
                         stringResource(R.string.detail_summary_granted_none)
                     } else {
-                        stringResource(R.string.detail_summary_granted, names.joinToString(" · "))
+                        grantedSummary(LocalResources.current, names)
                     },
                 )
             }
@@ -316,26 +323,40 @@ private fun Summary(summary: DetailSummary, removed: Boolean, accessUnreadable: 
 }
 
 @Composable
-private fun Facts(app: AppRecord, firstSeen: Long, text: DetailText) {
+private fun Facts(app: AppRecord, installerLabel: String?, firstSeen: Long, text: DetailText) {
     Column {
         val version = app.versionName?.takeIf { it.isNotBlank() }
             ?.let { stringResource(R.string.detail_version_value, it, app.versionCode) }
             ?: app.versionCode.toString()
         ListRow(title = stringResource(R.string.detail_version), summary = version, position = GroupPosition.FIRST)
-        ListRow(title = stringResource(R.string.detail_installer), summary = text.installer(app.installer, app.isSystem), position = GroupPosition.MIDDLE)
+        ListRow(
+            title = stringResource(R.string.detail_installer),
+            summary = text.installer(app.installer, installerLabel, app.isSystem),
+            position = GroupPosition.MIDDLE,
+        )
         ListRow(title = stringResource(R.string.detail_first_install), summary = text.time(app.firstInstall), position = GroupPosition.MIDDLE)
         ListRow(title = stringResource(R.string.detail_last_update), summary = text.time(app.lastUpdate), position = GroupPosition.MIDDLE)
         ListRow(title = stringResource(R.string.detail_first_seen), summary = text.time(firstSeen), position = GroupPosition.LAST)
     }
 }
 
-/** 一条提示: 点一下展开，看依据，可以标成"我信任"。 */
+/**
+ * 一条提示: 点一下展开。展开以后从上到下是: 这个级别是什么意思、这条提示是什么意思、可以怎么做、依据，
+ * 然后是去系统设置的按钮和"我信任"的开关。
+ *
+ * 字的轻重按这个顺序递减: 标题 > 两段说明 > 依据 > 小字。说明是给人看懂用的，放在依据前面；
+ * 依据是用来核对的，颜色淡一档。
+ *
+ * @param onManage 打开系统里这个应用的页面。应用已经卸载时是 null，不显示按钮。
+ */
 @Composable
 private fun FindingItem(
     finding: FindingUi,
     position: GroupPosition,
     initiallyOpen: Boolean,
     text: DetailText,
+    installerLabel: String?,
+    onManage: (() -> Unit)?,
     onSetTrusted: (RuleId, Boolean) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(initiallyOpen) }
@@ -364,11 +385,30 @@ private fun FindingItem(
         if (open) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.s),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.m),
             ) {
-                for (evidence in finding.evidence) Detail("• " + text.evidence(evidence))
-                Detail(stringResource(R.string.detail_finding_since, text.time(finding.firstSeen)))
-                if (finding.downgraded) Detail(stringResource(R.string.detail_finding_downgraded))
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Fine(text.severityNote(finding.severity))
+                    if (finding.downgraded) Fine(stringResource(R.string.detail_finding_downgraded))
+                }
+                Explained(label = stringResource(R.string.detail_finding_meaning), body = text.meaning(finding.rule))
+                // 应用已经卸载时没有什么可做的: "你可以怎么做"和去系统设置的按钮都不显示。
+                if (onManage != null) Explained(label = stringResource(R.string.detail_finding_action), body = text.action(finding.rule))
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Fine(stringResource(R.string.detail_finding_evidence))
+                    for (evidence in finding.evidence) Detail("• " + text.evidence(evidence, installerLabel))
+                    Detail(stringResource(R.string.detail_finding_since, text.time(finding.firstSeen)))
+                }
+                if (onManage != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        FilledTonalButton(onClick = onManage) {
+                            Icon(AppIcons.OpenExternal, contentDescription = null, modifier = Modifier.size(scaledIconSize(18.dp)))
+                            Spacer(Modifier.width(Spacing.s))
+                            Text(stringResource(R.string.detail_finding_manage))
+                        }
+                        Fine(stringResource(R.string.detail_finding_manage_note))
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -385,9 +425,24 @@ private fun FindingItem(
     }
 }
 
+/** 提示展开区里的一段说明: 一个小标题，下面是正文。正文用正文的颜色，比依据重一档。 */
+@Composable
+private fun Explained(label: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(body, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
 @Composable
 private fun Detail(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** 最轻的一档字: 级别的解释、"依据"两个字、按钮下面的说明。 */
+@Composable
+private fun Fine(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** 能展开的行右边的小箭头。只是装饰: 展开还是收起由这一行自己读出来。 */
@@ -451,7 +506,13 @@ private fun LazyListScope.permissions(
     if (sections.otherDangerous.isNotEmpty()) {
         item(key = "c:other", contentType = "section") { SectionTitle(stringResource(R.string.detail_other_dangerous)) }
         itemsIndexed(sections.otherDangerous, key = { _, line -> "p:${line.permission}" }, contentType = { _, _ -> "row" }) { index, line ->
-            PermissionRow(line = line, position = GroupPosition.of(index, sections.otherDangerous.size), text = text, accessReadable = accessReadable)
+            PermissionRow(
+                line = line,
+                position = GroupPosition.of(index, sections.otherDangerous.size),
+                text = text,
+                accessReadable = accessReadable,
+                showRawName = true,
+            )
         }
     }
 
@@ -482,16 +543,42 @@ private fun LazyListScope.permissions(
         if (restOpen) {
             itemsIndexed(sections.rest, key = { _, line -> "p:${line.permission}" }, contentType = { _, _ -> "row" }) { index, line ->
                 // 前面有那一行标题，所以这些行都不是"第一行"。
-                PermissionRow(line = line, position = GroupPosition.of(index + 1, sections.rest.size + 1), text = text, accessReadable = accessReadable)
+                PermissionRow(
+                    line = line,
+                    position = GroupPosition.of(index + 1, sections.rest.size + 1),
+                    text = text,
+                    accessReadable = accessReadable,
+                    showRawName = true,
+                )
             }
         }
     }
 }
 
+/**
+ * 一项权限: 通俗的名称在上，状态在下。
+ *
+ * @param showRawName 在最下面用小字写出原始的权限名。归了类的权限不写（名称已经够清楚）；
+ *   "其他"和"其余"两组里写，要对照系统设置或文档的人找得到。
+ */
 @Composable
-private fun PermissionRow(line: PermissionLine, position: GroupPosition, text: DetailText, accessReadable: Boolean) {
+private fun PermissionRow(
+    line: PermissionLine,
+    position: GroupPosition,
+    text: DetailText,
+    accessReadable: Boolean,
+    showRawName: Boolean = false,
+) {
     val summary = remember(line, accessReadable, text) { text.permissionStatus(line, accessReadable) }
-    ListRow(title = text.permission(line.permission), summary = summary, position = position)
+    val raw = if (showRawName) text.permissionRawName(line.permission) else null
+    ListRow(
+        title = text.permission(line.permission),
+        summary = summary,
+        position = position,
+        below = raw?.let { name ->
+            { Text(name, style = MaterialTheme.typography.labelSmall.monospace(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        },
+    )
 }
 
 @Composable
@@ -510,6 +597,9 @@ private fun LazyListScope.technical(state: AppDetailUiState, app: AppRecord, tex
         }
     }
     if (!open) return
+    val formerSigners = state.findings.firstNotNullOfOrNull { finding ->
+        finding.evidence.firstNotNullOfOrNull { (it as? Evidence.SignatureChange)?.old?.takeIf(Set<String>::isNotEmpty) }
+    }
     item(key = "technical-body", contentType = "technical") {
         Column {
             ListRow(title = stringResource(R.string.detail_uid), summary = app.uid.toString(), position = GroupPosition.MIDDLE)
@@ -531,8 +621,16 @@ private fun LazyListScope.technical(state: AppDetailUiState, app: AppRecord, tex
                 } else {
                     app.signingSha256.sorted().joinToString("\n")
                 },
-                position = if (state.removedAt == null) GroupPosition.MIDDLE else GroupPosition.LAST,
+                position = if (state.removedAt == null || formerSigners != null) GroupPosition.MIDDLE else GroupPosition.LAST,
             )
+            // 签名换过时，换之前的也列在这里: 提示的依据里只说"换了"，要核对的人在这里看得到两边。
+            if (formerSigners != null) {
+                ListRow(
+                    title = stringResource(R.string.detail_signers_before),
+                    summary = formerSigners.sorted().joinToString("\n"),
+                    position = if (state.removedAt == null) GroupPosition.MIDDLE else GroupPosition.LAST,
+                )
+            }
             if (state.removedAt == null) Components(components = state.components, text = text)
         }
     }

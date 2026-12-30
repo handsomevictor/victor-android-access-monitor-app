@@ -66,7 +66,7 @@ class FeedTextTest {
             listOf(InfoDetail.Renamed("Example Map", "Example Maps"), InfoDetail.Launcher(false), InfoDetail.Installer("com.example.store"), InfoDetail.Other),
         )
         assertEquals(
-            "Renamed from “Example Map” to “Example Maps”\nNo longer has a home-screen icon\nInstall source changed to com.example.store\nOther app details changed",
+            "Renamed from “Example Map” to “Example Maps”\nNo longer has a home-screen icon\nInstall source changed to com.example.store\nApp details changed",
             text.change(change),
         )
         assertEquals(
@@ -76,17 +76,37 @@ class FeedTextTest {
     }
 
     @Test
-    fun `签名 - 四种写法，都写明新旧签名（只写开头几位）`() {
+    fun `基本信息 - 安装来源写那个应用的名称，不知道名称才写包名`() {
+        val change = FeedChange.Info(listOf(InfoDetail.Installer("com.example.store")))
+        assertEquals("Install source changed to Example Store", text.change(change, installerLabel = "Example Store"))
+        assertEquals("Install source changed to com.example.store", text.change(change))
+        // 安装来源没有了的那一种不用名称。
         assertEquals(
-            "Signature replaced (was aa1100000000…, now bb2211111111…). The new version may not come from the same developer.",
+            "The system no longer records where it was installed from",
+            text.change(FeedChange.Info(listOf(InfoDetail.Installer(null))), installerLabel = "Example Store"),
+        )
+    }
+
+    @Test
+    fun `签名 - 四种写法，只说发生了什么，不写签名摘要`() {
+        val sentences = listOf(
             text.change(FeedChange.Signature(SignatureShift.REPLACED, old, new)),
+            text.change(FeedChange.Signature(SignatureShift.PARTIAL, old, old + new)),
+            text.change(FeedChange.Signature(SignatureShift.FIRST_READ, emptySet(), old)),
+            text.change(FeedChange.Signature(SignatureShift.UNREAD, old, emptySet())),
         )
         assertEquals(
-            "Signers added or removed (was aa1100000000…, now aa1100000000…, bb2211111111…). At least one signer is unchanged.",
-            text.change(FeedChange.Signature(SignatureShift.PARTIAL, old, old + new)),
+            listOf(
+                "Signature replaced. The new version may not come from the same developer.",
+                "Signature changed (a signer was added or removed)",
+                "Signature recorded for the first time",
+                "The signature couldn't be read this time",
+            ),
+            sentences,
         )
-        assertEquals("Signature read for the first time: aa1100000000…", text.change(FeedChange.Signature(SignatureShift.FIRST_READ, emptySet(), old)))
-        assertEquals("The signature couldn't be read this time (it was aa1100000000…)", text.change(FeedChange.Signature(SignatureShift.UNREAD, old, emptySet())))
+        // 摘要是一长串十六进制，开头几位也不出现在句子里。
+        val digest = Regex("[0-9a-f]{8}")
+        assertEquals(emptyList<String>(), sentences.filter { digest.containsMatchIn(it) })
     }
 
     @Test
@@ -96,21 +116,59 @@ class FeedTextTest {
         assertEquals("Newly granted: Microphone", text.change(permissions(PermissionShift.GRANTED, "RECORD_AUDIO")))
         assertEquals("No longer granted: Microphone", text.change(permissions(PermissionShift.REVOKED, "RECORD_AUDIO")))
         assertEquals("No longer requested: Read contacts", text.change(permissions(PermissionShift.DROPPED, "READ_CONTACTS")))
-        assertEquals("Permission type changed: INTERNET", text.change(permissions(PermissionShift.OTHER, "INTERNET")))
+        assertEquals("Permission type changed: Network access", text.change(permissions(PermissionShift.OTHER, "INTERNET")))
         val sentences = PermissionShift.entries.map { text.change(permissions(it, "CAMERA")) }
         assertEquals("每一种的说法都不一样", sentences.size, sentences.toSet().size)
     }
 
     @Test
-    fun `权限 - 一批里最多写四个名称，再多的写还有几个`() {
+    fun `权限 - 一批里最多写四个名称，写不下的合成其他权限`() {
         assertEquals(
-            "Newly granted: Camera · Microphone · Read contacts · INTERNET",
+            "Newly granted: Camera · Microphone · Read contacts · Network access",
             text.change(permissions(PermissionShift.GRANTED, "CAMERA", "RECORD_AUDIO", "READ_CONTACTS", "INTERNET")),
         )
         assertEquals(
-            "Newly granted: Camera · Microphone · Read contacts · INTERNET · +2",
+            "Newly granted: Camera · Microphone · Read contacts · Network access · Other permissions (2)",
             text.change(permissions(PermissionShift.GRANTED, "CAMERA", "RECORD_AUDIO", "READ_CONTACTS", "INTERNET", "WAKE_LOCK", "VIBRATE")),
         )
+    }
+
+    @Test
+    fun `权限 - 没有通俗名称的不把原始的名字摆出来，合成其他权限，放在最后`() {
+        assertEquals(
+            "Newly granted: Camera · Other permissions (2)",
+            text.change(permissions(PermissionShift.GRANTED, "BIND_EXAMPLE_SERVICE", "CAMERA", "EXAMPLE_INTERNAL_FLAG")),
+        )
+        // 一个有名称的都没有时，只写有几项。
+        assertEquals("New permission requested: Other permissions (1)", text.change(permissions(PermissionShift.REQUESTED, "BIND_EXAMPLE_SERVICE")))
+        // 没有名称的排在前面，也不占那四个位置。
+        assertEquals(
+            "Newly granted: Camera · Microphone · Read contacts · Network access · Other permissions (3)",
+            text.change(
+                permissions(PermissionShift.GRANTED, "BIND_EXAMPLE_SERVICE", "CAMERA", "RECORD_AUDIO", "READ_CONTACTS", "INTERNET", "WAKE_LOCK", "VIBRATE"),
+            ),
+        )
+        // 两个权限叫同一个名称时只写一次，也不算进"其他"。
+        assertEquals(
+            "Newly granted: Alarms and reminders",
+            text.change(permissions(PermissionShift.GRANTED, "SCHEDULE_EXACT_ALARM", "USE_EXACT_ALARM")),
+        )
+    }
+
+    @Test
+    fun `权限 - 多少个、什么顺序，写出来的和其他加起来正好是全部，原始的名字一个都不出现`() {
+        val pool = listOf("CAMERA", "RECORD_AUDIO", "READ_CONTACTS", "INTERNET", "WAKE_LOCK", "VIBRATE", "POST_NOTIFICATIONS", "BIND_EXAMPLE_SERVICE", "EXAMPLE_FLAG_A", "EXAMPLE_FLAG_B")
+        val random = java.util.Random(7)
+        repeat(200) {
+            val names = pool.shuffled(random).take(1 + random.nextInt(pool.size))
+            val sentence = text.change(permissions(PermissionShift.GRANTED, *names.toTypedArray())).removePrefix("Newly granted: ")
+            val parts = sentence.split(" · ")
+            val others = Regex("""Other permissions \((\d+)\)""").matchEntire(parts.last())?.groupValues?.get(1)?.toInt() ?: 0
+            val listed = if (others > 0) parts.dropLast(1) else parts
+            assertTrue(sentence, listed.size <= FeedText.LISTED_PERMISSIONS)
+            assertEquals(sentence, names.size, listed.size + others)
+            assertTrue(sentence, names.none { it in sentence })
+        }
     }
 
     @Test
@@ -130,7 +188,8 @@ class FeedTextTest {
     fun `句子里没有给开发者看的词`() {
         val sentences = FeedSamples.days.flatMap { it.rows }.map { text.change(it.change) }
         assertEquals(FeedSamples.days.sumOf { it.rows.size }, sentences.size)
-        val technical = Regex("""\bUID\b|AppOps|\bR\d{2}\b|android:|android\.permission""")
+        // 包括原始的权限名（全大写带下划线）和签名摘要（一长串十六进制）。
+        val technical = Regex("""\bUID\b|AppOps|\bR\d{2}\b|android:|android\.permission|\b[A-Z]+_[A-Z_]+\b|[0-9a-f]{8}""")
         assertEquals(emptyList<String>(), sentences.filter { technical.containsMatchIn(it) })
     }
 
@@ -167,11 +226,22 @@ class FeedTextTest {
         assertEquals("已更新或重装，版本没变（4.1）", text.change(FeedChange.Updated(FeedVersion("4.1", 410), FeedVersion("4.1", 410))))
         assertEquals("名称从“甲”改成了“乙”\n桌面图标没有了", text.change(FeedChange.Info(listOf(InfoDetail.Renamed("甲", "乙"), InfoDetail.Launcher(false)))))
         assertEquals(
-            "签名换了（原来是 aa1100000000…，现在是 bb2211111111…）。新版本可能不是同一个开发者发布的。",
+            "签名换了。新版本可能不是同一个开发者发布的。",
             text.change(FeedChange.Signature(SignatureShift.REPLACED, old, new)),
         )
+        assertEquals("签名有变动（多了或少了一个签名者）", text.change(FeedChange.Signature(SignatureShift.PARTIAL, old, old + new)))
+        assertEquals("第一次记下它的签名", text.change(FeedChange.Signature(SignatureShift.FIRST_READ, emptySet(), old)))
+        assertEquals("这次没读到它的签名", text.change(FeedChange.Signature(SignatureShift.UNREAD, old, emptySet())))
+        assertEquals(
+            "安装来源变成了“示例商店”",
+            text.change(FeedChange.Info(listOf(InfoDetail.Installer("com.example.store"))), installerLabel = "示例商店"),
+        )
+        assertEquals(
+            "新授予：相机 · 其他权限（2 项）",
+            text.change(permissions(PermissionShift.GRANTED, "CAMERA", "BIND_EXAMPLE_SERVICE", "EXAMPLE_INTERNAL_FLAG")),
+        )
         assertEquals("新申请并已授予：相机 · 麦克风", text.change(permissions(PermissionShift.REQUESTED_GRANTED, "CAMERA", "RECORD_AUDIO")))
-        assertEquals("被撤销：麦克风", text.change(permissions(PermissionShift.REVOKED, "RECORD_AUDIO")))
+        assertEquals("不再有权限：麦克风", text.change(permissions(PermissionShift.REVOKED, "RECORD_AUDIO")))
         assertEquals("新开启：无障碍服务", text.change(FeedChange.Special(SpecialAccessType.ACCESSIBILITY, enabled = true)))
         assertEquals("第一次记录到后台访问：位置", text.change(FeedChange.BackgroundAccess(DataCategory.LOCATION, "android:fine_location", 0)))
         assertEquals("今天" to "昨天", text.day(7, 7) to text.day(6, 7))

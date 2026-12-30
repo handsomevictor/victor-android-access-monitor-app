@@ -2,6 +2,7 @@ package io.github.handsomevictor.accessmonitor.ui.overview
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,10 +29,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalResources
@@ -39,12 +46,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.core.model.DataCategory
 import io.github.handsomevictor.accessmonitor.core.model.Reading
+import io.github.handsomevictor.accessmonitor.core.model.Severity
 import io.github.handsomevictor.accessmonitor.core.overview.TrafficRange
 import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.apps.label
@@ -61,6 +70,7 @@ import io.github.handsomevictor.accessmonitor.ui.components.UnreadableNote
 import io.github.handsomevictor.accessmonitor.ui.components.isLargeText
 import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
 import io.github.handsomevictor.accessmonitor.ui.components.scaledIconSize
+import io.github.handsomevictor.accessmonitor.ui.detail.note
 import io.github.handsomevictor.accessmonitor.ui.detail.title
 import io.github.handsomevictor.accessmonitor.ui.feed.FeedRow
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIconImage
@@ -231,10 +241,9 @@ private fun LazyListScope.alerts(state: OverviewUiState, actions: OverviewAction
         }
         return
     }
-    // 多于先显示的那几条时，最下面有"展开全部 / 收起"；不多时最后一行自己收尾。
+    // 多于先显示的那几条时，最下面有"展开全部 / 收起"。
     val more = state.alertCount > state.alerts.size || state.alertsExpanded
-    itemsIndexed(state.alerts, key = { _, row -> "alert:${row.packageName}:${row.rule.name}" }, contentType = { _, _ -> "alert" }) { index, row ->
-        val closes = !more && index == state.alerts.lastIndex
+    itemsIndexed(state.alerts, key = { _, row -> "alert:${row.packageName}:${row.rule.name}" }, contentType = { _, _ -> "alert" }) { _, row ->
         ListRow(
             title = row.appName,
             position = GroupPosition.MIDDLE,
@@ -244,14 +253,15 @@ private fun LazyListScope.alerts(state: OverviewUiState, actions: OverviewAction
             // 不只靠颜色: 标记里有图标和文字。
             trailing = { SeverityBadge(row.severity) },
             trailingBelow = isLargeText(),
-            shape = cardShape(if (closes) CardPart.BOTTOM else CardPart.MIDDLE),
-            divider = !closes,
+            // 卡片由下面那一段收尾，所以每一行都是中间的一段。
+            shape = cardShape(CardPart.MIDDLE),
+            divider = true,
             onClick = { actions.onOpenApp(row.packageName) },
         )
     }
-    if (more) {
-        item(key = "alerts:more", contentType = "footer") {
-            CardPiece(CardPart.BOTTOM) {
+    item(key = "alerts:more", contentType = "footer") {
+        CardPiece(CardPart.BOTTOM) {
+            if (more) {
                 FooterButton(
                     label = if (state.alertsExpanded) {
                         stringResource(R.string.overview_alerts_collapse)
@@ -261,9 +271,60 @@ private fun LazyListScope.alerts(state: OverviewUiState, actions: OverviewAction
                     onClick = actions.onToggleAlerts,
                 )
             }
+            Levels()
         }
     }
 }
+
+/**
+ * "这些级别是什么意思": 平时是收着的一行小字，点开是四个级别各一句。
+ *
+ * 每一行右边的标记只写了"高""中"，没说它要人做什么。四句都摆出来太占地方，所以收着。
+ */
+@Composable
+private fun Levels() {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val state = stringResource(if (open) R.string.detail_state_expanded else R.string.detail_state_collapsed)
+    Column(modifier = Modifier.fillMaxWidth().testTag(TestTags.OVERVIEW_LEVELS)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { stateDescription = state }
+                .clickable { open = !open }
+                .heightIn(min = Spacing.touch)
+                .padding(horizontal = Spacing.l),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.overview_alerts_levels),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            // 展开还是收起由这一行自己读出来，箭头只是装饰。
+            Icon(
+                AppIcons.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(scaledIconSize(ChevronSize)).rotate(if (open) 180f else 0f),
+            )
+        }
+        if (open) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.l),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                for (severity in LEVELS) {
+                    Text(stringResource(severity.note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** 四个级别，重的在前。 */
+private val LEVELS: List<Severity> = Severity.entries.sortedDescending()
 
 // ---------------------------------------------------------------- 卡片 2: 最近 24 小时的敏感访问
 
@@ -366,8 +427,8 @@ private fun LazyListScope.traffic(state: OverviewUiState, actions: OverviewActio
             leading = { AppIconImage(row.packageName, row.versionCode, Modifier.size(RowIconSize)) },
             below = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    // 后台流量占这个 App 全部流量的多少。上面的摘要里已经写了百分之几。
-                    MiniBarCompact(row.share)
+                    // 和第一名比有多长（第一名是满的），一眼看出谁用得多。"占它全部流量的百分之几"只写在上面的摘要里。
+                    MiniBarCompact(row.bar)
                     if (row.others > 0) {
                         Text(
                             stringResource(R.string.overview_traffic_shared_note),

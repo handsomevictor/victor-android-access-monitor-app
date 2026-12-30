@@ -96,17 +96,17 @@ class SettingsScreenTest {
         row("Usage access", "On").assertIsDisplayed()
         row("Access records", "Not granted yet").assertIsDisplayed()
         row("Notifications (optional)", "Not allowed yet").assertIsDisplayed()
-        switch("Scheduled snapshot").assertIsOn()
-        row("Scheduled snapshot", "About every 6 hours, only while the phone is idle and the battery isn't low").assertIsDisplayed()
+        switch("Automatic checks").assertIsOn()
+        row("Automatic checks", "About every 6 hours, only while the phone is idle and the battery isn't low").assertIsDisplayed()
         row("Keep history for", "90 days").assertIsDisplayed()
         row("Trusted alerts", "3 alerts").assertIsDisplayed()
         val context: Context = ApplicationProvider.getApplicationContext()
-        row("Storage used", Formatter.formatShortFileSize(context, 1_572_864) + " for the monitoring database").assertIsDisplayed()
+        row("Storage used", Formatter.formatShortFileSize(context, 1_572_864) + " used by Watchful's records").assertIsDisplayed()
         row("Language", "Follow system").assertIsDisplayed()
         row("Theme", "Follow system").assertIsDisplayed()
-        switch("Use wallpaper colours").assertIsOn()
-        row("Diagnostics", "Check whether each data source can be read").assertIsDisplayed()
-        row("About", "Version, source code, licence and privacy").assertIsDisplayed()
+        switch("Use wallpaper colors").assertIsOn()
+        row("Diagnostics", "See which kinds of data can be read right now").assertIsDisplayed()
+        row("About", "Version, source code, license and privacy").assertIsDisplayed()
         noDialog()
     }
 
@@ -122,7 +122,7 @@ class SettingsScreenTest {
         row("Updates", "Version 0.1.0").assertIsDisplayed().performClick()
         assertEquals(listOf("update"), events)
         // 别的行还在。
-        row("Diagnostics", "Check whether each data source can be read").assertIsDisplayed()
+        row("Diagnostics", "See which kinds of data can be read right now").assertIsDisplayed()
     }
 
     @Test
@@ -143,16 +143,16 @@ class SettingsScreenTest {
             with { it.copy(snapshotEnabled = false, retention = RetentionPeriod.DAYS_365, themeMode = ThemeMode.DARK, dynamicColor = false) }
                 .copy(trustCount = 1),
         )
-        switch("Scheduled snapshot").assertIsOff()
-        row("Scheduled snapshot", "Off. Data is refreshed only when you open the app.").assertIsDisplayed()
+        switch("Automatic checks").assertIsOff()
+        row("Automatic checks", "Off. Data is refreshed only when you open the app.").assertIsDisplayed()
         row("Keep history for", "365 days").assertIsDisplayed()
         row("Trusted alerts", "1 alert").assertIsDisplayed()
         row("Theme", "Dark").assertIsDisplayed()
-        switch("Use wallpaper colours").assertIsOff()
+        switch("Use wallpaper colors").assertIsOff()
     }
 
     @Test
-    fun `信任列表是空的 - 写没有，不写 0 条`() {
+    fun `已信任的提示是空的 - 写没有，不写 0 条`() {
         show(SettingsSamples.loaded.copy(trustCount = 0))
         row("Trusted alerts", "None").assertIsDisplayed()
     }
@@ -160,7 +160,7 @@ class SettingsScreenTest {
     @Test
     fun `还没读出来 - 写正在查看，不拿默认值冒充；开关不显示也点不了`() {
         show(SettingsSamples.loading)
-        // 三项授权、定时快照、保留期、信任列表、占用空间、通知的开关、通知哪些变化、语言、主题。
+        // 三项授权、定时快照、保留期、已信任的提示、占用空间、通知的开关、通知哪些变化、语言、主题。
         assertEquals(11, composeRule.onAllNodes(hasText("Checking…")).fetchSemanticsNodes().size)
         assertEquals("开关", 0, composeRule.onAllNodes(isToggleable()).fetchSemanticsNodes().size)
         composeRule.onNodeWithText("90 days").assertDoesNotExist()
@@ -180,14 +180,14 @@ class SettingsScreenTest {
     @Test
     fun `定时快照 - 点整行就是拨开关，交出去的是拨完以后的值`() {
         show(SettingsSamples.loaded)
-        switch("Scheduled snapshot").performClick()
+        switch("Automatic checks").performClick()
         assertEquals(listOf("snapshot false"), events)
     }
 
     @Test
     fun `定时快照关着时点一下 - 交出去的是打开`() {
         show(with { it.copy(snapshotEnabled = false) })
-        switch("Scheduled snapshot").performClick()
+        switch("Automatic checks").performClick()
         assertEquals(listOf("snapshot true"), events)
     }
 
@@ -197,9 +197,9 @@ class SettingsScreenTest {
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = false, dynamicColor = false) { SettingsScreen(state, actions) }
         }
-        switch("Use wallpaper colours").performClick()
+        switch("Use wallpaper colors").performClick()
         state = with { it.copy(dynamicColor = false) }
-        switch("Use wallpaper colours").assertIsOff().performClick()
+        switch("Use wallpaper colors").assertIsOff().performClick()
         assertEquals(listOf("dynamic false", "dynamic true"), events)
     }
 
@@ -363,7 +363,7 @@ class SettingsScreenTest {
         assertEquals(listOf("notify true"), events)
 
         state = allowed(with { it.copy(snapshotEnabled = false) })
-        row("Notify me about changes", "Scheduled snapshot is off, so there is nothing to send. Turn it on under Monitoring first.").assertIsDisplayed()
+        row("Notify me about changes", "Automatic checks are off, so there is nothing to send. Turn them on under Monitoring first.").assertIsDisplayed()
 
         state = allowed(with { it.copy(noticeKinds = emptySet()) })
         row("What to notify about", "Nothing chosen, so nothing is sent").assertIsDisplayed()
@@ -410,7 +410,7 @@ class SettingsScreenTest {
     @Test
     fun `导出 - 先弹说明（文件里是隐私信息、只写到选的位置）；点取消什么都不做`() {
         show(SettingsSamples.loaded)
-        row("Export data", "Save everything Watchful has recorded as a JSON file").assertIsDisplayed().performClick()
+        row("Export data", "Save everything Watchful has recorded to a file (JSON format)").assertIsDisplayed().performClick()
         composeRule.onNode(hasText("That is private information.", substring = true) and hasAnyAncestor(isDialog())).assertIsDisplayed()
         composeRule.onNode(hasText("their permissions, and when and how much each one is used", substring = true)).assertIsDisplayed()
         composeRule.onNode(hasText("only to the place you choose next. It isn't uploaded or shared anywhere.", substring = true)).assertIsDisplayed()
@@ -437,8 +437,11 @@ class SettingsScreenTest {
             AccessMonitorTheme(darkTheme = false, dynamicColor = false) { SettingsScreen(state, actions) }
         }
         row("Export data", "Exporting…").assertIsDisplayed()
+        // 条数带千位分隔。
         state = SettingsSamples.loaded.copy(export = ExportStatus.Done(1_234))
-        row("Export data", "Exported: 1234 records").assertIsDisplayed()
+        row("Export data", "Exported: 1,234 records").assertIsDisplayed()
+        state = SettingsSamples.loaded.copy(export = ExportStatus.Done(1_234_567))
+        row("Export data", "Exported: 1,234,567 records").assertIsDisplayed()
         state = SettingsSamples.loaded.copy(export = ExportStatus.Done(1))
         row("Export data", "Exported: 1 record").assertIsDisplayed()
         state = SettingsSamples.loaded.copy(export = ExportStatus.Done(0))

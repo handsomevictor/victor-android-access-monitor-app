@@ -10,11 +10,15 @@
     <string name="severity_medium">Medium</string>
     <string name="severity_low">Low</string>
     <string name="severity_info">Info</string>
+    <string name="severity_high_note">High: worth a look now</string>
+    <string name="severity_medium_note">Medium: a powerful ability, check you meant to allow it</string>
+    <string name="severity_low_note">Low: good to know</string>
+    <string name="severity_info_note">Info: just a fact</string>
     <string name="action_dismiss">Dismiss</string>
     <string name="action_retry">Try again</string>
     <string name="loading">Loading</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_diag_summary">Check whether each data source can be read</string>
+    <string name="settings_diag_summary">See which kinds of data can be read right now</string>
     <string name="capture_later_title">Capture isn\'t ready yet</string>
     <string name="capture_later">It will show which servers each app connects to. It arrives in a later version.</string>
 
@@ -35,6 +39,7 @@
         <item quantity="other">Show all %1$d alerts</item>
     </plurals>
     <string name="overview_alerts_collapse">Show fewer</string>
+    <string name="overview_alerts_levels">What the levels mean</string>
     <string name="overview_access_title">Sensitive access in the last 24 hours</string>
     <string name="overview_access_none">No app used your location, camera, microphone or other sensitive data in the last 24 hours.</string>
     <string name="overview_access_needs_grant">To see which apps used your location, camera or microphone, Watchful needs the access-records permission.</string>
@@ -88,8 +93,9 @@
     <string name="action_refresh">Refresh</string>
     <string name="refresh_failed">Couldn\'t refresh.</string>
     <string name="apps_summary_more">+%1$d</string>
+    <string name="list_join">%1$s, %2$s</string>
     <string name="apps_summary_traffic">%1$s in the background over 7 days</string>
-    <string name="apps_summary_traffic_shared">%1$s in the background over 7 days (together with apps sharing its ID)</string>
+    <string name="apps_summary_traffic_shared">%1$s in the background over 7 days (combined with other apps; the phone can\'t split it)</string>
     <string name="apps_summary_last_access">Last access: %1$s</string>
     <string name="apps_summary_no_access">No access on record</string>
     <string name="apps_summary_access_unreadable">Last access: can\'t read</string>
@@ -127,7 +133,7 @@
     <string name="feed_kind_background">Background access</string>
     <string name="feed_kind_info">App info</string>
     <string name="feed_app_all">All apps</string>
-    <string name="feed_app_pick">Show one app</string>
+    <string name="feed_app_pick">Choose an app</string>
     <string name="feed_app_removed">%1$s (uninstalled)</string>
     <string name="feed_tag_removed">Uninstalled</string>
     <string name="feed_empty_title">No changes yet</string>
@@ -149,17 +155,18 @@
     <string name="feed_launcher_added">Now has a home-screen icon</string>
     <string name="feed_installer_changed">Install source changed to %1$s</string>
     <string name="feed_installer_cleared">The system no longer records where it was installed from</string>
-    <string name="feed_info_other">Other app details changed</string>
-    <string name="feed_signature_replaced">Signature replaced (was %1$s, now %2$s). The new version may not come from the same developer.</string>
-    <string name="feed_signature_partial">Signers added or removed (was %1$s, now %2$s). At least one signer is unchanged.</string>
-    <string name="feed_signature_first">Signature read for the first time: %1$s</string>
-    <string name="feed_signature_unread">The signature couldn\'t be read this time (it was %1$s)</string>
+    <string name="feed_info_other">App details changed</string>
+    <string name="feed_signature_replaced">Signature replaced. The new version may not come from the same developer.</string>
+    <string name="feed_signature_partial">Signature changed (a signer was added or removed)</string>
+    <string name="feed_signature_first">Signature recorded for the first time</string>
+    <string name="feed_signature_unread">The signature couldn\'t be read this time</string>
     <string name="feed_perm_requested_granted">New permission, already granted: %1$s</string>
     <string name="feed_perm_requested">New permission requested: %1$s</string>
     <string name="feed_perm_granted">Newly granted: %1$s</string>
     <string name="feed_perm_revoked">No longer granted: %1$s</string>
     <string name="feed_perm_dropped">No longer requested: %1$s</string>
     <string name="feed_perm_other">Permission type changed: %1$s</string>
+    <string name="feed_perm_others">Other permissions (%1$d)</string>
     <string name="feed_special_on">Turned on: %1$s</string>
     <string name="feed_special_off">Turned off: %1$s</string>
     <string name="feed_background_first">First background access on record: %1$s</string>
@@ -182,44 +189,46 @@
     <string name="onboarding_label_without">Without it</string>
     <string name="onboarding_label_how">How to turn it on</string>
     <string name="onboarding_label_why">Why a computer</string>
-    <string name="onboarding_label_later">Later</string>
+    <string name="onboarding_label_later">To turn it on later</string>
     <string name="onboarding_usage_title">Usage access</string>
     <string name="onboarding_usage_body">Lets Watchful see how much each app is used. Android calls this “Usage access”.</string>
-    <string name="onboarding_usage_with">How much data each app used, in the foreground and in the background, and how long you used it.</string>
+    <string name="onboarding_usage_with">How much data each app used, while you were using it and in the background, and how long you used it.</string>
     <string name="onboarding_usage_cannot">It can\'t see anything inside your apps: no messages, photos or pages. It can\'t change anything.</string>
     <string name="onboarding_usage_later">Settings → Permissions &amp; setup → Usage access. The same system page turns it off again.</string>
     <string name="onboarding_usage_how">1. Tap “Open system settings”, turn on the switch for Watchful, then come back.</string>
     <string name="onboarding_usage_skip">The app still works. Permissions and most alerts are unaffected. Only data usage and screen time are missing, and the few alerts that depend on them stay quiet.</string>
     <string name="onboarding_usage_open">Open system settings</string>
-    <string name="onboarding_usage_restricted">2. Switch greyed out, or a message about a “restricted setting”? Nothing is wrong: Android does this for every app that was not installed from an app store. Tap “Open app info”, then the three dots at the top right, then “Allow restricted settings”, and confirm with your fingerprint or PIN. Then do step 1 again.</string>
+    <string name="onboarding_usage_restricted">2. Switch grayed out, or a message about a “restricted setting”? Nothing is wrong: Android does this for every app that was not installed from an app store. Tap “Open app info”, then the three dots at the top right, then “Allow restricted settings”, and confirm with your fingerprint or PIN. Then do step 1 again.</string>
     <string name="onboarding_usage_app_info">Open app info</string>
     <string name="onboarding_access_title">Access records</string>
     <string name="onboarding_access_body">Which app used your camera, microphone or location, and when.</string>
-    <string name="onboarding_access_notice">This step needs a computer. No computer? Tap “Not now”. The app still works.</string>
+    <string name="onboarding_access_notice">This step needs a computer. No computer, or not right now? Tap “Not now” below. Everything else still works.</string>
     <string name="onboarding_access_with">The time each app last used the camera, microphone, location and similar data.</string>
     <string name="onboarding_access_cannot">Times only. It can\'t see what was recorded or photographed, or where you were. The permission goes to Watchful alone and affects no other app.</string>
     <string name="onboarding_access_why">Android doesn\'t let an app ask for this on the phone. It can only be granted from a computer. You do it once, and again after reinstalling Watchful.</string>
     <string name="onboarding_access_later">Settings → Permissions &amp; setup → Access records shows these steps again.</string>
-    <string name="onboarding_access_1">1. On the phone, turn on USB debugging (in Developer options) and connect it to the computer with a USB cable.</string>
-    <string name="onboarding_access_2">2. Run this command on the computer. It needs Android\'s adb tool:</string>
+    <string name="onboarding_access_1">1. Turn on Developer options: Settings → About phone → tap “Build number” 7 times. The exact place differs between phones.</string>
+    <string name="onboarding_access_2">2. In Developer options, turn on “USB debugging”, connect the phone to the computer with a cable, and tap “Allow” when the phone asks.</string>
+    <string name="onboarding_access_3">3. The computer needs adb (Google\'s free “Android SDK Platform-Tools”). Run this command in a terminal on the computer:</string>
     <!--
         显示给用户看、让用户在电脑上运行的命令。App 自己不执行它（代码里不允许执行任何外部命令，见检查 T-READONLY）。
         不翻译: 命令在哪种语言下都一样。%1$s 是这个 App 实际的包名。
     -->
     <string name="onboarding_access_command" translatable="false">adb shell pm grant %1$s android.permission.GET_APP_OPS_STATS</string>
-    <string name="onboarding_access_3">3. Come back here and tap Check.</string>
+    <string name="onboarding_access_4">4. Come back here and tap “Check”.</string>
     <string name="onboarding_access_skip">The app still works. Permissions, data usage and most alerts are unaffected. You lose last-use times and the alert “permission is off, yet access was recorded”.</string>
     <string name="onboarding_access_copy">Copy command</string>
     <string name="onboarding_access_check">Check</string>
     <string name="onboarding_access_not_yet">Not detected yet. The command may not have run. Try again, or tap “Not now” and carry on.</string>
     <string name="onboarding_notify_title">Notifications (optional)</string>
-    <string name="onboarding_notify_body">For one thing only: a summary when a scheduled check finds a change worth knowing about, such as an app newly gaining a sensitive permission, or access recorded while a permission is off. No ads, nothing else.</string>
+    <string name="onboarding_notify_body">For one thing only: a summary when an automatic check finds a change worth knowing about, such as an app newly gaining a sensitive permission, or access recorded while a permission is off. No ads, nothing else.</string>
     <string name="onboarding_notify_choose">At most one notification per check. You choose which kinds of change to hear about in Settings → Notifications.</string>
     <string name="onboarding_notify_later">Settings → Permissions &amp; setup → Notifications.</string>
-    <string name="onboarding_notify_delay">Notifications are not instant. They can wait until the next scheduled check, which runs every 6 hours while the phone is idle. Opening the app checks right away.</string>
+    <string name="onboarding_notify_delay">Notifications are not instant. They can wait until the next automatic check, which runs every 6 hours while the phone is idle. Opening the app checks right away.</string>
     <string name="onboarding_notify_skip">Everything works. Nothing reminds you; you open the app to look.</string>
     <string name="onboarding_notify_allow">Allow notifications</string>
     <string name="onboarding_notify_settings">Open notification settings</string>
+    <string name="onboarding_notify_optional">You can skip this. Just tap Done.</string>
     <string name="grant_on">On</string>
     <string name="grant_off">Not on yet</string>
     <string name="grant_granted">Granted</string>
@@ -271,6 +280,11 @@
     <string name="detail_finding_since">First noticed %1$s</string>
     <string name="detail_finding_downgraded">Lowered because this is a preinstalled system component</string>
     <string name="detail_finding_trust">I trust this, don\'t alert me</string>
+    <string name="detail_finding_meaning">What this means</string>
+    <string name="detail_finding_action">What you can do</string>
+    <string name="detail_finding_evidence">Based on</string>
+    <string name="detail_finding_manage">Manage this app in system settings</string>
+    <string name="detail_finding_manage_note">Watchful only looks. Changing permissions or uninstalling is up to you, in system settings.</string>
     <string name="detail_state_collapsed">Collapsed</string>
     <string name="detail_state_expanded">Expanded</string>
     <string name="detail_section_permissions">Permissions</string>
@@ -281,27 +295,27 @@
     <string name="detail_granted_foreground">Granted · only while in use</string>
     <string name="detail_denied">Not granted</string>
     <string name="detail_denied_since">Not granted (seen off since %1$s)</string>
-    <string name="detail_access_foreground">Last use in the foreground: %1$s</string>
+    <string name="detail_access_foreground">Last use while you were using it: %1$s</string>
     <string name="detail_access_background">Last use in the background: %1$s</string>
     <string name="detail_access_reject">Last blocked by the system: %1$s</string>
     <string name="detail_access_running">In use right now</string>
     <string name="detail_access_none">No use on record</string>
     <string name="detail_access_only">Access without a matching permission</string>
-    <string name="detail_op_label">%1$s · %2$s</string>
     <string name="detail_special">Special access</string>
     <string name="detail_special_on">On</string>
     <string name="detail_special_none">No special access is on.</string>
     <string name="detail_special_unreadable">Can\'t read \"%1$s\": %2$s</string>
     <string name="detail_section_technical">Technical details</string>
-    <string name="detail_uid">UID</string>
+    <string name="detail_uid">ID the system gave it (UID)</string>
     <string name="detail_target_sdk">Target SDK</string>
-    <string name="detail_shared_uid">Shared user ID</string>
+    <string name="detail_shared_uid">ID shared with other apps (shared user ID)</string>
     <string name="detail_none">None</string>
     <string name="detail_persistent">Always running (persistent)</string>
     <string name="detail_yes">Yes</string>
     <string name="detail_no">No</string>
     <string name="detail_signers">Signing certificate SHA-256</string>
     <string name="detail_signers_unread">Not read yet</string>
+    <string name="detail_signers_before">Signing certificate SHA-256 before it was replaced</string>
     <string name="detail_services">Declared services (%1$d)</string>
     <string name="detail_boot_receivers">Receivers that start at boot (%1$d)</string>
     <string name="detail_components_loading">Reading…</string>
@@ -310,38 +324,42 @@
     <string name="detail_removed_note">This app has been uninstalled. Its permissions are no longer known; past records are kept until they expire.</string>
     <string name="evidence_known_collector">%1$s (source: %2$s)</string>
     <string name="evidence_no_launcher">It has no home-screen icon</string>
-    <string name="evidence_granted">Granted: %1$s</string>
-    <string name="evidence_granted_seen">Granted: %1$s (noticed %2$s)</string>
-    <string name="evidence_denied">%1$s is not granted (seen off since %2$s)</string>
-    <string name="evidence_access_foreground">%1$s in the foreground, %2$s</string>
-    <string name="evidence_access_background">%1$s in the background, %2$s</string>
-    <string name="evidence_special">On: %1$s</string>
+    <string name="evidence_granted">%1$s permission is on</string>
+    <string name="evidence_granted_seen">%1$s permission is on (first seen on %2$s)</string>
+    <string name="evidence_denied">%1$s permission is off (off since %2$s)</string>
+    <string name="evidence_access_foreground">Used %1$s while you were using the app, on %2$s</string>
+    <string name="evidence_access_background">Used %1$s in the background on %2$s</string>
+    <string name="evidence_sms_foreground">Sent an SMS while you were using the app, on %1$s</string>
+    <string name="evidence_sms_background">Sent an SMS in the background on %1$s</string>
+    <string name="evidence_clipboard_foreground">Read the clipboard while you were using the app, on %1$s</string>
+    <string name="evidence_clipboard_background">Read the clipboard in the background on %1$s</string>
+    <string name="evidence_special">%1$s is on</string>
     <plurals name="evidence_traffic">
-        <item quantity="one">%1$s of data in the last day</item>
-        <item quantity="other">%1$s of data in the last %2$d days</item>
+        <item quantity="one">Used %1$s of data in the last day</item>
+        <item quantity="other">Used %1$s of data in the last %2$d days</item>
     </plurals>
     <plurals name="evidence_traffic_background">
-        <item quantity="one">%1$s of background data in the last day</item>
-        <item quantity="other">%1$s of background data in the last %2$d days</item>
+        <item quantity="one">Used %1$s in the background in the last day</item>
+        <item quantity="other">Used %1$s in the background in the last %2$d days</item>
     </plurals>
     <plurals name="evidence_regular_upload">
-        <item quantity="one">Uploaded in the background on %1$d of the last %2$d day, %3$s in total</item>
-        <item quantity="other">Uploaded in the background on %1$d of the last %2$d days, %3$s in total</item>
+        <item quantity="one">Sent data out in the background on %1$d of the last %2$d day, %3$s in total</item>
+        <item quantity="other">Sent data out in the background on %1$d of the last %2$d days, %3$s in total</item>
     </plurals>
     <plurals name="evidence_not_used">
-        <item quantity="one">Not opened in the last day</item>
-        <item quantity="other">Not opened in the last %1$d days</item>
+        <item quantity="one">You haven\'t opened it in the last day</item>
+        <item quantity="other">You haven\'t opened it in the last %1$d days</item>
     </plurals>
     <plurals name="evidence_not_used_since">
-        <item quantity="one">Not opened in the last day (last opened %2$s)</item>
-        <item quantity="other">Not opened in the last %1$d days (last opened %2$s)</item>
+        <item quantity="one">You haven\'t opened it in the last day (last opened %2$s)</item>
+        <item quantity="other">You haven\'t opened it in the last %1$d days (last opened %2$s)</item>
     </plurals>
-    <string name="evidence_signature">Signature changed from %1$s to %2$s (noticed %3$s)</string>
-    <string name="evidence_installer">Installed by %1$s</string>
-    <string name="evidence_installer_unknown">The system has no record of what installed it</string>
-    <string name="evidence_persistent_uid">Shares the system ID %1$s and always runs</string>
+    <string name="evidence_signature">The signature was replaced: the old and the new one have no signer in common (noticed %1$s). Both are listed under Technical details.</string>
+    <string name="evidence_installer">Installed from %1$s</string>
+    <string name="evidence_installer_unknown">The system has no record of where it was installed from</string>
+    <string name="evidence_persistent_uid">It shares the core system\'s identity (%1$s) and is always running</string>
 
-    <!-- 规则的标题 -->
+    <!-- 规则的标题，以及每条规则的两段说明: 这是什么意思（_meaning）、可以怎么做（_action） -->
     <string name="rule_r01">On the list of known data collectors</string>
     <string name="rule_r02">No home-screen icon, yet holds sensitive permissions and uses data</string>
     <string name="rule_r03">Used location, camera or microphone in the background in the last 24 hours</string>
@@ -359,16 +377,58 @@
     <string name="rule_r15">Can see the list of installed apps</string>
     <string name="rule_r16">Can see how you use other apps</string>
     <string name="rule_r17">Not installed from an app store</string>
-    <string name="rule_r18">Always-running app on a shared system ID</string>
+    <string name="rule_r18">Always running, and shares the core system\'s identity</string>
     <string name="rule_r19">Permission is off, yet access was recorded</string>
     <string name="rule_r20">Sent SMS without being the default SMS app</string>
     <string name="rule_r21">Not opened for a week, yet uploads in the background almost daily</string>
+    <string name="rule_r01_meaning">It is on a list of components that are publicly documented to collect usage data and send it to the phone\'s maker or a third party. They are common on phones as shipped. Being on the list doesn\'t show what it is sending right now.</string>
+    <string name="rule_r01_action">Read the basis below. If you don\'t need it, turn off its permissions in system settings, or disable it there. Some built-in components can\'t be disabled.</string>
+    <string name="rule_r02_meaning">It has no home-screen icon, so you don\'t normally see it, yet it holds sensitive permissions and used data in the last 7 days. Most built-in background components look like this. An app you installed yourself rarely does.</string>
+    <string name="rule_r02_action">If you don\'t recognize it, open it in system settings to see what it is and when it was installed. Turn off permissions it doesn\'t need. If you installed it and don\'t use it, uninstall it.</string>
+    <string name="rule_r03_meaning">It used location, camera or microphone while you weren\'t using it. That is normal for navigation, recording and calling apps.</string>
+    <string name="rule_r03_action">If it shouldn\'t, change the permission to “Allow only while using the app”.</string>
+    <string name="rule_r04_meaning">The new version was signed by a different developer identity than the old one, so it may come from a different source.</string>
+    <string name="rule_r04_action">If you didn\'t reinstall it yourself, avoid signing in or paying in it; uninstall it and install it again from a source you trust.</string>
+    <string name="rule_r05_meaning">An accessibility service can read what\'s on screen and tap for you. Screen readers and password managers need it.</string>
+    <string name="rule_r05_action">If you didn\'t turn it on yourself, turn it off in system settings → Accessibility.</string>
+    <string name="rule_r06_meaning">It can read the content of every notification, including chat messages and verification codes. Companion apps for watches and wristbands need it.</string>
+    <string name="rule_r06_action">If you didn\'t turn it on yourself, turn off its notification access in system settings → Apps → Special app access. The exact name differs between phones.</string>
+    <string name="rule_r07_meaning">A device admin can lock the screen, set password rules and, on some phones, erase the phone\'s data. Work email and find-my-phone apps need it. While it is on, the app can\'t be uninstalled.</string>
+    <string name="rule_r07_action">If you didn\'t turn it on yourself, deactivate it in system settings → Security → Device admin apps. After that it can be uninstalled.</string>
+    <string name="rule_r08_meaning">It is allowed to read your location even when you aren\'t using it. Weather, navigation and fitness apps are often set this way. This says it has the permission, not that it just used it.</string>
+    <string name="rule_r08_action">If it doesn\'t need your location all the time, change its location permission in system settings from “Allow all the time” to “Allow only while using the app”.</string>
+    <string name="rule_r09_meaning">It can read and change every file in the phone\'s shared storage, including photos, downloads and documents other apps saved there. File managers and backup apps need it.</string>
+    <string name="rule_r09_action">If it shouldn\'t, turn it off in system settings → Apps → Special app access → All files access.</string>
+    <string name="rule_r10_meaning">Everything you type goes through the keyboard, passwords included. This keyboard didn\'t come with the phone, and it can go online. Cloud suggestions and dictionary sync need the network, so this is common. It only tells you the keyboard has the ability.</string>
+    <string name="rule_r10_action">If you trust its developer, keep using it and mark this alert as trusted. If not, switch to another keyboard in system settings, then uninstall this one.</string>
+    <string name="rule_r11_meaning">In the last 7 days it was newly given a permission that needs your consent. Most likely you tapped “Allow” yourself. This alert goes away on its own after 7 days.</string>
+    <string name="rule_r11_action">Think back to whether that was you. If not, or if you\'ve changed your mind, turn the permission off in system settings.</string>
+    <string name="rule_r12_meaning">You haven\'t opened it in 30 days, yet it used more than 10 MB in the background over the last 7 days. Sync, backup and automatic updates do this. The amount alone doesn\'t say what was sent.</string>
+    <string name="rule_r12_action">If you don\'t use it, uninstall it. To keep it, turn off background data for it in system settings. Some built-in components don\'t allow that.</string>
+    <string name="rule_r13_meaning">It read the clipboard while you weren\'t using it. The clipboard may hold a code, an address or a password you just copied. That is normal for keyboards and clipboard managers.</string>
+    <string name="rule_r13_action">Android has no separate switch that stops an app from reading the clipboard. If it shouldn\'t and you\'re not comfortable, uninstall the app.</string>
+    <string name="rule_r14_meaning">It can draw its own content on top of other apps. Floating buttons and chat bubbles rely on this. It could also be used to cover another app\'s screen, which is why it is worth knowing.</string>
+    <string name="rule_r14_action">If it isn\'t needed, turn it off in system settings → Apps → Special app access → Display over other apps.</string>
+    <string name="rule_r15_meaning">It can see which apps are installed on your phone, and what you have installed says something about you. Launchers and app managers need it.</string>
+    <string name="rule_r15_action">System settings has no switch for this permission, so it can\'t be turned off. Knowing is enough. If you mind, the only option is to uninstall the app.</string>
+    <string name="rule_r16_meaning">It can see which apps you use, when and for how long. Screen-time and data-usage tools need it. Watchful uses it too.</string>
+    <string name="rule_r16_action">If it isn\'t needed, turn it off in system settings → Apps → Special app access → Usage access.</string>
+    <string name="rule_r17_meaning">It wasn\'t installed from an app store. It may have come from a browser, a file or a computer. Stores run some checks on the apps they list, and this app didn\'t go through them. Many open-source apps, Watchful included, are installed this way.</string>
+    <string name="rule_r17_action">If you installed it yourself from a source you trust, mark this alert as trusted. If you don\'t remember installing it, uninstall it.</string>
+    <string name="rule_r18_meaning">This is a built-in component that is always running and shares its identity with the core system, so it can do more than an ordinary app. Every phone has a few of these. That is normal.</string>
+    <string name="rule_r18_action">Nothing to do. It is part of the system and usually can\'t be uninstalled.</string>
+    <string name="rule_r19_meaning">You turned this permission off, but the phone recorded a use after that.</string>
+    <string name="rule_r19_action">Check in system settings that it is still off; if you\'re not comfortable, uninstall the app.</string>
+    <string name="rule_r20_meaning">It isn\'t your default SMS app, yet the phone recorded it sending an SMS in the last 7 days. Some apps send an SMS to confirm your number, and carrier services send registration messages on their own. An SMS can cost money.</string>
+    <string name="rule_r20_action">Compare the time below with when you were using the app. If it doesn\'t match, turn off its SMS permission in system settings; if you\'re not comfortable, uninstall the app.</string>
+    <string name="rule_r21_meaning">You haven\'t opened it in 7 days, yet on at least 6 of those days it sent data out in the background. Sync, backup and usage reporting all do this. Data volume alone can\'t show what was sent or to whom.</string>
+    <string name="rule_r21_action">If you don\'t use it, uninstall it. To keep it, turn off background data for it in system settings. Some built-in components don\'t allow that.</string>
 
     <!-- 特殊权限 -->
     <string name="special_accessibility">Accessibility service</string>
     <string name="special_notification_listener">Notification access</string>
     <string name="special_device_admin">Device admin</string>
-    <string name="special_input_method">Enabled keyboard</string>
+    <string name="special_input_method">Keyboard</string>
     <string name="special_overlay">Display over other apps</string>
     <string name="special_all_files">All files access</string>
     <string name="special_usage_access">Usage access</string>
@@ -379,7 +439,7 @@
     <string name="special_default_browser">Default browser</string>
     <string name="special_default_home">Default home app</string>
 
-    <!-- 权限的名称 -->
+    <!-- 权限的名称，以及没有对应权限的敏感操作的名称（op_） -->
     <string name="perm_fine_location">Precise location</string>
     <string name="perm_coarse_location">Approximate location</string>
     <string name="perm_background_location">Location in the background</string>
@@ -419,15 +479,97 @@
     <string name="perm_bluetooth_advertise">Advertise over Bluetooth</string>
     <string name="perm_nearby_wifi_devices">Nearby Wi-Fi devices</string>
     <string name="perm_uwb_ranging">Ultra-wideband ranging</string>
+    <string name="perm_internet">Network access</string>
+    <string name="perm_network_state">See network connections</string>
+    <string name="perm_wifi_state">See Wi-Fi connections</string>
+    <string name="perm_change_wifi_state">Connect to and disconnect from Wi-Fi</string>
+    <string name="perm_change_network_state">Change network connectivity</string>
+    <string name="perm_post_notifications">Send notifications</string>
+    <string name="perm_foreground_service">Keep running with an ongoing notification</string>
+    <string name="perm_fgs_location">Keep running to use location</string>
+    <string name="perm_fgs_camera">Keep running to use the camera</string>
+    <string name="perm_fgs_microphone">Keep running to use the microphone</string>
+    <string name="perm_fgs_data_sync">Keep running to sync data</string>
+    <string name="perm_fgs_media_playback">Keep running to play media</string>
+    <string name="perm_fgs_media_projection">Keep running to capture the screen</string>
+    <string name="perm_fgs_phone_call">Keep running during calls</string>
+    <string name="perm_fgs_connected_device">Keep running to stay connected to a device</string>
+    <string name="perm_fgs_health">Keep running to track health and fitness</string>
+    <string name="perm_fgs_remote_messaging">Keep running to relay messages</string>
+    <string name="perm_fgs_special_use">Keep running for a special purpose</string>
+    <string name="perm_boot_completed">Start when the phone starts</string>
+    <string name="perm_wake_lock">Keep the phone awake</string>
+    <string name="perm_vibrate">Vibrate</string>
+    <string name="perm_nfc">Use NFC</string>
+    <string name="perm_bluetooth_legacy">Connect to paired Bluetooth devices</string>
+    <string name="perm_bluetooth_admin">Find and pair Bluetooth devices</string>
+    <string name="perm_use_biometric">Fingerprint or face unlock</string>
+    <string name="perm_use_fingerprint">Fingerprint</string>
+    <string name="perm_query_all_packages">Installed apps list</string>
+    <string name="perm_request_install">Ask to install apps</string>
+    <string name="perm_request_delete">Ask to uninstall apps</string>
+    <string name="perm_install_packages">Install apps</string>
+    <string name="perm_delete_packages">Uninstall apps</string>
+    <string name="perm_update_without_asking">Update apps without asking</string>
+    <string name="perm_system_alert_window">Display over other apps</string>
+    <string name="perm_write_settings">Modify system settings</string>
+    <string name="perm_write_secure_settings">Modify protected system settings</string>
+    <string name="perm_package_usage_stats">Usage access</string>
+    <string name="perm_get_app_ops_stats">Read access records</string>
+    <string name="perm_manage_external_storage">All files access</string>
+    <string name="perm_manage_media">Manage media files</string>
+    <string name="perm_ignore_battery_optimizations">Ask to skip battery optimization</string>
+    <string name="perm_exact_alarm">Alarms and reminders</string>
+    <string name="perm_set_alarm">Set an alarm</string>
+    <string name="perm_call_phone">Make phone calls</string>
+    <string name="perm_answer_phone_calls">Answer phone calls</string>
+    <string name="perm_manage_own_calls">Manage its own calls</string>
+    <string name="perm_use_sip">Internet calling (SIP)</string>
+    <string name="perm_add_voicemail">Add voicemail</string>
+    <string name="perm_read_basic_phone_state">Basic phone status</string>
+    <string name="perm_modify_audio_settings">Change audio settings</string>
+    <string name="perm_set_wallpaper">Set the wallpaper</string>
+    <string name="perm_expand_status_bar">Open the notification shade</string>
+    <string name="perm_kill_background_processes">Close other apps running in the background</string>
+    <string name="perm_full_screen_intent">Show full-screen notifications</string>
+    <string name="perm_notification_policy">Change Do Not Disturb</string>
+    <string name="perm_read_sync_settings">Read sync settings</string>
+    <string name="perm_write_sync_settings">Turn sync on and off</string>
+    <string name="perm_read_sync_stats">Read sync statistics</string>
+    <string name="perm_disable_keyguard">Turn off the screen lock</string>
+    <string name="perm_reorder_tasks">Reorder running apps</string>
+    <string name="perm_get_tasks">See running apps</string>
+    <string name="perm_get_package_size">Measure app storage</string>
+    <string name="perm_high_sampling_sensors">Read motion sensors at a high rate</string>
+    <string name="perm_detect_screen_capture">Notice screenshots</string>
+    <string name="perm_turn_screen_on">Turn the screen on</string>
+    <string name="perm_transmit_ir">Use the infrared transmitter</string>
+    <string name="perm_install_shortcut">Add home-screen shortcuts</string>
+    <string name="perm_push_messages">Receive push messages</string>
+    <string name="perm_billing">In-app purchases</string>
+    <string name="perm_ad_id">Advertising ID</string>
+    <string name="perm_ad_attribution">Ad measurement</string>
+    <string name="perm_ad_topics">Ad topics</string>
+    <string name="perm_install_referrer">See which link led to the install</string>
+    <string name="op_monitor_location">Ongoing location updates</string>
+    <string name="op_monitor_location_high_power">Ongoing high-accuracy location updates</string>
+    <string name="op_phone_call_microphone">Microphone during a call</string>
+    <string name="op_read_device_identifiers">Read device identifiers</string>
+    <string name="op_wifi_scan">Scan for Wi-Fi networks</string>
+    <string name="op_read_clipboard">Read clipboard</string>
+    <string name="op_get_usage_stats">Read app usage</string>
+    <string name="op_project_media">Capture the screen</string>
+    <string name="op_system_alert_window">Display over other apps</string>
+    <string name="op_access_notifications">Read notifications</string>
     <string name="detail_title">App details</string>
 
     <!-- 诊断页 -->
     <string name="diag_title">Diagnostics</string>
-    <string name="diag_intro">One real call to each data source. Only counts and timings are shown and saved, never the names of your apps.</string>
+    <string name="diag_intro">Reads each kind of data once to see whether it works. This page shows only counts and timings, never the names of your apps.</string>
     <string name="diag_running">Checking…</string>
-    <string name="diag_section_grants">Authorisations</string>
+    <string name="diag_section_grants">Permissions</string>
     <string name="diag_section_sources">Data sources</string>
-    <string name="diag_section_job">Background snapshot</string>
+    <string name="diag_section_job">Automatic checks</string>
     <string name="diag_section_store">Stored on this phone</string>
     <string name="diag_grant_appops">Access records (one-time ADB command)</string>
     <string name="diag_grant_usage">Usage access</string>
@@ -438,9 +580,9 @@
     <string name="diag_no">No</string>
     <string name="diag_ok">Readable · count %1$d · %2$d ms</string>
     <string name="diag_unreadable">Can\'t read: %1$s</string>
-    <string name="diag_reason_not_granted">not authorised</string>
+    <string name="diag_reason_not_granted">not authorized</string>
     <string name="diag_reason_unsupported">not supported on this system</string>
-    <string name="diag_reason_failed">the call failed</string>
+    <string name="diag_reason_failed">reading failed</string>
     <string name="diag_source_packages">Installed apps and their permissions</string>
     <string name="diag_source_appops">Recent access to sensitive data</string>
     <string name="diag_source_net">Network traffic</string>
@@ -458,7 +600,7 @@
     <string name="diag_special_default_dialer">Default phone app</string>
     <string name="diag_special_default_browser">Default browser</string>
     <string name="diag_special_default_home">Default home app</string>
-    <string name="diag_job">Snapshot job</string>
+    <string name="diag_job">Automatic check job</string>
     <string name="diag_job_none">Not registered</string>
     <string name="diag_job_period">Runs about every</string>
     <string name="diag_hours">%1$d h</string>
@@ -474,7 +616,7 @@
 
     <!-- 设置页（第 8 步） -->
     <string name="settings_section_monitoring">Monitoring</string>
-    <string name="settings_snapshot">Scheduled snapshot</string>
+    <string name="settings_snapshot">Automatic checks</string>
     <string name="settings_snapshot_on">About every 6 hours, only while the phone is idle and the battery isn\'t low</string>
     <string name="settings_snapshot_off">Off. Data is refreshed only when you open the app.</string>
     <string name="settings_retention">Keep history for</string>
@@ -490,7 +632,7 @@
         <item quantity="other">%d alerts</item>
     </plurals>
     <string name="settings_storage">Storage used</string>
-    <string name="settings_storage_note">%1$s for the monitoring database</string>
+    <string name="settings_storage_note">%1$s used by Watchful\'s records</string>
     <string name="settings_loading">Checking…</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_language">Language</string>
@@ -502,11 +644,11 @@
     <string name="theme_system">Follow system</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="settings_dynamic_color">Use wallpaper colours</string>
-    <string name="settings_dynamic_color_summary">The app\'s colours follow your wallpaper. Severity colours stay the same.</string>
+    <string name="settings_dynamic_color">Use wallpaper colors</string>
+    <string name="settings_dynamic_color_summary">The app\'s colors follow your wallpaper. Severity colors stay the same.</string>
     <string name="settings_section_more">More</string>
     <string name="settings_about">About</string>
-    <string name="settings_about_summary">Version, source code, licence and privacy</string>
+    <string name="settings_about_summary">Version, source code, license and privacy</string>
     <string name="action_cancel">Cancel</string>
 
     <!-- 设置页: 通知 -->
@@ -516,7 +658,7 @@
     <string name="settings_notify">Notify me about changes</string>
     <string name="settings_notify_on">At most one summary per check. Not instant: Watchful checks about every 6 hours, while the phone is idle, so a notification can wait until the next check.</string>
     <string name="settings_notify_off">Off. Nothing is sent.</string>
-    <string name="settings_notify_no_snapshot">Scheduled snapshot is off, so there is nothing to send. Turn it on under Monitoring first.</string>
+    <string name="settings_notify_no_snapshot">Automatic checks are off, so there is nothing to send. Turn them on under Monitoring first.</string>
     <string name="settings_notify_kinds">What to notify about</string>
     <plurals name="settings_notify_kinds_all">
         <item quantity="one">All %1$d kind of change</item>
@@ -537,7 +679,7 @@
 
     <!-- 通知本身 -->
     <string name="notify_channel_name">Changes worth knowing about</string>
-    <string name="notify_channel_description">At most one summary after each scheduled check, and only for the kinds of change chosen in Settings.</string>
+    <string name="notify_channel_description">At most one summary after each automatic check, and only for the kinds of change chosen in Settings.</string>
     <plurals name="notify_title">
         <item quantity="one">%d change worth a look</item>
         <item quantity="other">%d changes worth a look</item>
@@ -551,11 +693,11 @@
     <!-- 设置页: 导出和清除数据 -->
     <string name="settings_section_data">Your data</string>
     <string name="settings_export">Export data</string>
-    <string name="settings_export_summary">Save everything Watchful has recorded as a JSON file</string>
+    <string name="settings_export_summary">Save everything Watchful has recorded to a file (JSON format)</string>
     <string name="settings_export_running">Exporting…</string>
     <plurals name="settings_export_done">
-        <item quantity="one">Exported: %d record</item>
-        <item quantity="other">Exported: %d records</item>
+        <item quantity="one">Exported: %1$s record</item>
+        <item quantity="other">Exported: %1$s records</item>
     </plurals>
     <string name="settings_export_failed_open">Couldn\'t open the place you picked. Nothing was exported. Try again and pick another place.</string>
     <string name="settings_export_failed_write">Couldn\'t finish writing the file; the storage may be full or unavailable. Nothing was exported. If an incomplete file was left there, delete it.</string>
@@ -588,7 +730,7 @@
     <string name="about_version_unknown">Unknown</string>
     <string name="about_source">Source code</string>
     <string name="about_source_url" translatable="false">https://github.com/handsomevictor/victor-android-access-monitor-app</string>
-    <string name="about_license">Licence</string>
+    <string name="about_license">License</string>
     <string name="about_license_summary">MIT License. You may use, change and share this app freely.</string>
     <string name="about_privacy">Privacy</string>
     <string name="about_privacy_local">Everything the app records stays on this phone, in the app\'s own private storage. Uninstalling the app deletes all of it.</string>
@@ -639,7 +781,7 @@
     <string name="update_fail_unreadable">The downloaded file isn\'t a valid install file. It was deleted.</string>
     <string name="update_fail_package">The downloaded file is a different app. It was deleted.</string>
     <string name="update_fail_not_newer">The downloaded file isn\'t the newer version the release announced. It was deleted.</string>
-    <string name="update_fail_signer">The downloaded file is signed with a different certificate than the installed app. It was deleted.</string>
+    <string name="update_fail_signer">The downloaded file wasn\'t signed by Watchful\'s original developer, so it was deleted and not installed. You can try again; if it keeps happening, don\'t update for now.</string>
     <string name="update_fail_install">The system didn\'t install the update.</string>
     <string name="update_fail_cancelled">Cancelled.</string>
 
@@ -651,23 +793,23 @@
     <string name="chart_legend_shown">Shown</string>
     <string name="chart_legend_hidden">Hidden</string>
     <string name="chart_legend_no_record">No record</string>
-    <string name="chart_series_foreground">In the foreground</string>
-    <string name="chart_series_background">In the background</string>
+    <string name="chart_series_foreground">While you were using it</string>
+    <string name="chart_series_background">While you weren\'t using it (background)</string>
     <string name="chart_series_mobile">Mobile data</string>
     <string name="chart_series_wifi">Wi-Fi</string>
     <string name="chart_series_usage">Time on screen</string>
     <string name="chart_hint_timeline">Tap a mark to see when it happened. Pinch to zoom, double-tap to reset.</string>
     <string name="chart_hint_bars">Tap a bar to see that day. Pinch to zoom, double-tap to reset.</string>
     <string name="chart_hint_mini">Tap the bar to see each share.</string>
-    <string name="chart_reading_access_foreground">%1$s, in the foreground: %2$s</string>
-    <string name="chart_reading_access_background">%1$s, in the background: %2$s</string>
+    <string name="chart_reading_access_foreground">%1$s, while you were using it: %2$s</string>
+    <string name="chart_reading_access_background">%1$s, while you weren\'t using it (background): %2$s</string>
     <string name="chart_reading_access_lasted">%1$s Lasted %2$s.</string>
     <string name="chart_reading_bar_one">%1$s: %2$s</string>
     <string name="chart_reading_bar_two">%1$s: %2$s %3$s, %4$s %5$s</string>
     <string name="chart_reading_bar_unknown">%1$s: no record for this day</string>
     <string name="chart_reading_share">%1$s: %2$s, %3$d%% of the total</string>
     <string name="chart_desc_timeline">Access timeline, %1$s to %2$s. %3$s</string>
-    <string name="chart_desc_timeline_row">%1$s: %2$d in the foreground, %3$d in the background.</string>
+    <string name="chart_desc_timeline_row">%1$s: while you were using it %2$d, in the background %3$d.</string>
     <string name="chart_desc_bars">Bar chart by day, %1$s to %2$s. %3$s</string>
     <string name="chart_desc_share">Share bar. %1$s</string>
     <string name="chart_duration_hm">%1$d h %2$d min</string>
@@ -680,20 +822,20 @@
     <string name="detail_section_traffic">Data usage</string>
     <string name="detail_section_usage">Time in use</string>
     <string name="detail_section_connections">Connections</string>
-    <string name="detail_timeline_note">Each mark is the most recent access the phone reported at one check. Watchful checks about every 6 hours and whenever you open it, so earlier accesses between two checks are not shown.</string>
+    <string name="detail_timeline_note">This is not a complete log. Watchful looks about every 6 hours (and whenever you open it) and can only see the latest use of each kind of data, so uses in between may be missing.</string>
     <string name="detail_timeline_since">Watchful has recorded access without a gap since %1$s. Anything earlier may be incomplete.</string>
     <string name="detail_timeline_none_note">Watchful checks about every 6 hours and whenever you open it. Each check shows only the most recent access to each kind of data.</string>
     <string name="detail_timeline_none">No access to sensitive data was recorded in this period.</string>
     <string name="detail_timeline_needs_grant">To see when this app used your location, camera or microphone, Watchful needs the access-records permission.</string>
     <string name="detail_traffic_total">%1$s used in this period</string>
     <string name="detail_traffic_none">This app used no data in this period.</string>
-    <string name="detail_traffic_split_ground">Foreground and background</string>
+    <string name="detail_traffic_split_ground">In use and background</string>
     <string name="detail_traffic_split_network">Wi-Fi and mobile data</string>
     <plurals name="detail_traffic_shared">
         <item quantity="one">The phone records this app\'s data usage together with %1$d other app, and the two can\'t be told apart. These numbers are for both.</item>
         <item quantity="other">The phone records this app\'s data usage together with %1$d other apps, and they can\'t be told apart. These numbers are for all of them.</item>
     </plurals>
-    <string name="detail_traffic_day_note">Data usage is recorded per day, not per hour. A day here runs from %1$s to %1$s the next day.</string>
+    <string name="detail_traffic_day_note">Data usage is counted per day, not per hour. The phone splits days by international standard time, so a day here runs from %1$s to %1$s the next day.</string>
     <string name="detail_traffic_needs_grant">To see how much data this app used, turn on usage access for Watchful.</string>
     <plurals name="detail_usage_summary">
         <item quantity="one">Opened on %1$d day, %2$s on screen in total</item>

@@ -10,11 +10,15 @@
     <string name="severity_medium">中</string>
     <string name="severity_low">低</string>
     <string name="severity_info">信息</string>
+    <string name="severity_high_note">高：值得马上看一眼</string>
+    <string name="severity_medium_note">中：能力很大，确认是不是你想给的</string>
+    <string name="severity_low_note">低：知道就行</string>
+    <string name="severity_info_note">信息：只是事实</string>
     <string name="action_dismiss">关闭</string>
     <string name="action_retry">重试</string>
     <string name="loading">正在加载</string>
     <string name="settings_title">设置</string>
-    <string name="settings_diag_summary">检查每个数据源读不读得到</string>
+    <string name="settings_diag_summary">看看每类数据现在读不读得到</string>
     <string name="capture_later_title">抓包还没做好</string>
     <string name="capture_later">以后可以在这里看每个应用连到了哪些服务器。会在后面的版本里加上。</string>
 
@@ -33,6 +37,7 @@
         <item quantity="other">展开全部 %1$d 条</item>
     </plurals>
     <string name="overview_alerts_collapse">收起</string>
+    <string name="overview_alerts_levels">这些级别是什么意思</string>
     <string name="overview_access_title">最近 24 小时的敏感访问</string>
     <string name="overview_access_none">最近 24 小时，没有应用用过位置、相机、麦克风这类敏感数据。</string>
     <string name="overview_access_needs_grant">要看到哪些应用用了位置、相机、麦克风，需要先给访问监控“访问记录”这项授权。</string>
@@ -83,8 +88,9 @@
     <string name="action_refresh">刷新</string>
     <string name="refresh_failed">刷新失败。</string>
     <string name="apps_summary_more">+%1$d</string>
+    <string name="list_join">%1$s、%2$s</string>
     <string name="apps_summary_traffic">7 天后台流量 %1$s</string>
-    <string name="apps_summary_traffic_shared">7 天后台流量 %1$s（和共用同一个 UID 的应用合计）</string>
+    <string name="apps_summary_traffic_shared">7 天后台流量 %1$s（和另外几个应用合计，手机分不开）</string>
     <string name="apps_summary_last_access">最近访问：%1$s</string>
     <string name="apps_summary_no_access">没有访问记录</string>
     <string name="apps_summary_access_unreadable">最近访问：读不到</string>
@@ -122,7 +128,7 @@
     <string name="feed_kind_background">后台访问</string>
     <string name="feed_kind_info">应用信息</string>
     <string name="feed_app_all">全部应用</string>
-    <string name="feed_app_pick">只看一个应用</string>
+    <string name="feed_app_pick">选择要看的应用</string>
     <string name="feed_app_removed">%1$s（已卸载）</string>
     <string name="feed_tag_removed">已卸载</string>
     <string name="feed_empty_title">还没有变化</string>
@@ -141,19 +147,20 @@
     <string name="feed_renamed">名称从“%1$s”改成了“%2$s”</string>
     <string name="feed_launcher_gone">桌面图标没有了</string>
     <string name="feed_launcher_added">有了桌面图标</string>
-    <string name="feed_installer_changed">安装来源变成了 %1$s</string>
+    <string name="feed_installer_changed">安装来源变成了“%1$s”</string>
     <string name="feed_installer_cleared">系统不再记录它的安装来源</string>
-    <string name="feed_info_other">应用的其他信息有变化</string>
-    <string name="feed_signature_replaced">签名换了（原来是 %1$s，现在是 %2$s）。新版本可能不是同一个开发者发布的。</string>
-    <string name="feed_signature_partial">签名者有增减（原来是 %1$s，现在是 %2$s）。至少有一个签名者没变。</string>
-    <string name="feed_signature_first">第一次读到签名：%1$s</string>
-    <string name="feed_signature_unread">这次没读到签名（原来是 %1$s）</string>
+    <string name="feed_info_other">应用的基本信息有变化</string>
+    <string name="feed_signature_replaced">签名换了。新版本可能不是同一个开发者发布的。</string>
+    <string name="feed_signature_partial">签名有变动（多了或少了一个签名者）</string>
+    <string name="feed_signature_first">第一次记下它的签名</string>
+    <string name="feed_signature_unread">这次没读到它的签名</string>
     <string name="feed_perm_requested_granted">新申请并已授予：%1$s</string>
     <string name="feed_perm_requested">新申请的权限：%1$s</string>
     <string name="feed_perm_granted">新授予：%1$s</string>
-    <string name="feed_perm_revoked">被撤销：%1$s</string>
+    <string name="feed_perm_revoked">不再有权限：%1$s</string>
     <string name="feed_perm_dropped">不再申请：%1$s</string>
     <string name="feed_perm_other">权限的类型变了：%1$s</string>
+    <string name="feed_perm_others">其他权限（%1$d 项）</string>
     <string name="feed_special_on">新开启：%1$s</string>
     <string name="feed_special_off">已关闭：%1$s</string>
     <string name="feed_background_first">第一次记录到后台访问：%1$s</string>
@@ -176,10 +183,10 @@
     <string name="onboarding_label_without">不给的话</string>
     <string name="onboarding_label_how">怎么打开</string>
     <string name="onboarding_label_why">为什么要电脑</string>
-    <string name="onboarding_label_later">以后想补</string>
+    <string name="onboarding_label_later">以后想打开的话</string>
     <string name="onboarding_usage_title">使用情况访问</string>
     <string name="onboarding_usage_body">让访问监控看到每个应用的使用情况。系统里这一项叫“使用情况访问”。</string>
-    <string name="onboarding_usage_with">每个应用用了多少流量（前台和后台分开），以及你用了它多久。</string>
+    <string name="onboarding_usage_with">每个应用用了多少流量（你在用它时和后台分开），以及你用了它多久。</string>
     <string name="onboarding_usage_cannot">看不到应用里面的任何内容：聊天、照片、网页都看不到。也改不了任何东西。</string>
     <string name="onboarding_usage_later">设置 → 授权与引导 → 使用情况访问。想收回也在同一个系统页面里关。</string>
     <string name="onboarding_usage_how">1. 点“打开系统设置”，打开“访问监控”的开关，然后返回这里。</string>
@@ -189,26 +196,28 @@
     <string name="onboarding_usage_app_info">打开应用信息</string>
     <string name="onboarding_access_title">访问记录</string>
     <string name="onboarding_access_body">哪个应用在什么时候用过你的相机、麦克风、位置。</string>
-    <string name="onboarding_access_notice">这一步需要一台电脑。没有电脑？点“以后再说”，照样能用。</string>
+    <string name="onboarding_access_notice">这一步需要一台电脑。没有电脑，或者现在不想弄？点下面的“以后再说”，其他功能照常用。</string>
     <string name="onboarding_access_with">每个应用最近一次使用相机、麦克风、位置这类数据的时间。</string>
     <string name="onboarding_access_cannot">只有时间。看不到拍了什么、录了什么，也看不到你在哪里。这项权限只给访问监控自己，不影响其他应用。</string>
     <string name="onboarding_access_why">Android 不允许应用在手机上申请这项权限，只能从电脑上给。只需要做一次；重新安装访问监控后要再做一次。</string>
     <string name="onboarding_access_later">设置 → 授权与引导 → 访问记录，会再显示这些步骤。</string>
-    <string name="onboarding_access_1">1. 在手机的“开发者选项”里打开“USB 调试”，用数据线连到电脑。</string>
-    <string name="onboarding_access_2">2. 在电脑上运行这条命令（电脑上要有 Android 的 adb 工具）：</string>
-    <string name="onboarding_access_3">3. 回到这里点“检查”。</string>
+    <string name="onboarding_access_1">1. 在手机上打开“开发者选项”：设置 → 关于手机 → 连点“版本号”7 次。不同手机上的位置略有不同。</string>
+    <string name="onboarding_access_2">2. 在“开发者选项”里打开“USB 调试”，用数据线连上电脑，手机弹出询问时点“允许”。</string>
+    <string name="onboarding_access_3">3. 电脑上需要 adb（Google 免费提供的“Android SDK Platform-Tools”）。在电脑的终端里运行这条命令：</string>
+    <string name="onboarding_access_4">4. 回到这里，点“检查”。</string>
     <string name="onboarding_access_skip">照样能用。权限、流量和大部分提示不受影响，只是看不到“最近访问时间”，也没有“权限关着却有访问记录”这一种提示。</string>
     <string name="onboarding_access_copy">复制命令</string>
     <string name="onboarding_access_check">检查</string>
     <string name="onboarding_access_not_yet">还没有检测到，可能是命令没有运行成功。可以再试一次，也可以点“以后再说”继续。</string>
     <string name="onboarding_notify_title">通知（可选）</string>
-    <string name="onboarding_notify_body">只用于一件事：定时检查发现值得知道的变化时（比如某个应用新拿到敏感权限，或者权限关着却有访问记录），发一条汇总通知告诉你。没有广告，也没有别的通知。</string>
+    <string name="onboarding_notify_body">只用于一件事：自动检查发现值得知道的变化时（比如某个应用新拿到敏感权限，或者权限关着却有访问记录），发一条汇总通知告诉你。没有广告，也没有别的通知。</string>
     <string name="onboarding_notify_choose">每次检查最多一条。通知哪些变化，可以在 设置 → 通知 里选。</string>
     <string name="onboarding_notify_later">设置 → 授权与引导 → 通知。</string>
-    <string name="onboarding_notify_delay">通知不是实时的：最晚要等到下一次定时检查（每 6 小时一次，并且手机空闲时）。打开访问监控时会立刻检查。</string>
+    <string name="onboarding_notify_delay">通知不是实时的：最晚要等到下一次自动检查（每 6 小时一次，并且手机空闲时）。打开访问监控时会立刻检查。</string>
     <string name="onboarding_notify_skip">照样能用。只是不会提醒你，要自己打开访问监控看。</string>
     <string name="onboarding_notify_allow">允许通知</string>
     <string name="onboarding_notify_settings">打开通知设置</string>
+    <string name="onboarding_notify_optional">不允许也可以，直接点“完成”。</string>
     <string name="grant_on">已打开</string>
     <string name="grant_off">还没打开</string>
     <string name="grant_granted">已授权</string>
@@ -249,7 +258,7 @@
     <plurals name="detail_summary_trusted">
         <item quantity="other">另有 %1$d 条你已信任，不计入</item>
     </plurals>
-    <string name="detail_summary_granted">已拿到权限：%1$s</string>
+    <string name="detail_summary_granted">有权限：%1$s</string>
     <string name="detail_summary_granted_none">没有拿到敏感数据的权限</string>
     <string name="detail_section_info">应用信息</string>
     <string name="detail_section_findings">提示</string>
@@ -258,6 +267,11 @@
     <string name="detail_finding_since">首次发现：%1$s</string>
     <string name="detail_finding_downgraded">因为它是系统预装的组件，级别已调低</string>
     <string name="detail_finding_trust">我信任，不用提醒</string>
+    <string name="detail_finding_meaning">这是什么意思</string>
+    <string name="detail_finding_action">你可以怎么做</string>
+    <string name="detail_finding_evidence">依据</string>
+    <string name="detail_finding_manage">去系统设置管理这个应用</string>
+    <string name="detail_finding_manage_note">访问监控只看不动。改权限、卸载都要你自己在系统设置里做。</string>
     <string name="detail_state_collapsed">已收起</string>
     <string name="detail_state_expanded">已展开</string>
     <string name="detail_section_permissions">权限</string>
@@ -268,27 +282,27 @@
     <string name="detail_granted_foreground">已授予 · 仅使用期间</string>
     <string name="detail_denied">未授予</string>
     <string name="detail_denied_since">未授予（从 %1$s 起看到它是关着的）</string>
-    <string name="detail_access_foreground">最近一次前台访问：%1$s</string>
+    <string name="detail_access_foreground">最近一次在你用它时访问：%1$s</string>
     <string name="detail_access_background">最近一次后台访问：%1$s</string>
     <string name="detail_access_reject">最近一次被系统拒绝：%1$s</string>
     <string name="detail_access_running">正在使用</string>
     <string name="detail_access_none">没有访问记录</string>
     <string name="detail_access_only">没有对应权限的访问</string>
-    <string name="detail_op_label">%1$s · %2$s</string>
     <string name="detail_special">特殊权限</string>
     <string name="detail_special_on">已开启</string>
     <string name="detail_special_none">没有开着的特殊权限。</string>
     <string name="detail_special_unreadable">读不到“%1$s”：%2$s</string>
     <string name="detail_section_technical">技术信息</string>
-    <string name="detail_uid">UID</string>
+    <string name="detail_uid">系统给它的编号（UID）</string>
     <string name="detail_target_sdk">targetSdk</string>
-    <string name="detail_shared_uid">共用 UID</string>
+    <string name="detail_shared_uid">和别的应用共用的编号（共用 UID）</string>
     <string name="detail_none">无</string>
     <string name="detail_persistent">常驻（persistent）</string>
     <string name="detail_yes">是</string>
     <string name="detail_no">否</string>
     <string name="detail_signers">签名证书 SHA-256</string>
     <string name="detail_signers_unread">还没有读到</string>
+    <string name="detail_signers_before">换签名之前的签名证书 SHA-256</string>
     <string name="detail_services">声明的 Service（%1$d 个）</string>
     <string name="detail_boot_receivers">开机自启的 Receiver（%1$d 个）</string>
     <string name="detail_components_loading">正在读取…</string>
@@ -296,34 +310,38 @@
     <string name="detail_open_settings">在系统设置中打开</string>
     <string name="detail_removed_note">这个应用已经卸载。它的权限已经查不到了；以前的记录保留到过期为止。</string>
     <string name="evidence_known_collector">%1$s（依据：%2$s）</string>
-    <string name="evidence_no_launcher">没有桌面图标</string>
-    <string name="evidence_granted">已授予：%1$s</string>
-    <string name="evidence_granted_seen">已授予：%1$s（%2$s 发现）</string>
-    <string name="evidence_denied">%1$s 未授予（从 %2$s 起看到它是关着的）</string>
-    <string name="evidence_access_foreground">前台访问 %1$s，%2$s</string>
-    <string name="evidence_access_background">后台访问 %1$s，%2$s</string>
-    <string name="evidence_special">已开启：%1$s</string>
+    <string name="evidence_no_launcher">它没有桌面图标</string>
+    <string name="evidence_granted">%1$s权限是开着的</string>
+    <string name="evidence_granted_seen">%1$s权限是开着的（%2$s 发现它新开了）</string>
+    <string name="evidence_denied">%1$s权限是关着的（从 %2$s 起一直关着）</string>
+    <string name="evidence_access_foreground">%2$s，你在用它的时候，它用了%1$s</string>
+    <string name="evidence_access_background">%2$s，它在后台用了%1$s</string>
+    <string name="evidence_sms_foreground">%1$s，你在用它的时候，它发了短信</string>
+    <string name="evidence_sms_background">%1$s，它在后台发了短信</string>
+    <string name="evidence_clipboard_foreground">%1$s，你在用它的时候，它读了剪贴板</string>
+    <string name="evidence_clipboard_background">%1$s，它在后台读了剪贴板</string>
+    <string name="evidence_special">%1$s是开着的</string>
     <plurals name="evidence_traffic">
-        <item quantity="other">最近 %2$d 天的流量 %1$s</item>
+        <item quantity="other">最近 %2$d 天用了 %1$s 流量</item>
     </plurals>
     <plurals name="evidence_traffic_background">
-        <item quantity="other">最近 %2$d 天的后台流量 %1$s</item>
+        <item quantity="other">最近 %2$d 天在后台用了 %1$s 流量</item>
     </plurals>
     <plurals name="evidence_regular_upload">
-        <item quantity="other">最近 %2$d 天里有 %1$d 天在后台上传，共 %3$s</item>
+        <item quantity="other">最近 %2$d 天里有 %1$d 天在后台往外发数据，共 %3$s</item>
     </plurals>
     <plurals name="evidence_not_used">
-        <item quantity="other">最近 %1$d 天没有打开过</item>
+        <item quantity="other">你最近 %1$d 天没有打开过它</item>
     </plurals>
     <plurals name="evidence_not_used_since">
-        <item quantity="other">最近 %1$d 天没有打开过（上次打开：%2$s）</item>
+        <item quantity="other">你最近 %1$d 天没有打开过它（上次打开：%2$s）</item>
     </plurals>
-    <string name="evidence_signature">签名从 %1$s 变成了 %2$s（%3$s 发现）</string>
-    <string name="evidence_installer">安装来源：%1$s</string>
-    <string name="evidence_installer_unknown">系统没有记录它是谁装的</string>
-    <string name="evidence_persistent_uid">共用系统 UID %1$s，并且常驻（persistent）</string>
+    <string name="evidence_signature">签名换了：新旧签名里没有相同的签名者（%1$s 发现）。新旧签名都列在“技术信息”里。</string>
+    <string name="evidence_installer">从“%1$s”安装</string>
+    <string name="evidence_installer_unknown">系统没有记录它是从哪里装的</string>
+    <string name="evidence_persistent_uid">它和系统核心共用一个身份（%1$s），并且一直在运行</string>
 
-    <!-- 规则的标题 -->
+    <!-- 规则的标题，以及每条规则的两段说明: 这是什么意思（_meaning）、可以怎么做（_action） -->
     <string name="rule_r01">在已知数据收集组件的清单里</string>
     <string name="rule_r02">没有桌面图标，却有敏感权限并且在用流量</string>
     <string name="rule_r03">最近 24 小时在后台用过位置、相机或麦克风</string>
@@ -341,16 +359,58 @@
     <string name="rule_r15">能读取已装应用列表</string>
     <string name="rule_r16">能读取使用情况</string>
     <string name="rule_r17">不是从应用商店安装的</string>
-    <string name="rule_r18">常驻的系统共用 UID 应用</string>
+    <string name="rule_r18">一直在运行，并且和系统核心共用身份</string>
     <string name="rule_r19">权限关着，却有访问记录</string>
     <string name="rule_r20">不是默认短信应用，却发过短信</string>
     <string name="rule_r21">一周没打开，却几乎每天在后台上传</string>
+    <string name="rule_r01_meaning">它在一份有公开依据的清单上：这类组件会收集使用数据，发给手机厂商或第三方。出厂自带的手机上很常见。在清单上不说明它此刻在发什么。</string>
+    <string name="rule_r01_action">先看下面的依据。用不上它的话，到系统设置里关掉它的权限，或者停用它。系统自带的组件有些停用不了。</string>
+    <string name="rule_r02_meaning">它没有桌面图标，平时你看不到它，但它有敏感权限，最近 7 天还用了流量。系统自带的后台组件大多是这样；你自己装的应用很少这样。</string>
+    <string name="rule_r02_action">不认识它的话，到系统设置里看看它是什么、什么时候装的。用不着的权限关掉；是你自己装的又用不上，就卸载。</string>
+    <string name="rule_r03_meaning">你没在用它的时候，它用了位置、相机或麦克风。导航、录音、通话类应用这样是正常的。</string>
+    <string name="rule_r03_action">不该这样的话，把这项权限改成“仅在使用该应用时允许”。</string>
+    <string name="rule_r04_meaning">新版本和旧版本不是同一个开发者身份签发的，可能换了来源。</string>
+    <string name="rule_r04_action">如果不是你自己从别处重装的，先别在里面登录或付款，卸载后从可信的地方重新安装。</string>
+    <string name="rule_r05_meaning">无障碍服务能看到屏幕上的内容，还能替你点按。读屏、自动填密码类应用需要它。</string>
+    <string name="rule_r05_action">不是你自己开的，就到系统设置 → 无障碍里关掉。</string>
+    <string name="rule_r06_meaning">它能看到所有通知的内容，包括聊天消息和短信验证码。手表、手环的配套应用需要它。</string>
+    <string name="rule_r06_action">不是你自己开的，就到系统设置 → 应用 → 特殊应用权限里，关掉它读取通知的权限。不同手机上的名称略有不同。</string>
+    <string name="rule_r07_meaning">设备管理员可以锁屏、规定锁屏密码怎么设，有的还能清除手机上的数据。公司邮箱、“查找手机”类应用需要它。它开着的时候，这个应用卸载不了。</string>
+    <string name="rule_r07_action">不是你自己开的，就到系统设置 → 安全 → 设备管理应用里停用它，之后才能卸载。</string>
+    <string name="rule_r08_meaning">你没在用它的时候，它也可以读取位置。天气、导航、运动记录类应用常这样设置。这条说的是它有这项许可，不是说它刚刚用过。</string>
+    <string name="rule_r08_action">不需要它随时知道位置的话，到系统设置里把位置权限从“始终允许”改成“仅在使用该应用时允许”。</string>
+    <string name="rule_r09_meaning">它能读写手机共享存储里的全部文件，包括照片、下载的文件和其他应用存在那里的文档。文件管理、备份类应用需要它。</string>
+    <string name="rule_r09_action">不该有的话，到系统设置 → 应用 → 特殊应用权限 → 所有文件访问权限里关掉。</string>
+    <string name="rule_r10_meaning">你打的每个字都经过输入法，包括密码。这个输入法不是手机自带的，并且可以联网。云输入、同步词库都要联网，所以这很常见；这条只是告诉你它有这个能力。</string>
+    <string name="rule_r10_action">信得过它的开发者，就继续用，把这条标成“我信任”。不放心的话，到系统设置里换一个输入法，再卸载它。</string>
+    <string name="rule_r11_meaning">最近 7 天里，它新拿到了一项要你同意才给的权限。多半是你自己在弹窗里点了“允许”。过了 7 天这条提示会自己消失。</string>
+    <string name="rule_r11_action">回想一下是不是你点的。不是，或者现在不想给了，就到系统设置里把这项权限关掉。</string>
+    <string name="rule_r12_meaning">你 30 天没打开过它，最近 7 天它却在后台用了 10 MB 以上的流量。同步、备份、自动更新都会这样；只看流量，看不出传的是什么。</string>
+    <string name="rule_r12_action">用不上就卸载。还想留着的话，到系统设置里关掉它的后台流量。系统自带的组件有些关不了。</string>
+    <string name="rule_r13_meaning">你没在用它的时候，它读了剪贴板。剪贴板里可能是你刚复制的验证码、地址或密码。输入法、剪贴板管理类应用这样是正常的。</string>
+    <string name="rule_r13_action">系统里没有单独的开关能禁止读剪贴板。它不该这样、你又不放心的话，可以卸载它。</string>
+    <string name="rule_r14_meaning">它可以把自己的内容盖在别的应用上面。悬浮球、聊天气泡都靠它。它也可能被用来遮住别的应用的界面，所以值得知道。</string>
+    <string name="rule_r14_action">不需要的话，到系统设置 → 应用 → 特殊应用权限 → 显示在其他应用的上层里关掉。</string>
+    <string name="rule_r15_meaning">它能看到你手机上装了哪些应用，从装了什么能推测出你的一些习惯。桌面、应用管理类应用需要它。</string>
+    <string name="rule_r15_action">这项权限在系统设置里没有开关，关不掉。知道就行；介意的话只能卸载它。</string>
+    <string name="rule_r16_meaning">它能看到你什么时候用了哪个应用、用了多久。屏幕使用时间、流量统计类应用需要它，访问监控自己也用它。</string>
+    <string name="rule_r16_action">不需要的话，到系统设置 → 应用 → 特殊应用权限 → 使用情况访问权限里关掉。</string>
+    <string name="rule_r17_meaning">它不是从应用商店装的，可能是从浏览器、文件或电脑装的。商店会对上架的应用做一些检查，这样装的应用没经过那一步。很多开源应用（包括访问监控）都是这样装的。</string>
+    <string name="rule_r17_action">是你自己装的、来源也信得过，就把这条标成“我信任”。不记得装过它，就卸载。</string>
+    <string name="rule_r18_meaning">这是系统自带的组件，一直在运行，并且和系统核心共用一个身份，所以能做的事比普通应用多。每台手机上都有几个这样的组件，这是正常的。</string>
+    <string name="rule_r18_action">不用做什么。它是系统的一部分，一般卸载不了。</string>
+    <string name="rule_r19_meaning">你已经关掉这项权限，手机却记到它之后又用了一次。</string>
+    <string name="rule_r19_action">到系统设置里确认这项权限还是关着的；不放心就卸载。</string>
+    <string name="rule_r20_meaning">它不是你设的默认短信应用，手机却记到它最近 7 天里发过短信。有的应用会发短信来验证手机号，运营商的服务也会自己发注册短信。短信可能产生费用。</string>
+    <string name="rule_r20_action">对一下下面的时间，看那时是不是你在用它。对不上的话，到系统设置里关掉它的短信权限；不放心就卸载。</string>
+    <string name="rule_r21_meaning">你 7 天没打开过它，这 7 天里它却至少有 6 天在后台往外发数据。同步、备份、统计上报都会这样；只看流量，看不出发的是什么、发给了谁。</string>
+    <string name="rule_r21_action">用不上就卸载。还想留着的话，到系统设置里关掉它的后台流量。系统自带的组件有些关不了。</string>
 
     <!-- 特殊权限 -->
     <string name="special_accessibility">无障碍服务</string>
     <string name="special_notification_listener">通知读取</string>
     <string name="special_device_admin">设备管理员</string>
-    <string name="special_input_method">已启用的输入法</string>
+    <string name="special_input_method">输入法</string>
     <string name="special_overlay">悬浮窗</string>
     <string name="special_all_files">所有文件访问</string>
     <string name="special_usage_access">使用情况访问</string>
@@ -361,7 +421,7 @@
     <string name="special_default_browser">默认浏览器</string>
     <string name="special_default_home">默认桌面</string>
 
-    <!-- 权限的名称 -->
+    <!-- 权限的名称，以及没有对应权限的敏感操作的名称（op_） -->
     <string name="perm_fine_location">精确位置</string>
     <string name="perm_coarse_location">大致位置</string>
     <string name="perm_background_location">后台定位</string>
@@ -401,15 +461,97 @@
     <string name="perm_bluetooth_advertise">蓝牙广播</string>
     <string name="perm_nearby_wifi_devices">附近的 Wi-Fi 设备</string>
     <string name="perm_uwb_ranging">UWB 测距</string>
+    <string name="perm_internet">联网</string>
+    <string name="perm_network_state">查看网络连接状态</string>
+    <string name="perm_wifi_state">查看 Wi-Fi 连接状态</string>
+    <string name="perm_change_wifi_state">连接和断开 Wi-Fi</string>
+    <string name="perm_change_network_state">更改网络连接</string>
+    <string name="perm_post_notifications">发通知</string>
+    <string name="perm_foreground_service">带着常驻通知持续运行</string>
+    <string name="perm_fgs_location">持续运行以使用位置</string>
+    <string name="perm_fgs_camera">持续运行以使用相机</string>
+    <string name="perm_fgs_microphone">持续运行以使用麦克风</string>
+    <string name="perm_fgs_data_sync">持续运行以同步数据</string>
+    <string name="perm_fgs_media_playback">持续运行以播放音乐或视频</string>
+    <string name="perm_fgs_media_projection">持续运行以录屏或投屏</string>
+    <string name="perm_fgs_phone_call">持续运行以保持通话</string>
+    <string name="perm_fgs_connected_device">持续运行以连接外部设备</string>
+    <string name="perm_fgs_health">持续运行以记录健康和运动</string>
+    <string name="perm_fgs_remote_messaging">持续运行以转发消息</string>
+    <string name="perm_fgs_special_use">为特殊用途持续运行</string>
+    <string name="perm_boot_completed">开机时自动启动</string>
+    <string name="perm_wake_lock">阻止手机休眠</string>
+    <string name="perm_vibrate">振动</string>
+    <string name="perm_nfc">使用 NFC</string>
+    <string name="perm_bluetooth_legacy">连接已配对的蓝牙设备</string>
+    <string name="perm_bluetooth_admin">查找和配对蓝牙设备</string>
+    <string name="perm_use_biometric">使用指纹或面部识别</string>
+    <string name="perm_use_fingerprint">使用指纹</string>
+    <string name="perm_query_all_packages">已装应用列表</string>
+    <string name="perm_request_install">请求安装应用</string>
+    <string name="perm_request_delete">请求卸载应用</string>
+    <string name="perm_install_packages">安装应用</string>
+    <string name="perm_delete_packages">卸载应用</string>
+    <string name="perm_update_without_asking">不经询问更新应用</string>
+    <string name="perm_system_alert_window">显示悬浮窗</string>
+    <string name="perm_write_settings">修改系统设置</string>
+    <string name="perm_write_secure_settings">修改受保护的系统设置</string>
+    <string name="perm_package_usage_stats">使用情况访问</string>
+    <string name="perm_get_app_ops_stats">读取访问记录</string>
+    <string name="perm_manage_external_storage">所有文件访问</string>
+    <string name="perm_manage_media">管理媒体文件</string>
+    <string name="perm_ignore_battery_optimizations">请求不受电池优化限制</string>
+    <string name="perm_exact_alarm">闹钟和提醒</string>
+    <string name="perm_set_alarm">设置闹钟</string>
+    <string name="perm_call_phone">拨打电话</string>
+    <string name="perm_answer_phone_calls">接听电话</string>
+    <string name="perm_manage_own_calls">管理它自己的通话</string>
+    <string name="perm_use_sip">网络电话（SIP）</string>
+    <string name="perm_add_voicemail">添加语音留言</string>
+    <string name="perm_read_basic_phone_state">基本的电话状态</string>
+    <string name="perm_modify_audio_settings">更改音量和音频设置</string>
+    <string name="perm_set_wallpaper">设置壁纸</string>
+    <string name="perm_expand_status_bar">展开通知栏</string>
+    <string name="perm_kill_background_processes">结束其他应用的后台进程</string>
+    <string name="perm_full_screen_intent">显示全屏通知</string>
+    <string name="perm_notification_policy">更改勿扰模式</string>
+    <string name="perm_read_sync_settings">读取同步设置</string>
+    <string name="perm_write_sync_settings">开关同步</string>
+    <string name="perm_read_sync_stats">读取同步统计信息</string>
+    <string name="perm_disable_keyguard">停用锁屏</string>
+    <string name="perm_reorder_tasks">调整正在运行的应用的顺序</string>
+    <string name="perm_get_tasks">查看正在运行的应用</string>
+    <string name="perm_get_package_size">查看应用占用的空间</string>
+    <string name="perm_high_sampling_sensors">高频率读取运动传感器</string>
+    <string name="perm_detect_screen_capture">获知截屏</string>
+    <string name="perm_turn_screen_on">点亮屏幕</string>
+    <string name="perm_transmit_ir">使用红外发射器</string>
+    <string name="perm_install_shortcut">添加桌面快捷方式</string>
+    <string name="perm_push_messages">接收推送消息</string>
+    <string name="perm_billing">应用内购买</string>
+    <string name="perm_ad_id">读取广告 ID</string>
+    <string name="perm_ad_attribution">广告效果统计</string>
+    <string name="perm_ad_topics">广告主题</string>
+    <string name="perm_install_referrer">读取安装是从哪个链接来的</string>
+    <string name="op_monitor_location">持续定位</string>
+    <string name="op_monitor_location_high_power">持续高精度定位</string>
+    <string name="op_phone_call_microphone">通话中使用麦克风</string>
+    <string name="op_read_device_identifiers">读设备标识</string>
+    <string name="op_wifi_scan">扫描 Wi-Fi</string>
+    <string name="op_read_clipboard">读剪贴板</string>
+    <string name="op_get_usage_stats">读使用情况</string>
+    <string name="op_project_media">录屏或投屏</string>
+    <string name="op_system_alert_window">显示悬浮窗</string>
+    <string name="op_access_notifications">读通知内容</string>
     <string name="detail_title">应用详情</string>
 
     <!-- 诊断页 -->
     <string name="diag_title">诊断</string>
-    <string name="diag_intro">对每个数据源做一次真实调用。页面上和保存的结果里只有数量和耗时，没有你的应用的名字。</string>
+    <string name="diag_intro">把每类数据实际读一遍，看读不读得到。这一页只显示数量和用时，不显示你的应用的名字。</string>
     <string name="diag_running">正在检查…</string>
     <string name="diag_section_grants">授权</string>
     <string name="diag_section_sources">数据源</string>
-    <string name="diag_section_job">后台快照</string>
+    <string name="diag_section_job">自动检查</string>
     <string name="diag_section_store">存在这台手机上的</string>
     <string name="diag_grant_appops">访问记录（一次性的 ADB 命令）</string>
     <string name="diag_grant_usage">使用情况访问</string>
@@ -422,7 +564,7 @@
     <string name="diag_unreadable">读不到：%1$s</string>
     <string name="diag_reason_not_granted">没有授权</string>
     <string name="diag_reason_unsupported">这个系统不支持</string>
-    <string name="diag_reason_failed">调用失败</string>
+    <string name="diag_reason_failed">读取时出错</string>
     <string name="diag_source_packages">已装的应用和它们的权限</string>
     <string name="diag_source_appops">最近对敏感数据的访问</string>
     <string name="diag_source_net">流量</string>
@@ -440,7 +582,7 @@
     <string name="diag_special_default_dialer">默认电话应用</string>
     <string name="diag_special_default_browser">默认浏览器</string>
     <string name="diag_special_default_home">默认桌面</string>
-    <string name="diag_job">快照任务</string>
+    <string name="diag_job">自动检查任务</string>
     <string name="diag_job_none">没有登记</string>
     <string name="diag_job_period">大约每隔</string>
     <string name="diag_hours">%1$d 小时</string>
@@ -456,21 +598,21 @@
 
     <!-- 设置页（第 8 步） -->
     <string name="settings_section_monitoring">监控</string>
-    <string name="settings_snapshot">定时快照</string>
+    <string name="settings_snapshot">自动检查</string>
     <string name="settings_snapshot_on">大约每 6 小时一次，只在手机空闲并且电量不低时运行</string>
     <string name="settings_snapshot_off">已关闭。只在打开访问监控时刷新数据。</string>
     <string name="settings_retention">历史记录保留多久</string>
     <plurals name="settings_days">
         <item quantity="other">%d 天</item>
     </plurals>
-    <string name="settings_retention_note">更早的历史记录大约每天清理一次，所以改短以后一天之内生效。当前的权限、提示和信任列表不会这样被清掉。</string>
-    <string name="settings_trust">信任列表</string>
+    <string name="settings_retention_note">更早的历史记录大约每天清理一次，所以改短以后一天之内生效。当前的权限、提示和已信任的提示不会这样被清掉。</string>
+    <string name="settings_trust">已信任的提示</string>
     <string name="settings_trust_none">没有</string>
     <plurals name="settings_trust_count">
         <item quantity="other">%d 条提示</item>
     </plurals>
     <string name="settings_storage">占用空间</string>
-    <string name="settings_storage_note">监控数据库占 %1$s</string>
+    <string name="settings_storage_note">访问监控的记录占 %1$s</string>
     <string name="settings_loading">正在查看…</string>
     <string name="settings_section_appearance">外观</string>
     <string name="settings_language">语言</string>
@@ -493,7 +635,7 @@
     <string name="settings_notify">发现变化时通知我</string>
     <string name="settings_notify_on">每次检查最多一条汇总。通知不是实时的：大约每 6 小时检查一次（手机空闲时），最晚要等到下一次检查。</string>
     <string name="settings_notify_off">已关闭。不发任何通知。</string>
-    <string name="settings_notify_no_snapshot">定时快照关着，所以不会有通知。请先在“监控”里打开它。</string>
+    <string name="settings_notify_no_snapshot">自动检查关着，所以不会有通知。请先在“监控”里打开它。</string>
     <string name="settings_notify_kinds">通知哪些变化</string>
     <plurals name="settings_notify_kinds_all">
         <item quantity="other">全部 %1$d 种变化</item>
@@ -512,7 +654,7 @@
 
     <!-- 通知本身 -->
     <string name="notify_channel_name">值得知道的变化</string>
-    <string name="notify_channel_description">每次定时检查后最多一条汇总，只通知在设置里选的那几种变化。</string>
+    <string name="notify_channel_description">每次自动检查后最多一条汇总，只通知在设置里选的那几种变化。</string>
     <plurals name="notify_title">
         <item quantity="other">有 %d 项变化值得看一下</item>
     </plurals>
@@ -524,10 +666,10 @@
     <!-- 设置页: 导出和清除数据 -->
     <string name="settings_section_data">数据</string>
     <string name="settings_export">导出数据</string>
-    <string name="settings_export_summary">把访问监控记录的全部数据存成一个 JSON 文件</string>
+    <string name="settings_export_summary">把访问监控记录的全部数据存成一个文件（JSON 格式）</string>
     <string name="settings_export_running">正在导出…</string>
     <plurals name="settings_export_done">
-        <item quantity="other">已导出，共 %d 条记录</item>
+        <item quantity="other">已导出，共 %1$s 条记录</item>
     </plurals>
     <string name="settings_export_failed_open">打不开你选的位置，这次没有导出。请再试一次，换一个位置。</string>
     <string name="settings_export_failed_write">文件没写完，可能是空间满了，或者那个位置用不了。这次没有导出成功；那里如果留下了不完整的文件，请删掉它。</string>
@@ -542,13 +684,13 @@
     <string name="settings_clear_done">已清除。下一次检查会从头开始记录。</string>
     <string name="settings_clear_failed">没有清除成功，数据都还在。请再试一次。</string>
     <string name="clear_dialog_title">清除所有数据？</string>
-    <string name="clear_dialog_deleted">这会删掉访问监控在这台手机上记录的全部数据：应用和它们的权限、访问记录、流量和使用时长、变化历史、提示，还有你的信任列表。删了就找不回来；想留一份的话，先导出。</string>
+    <string name="clear_dialog_deleted">这会删掉访问监控在这台手机上记录的全部数据：应用和它们的权限、访问记录、流量和使用时长、变化历史、提示，还有你标了“我信任”的提示。删了就找不回来；想留一份的话，先导出。</string>
     <string name="clear_dialog_kept">不会动手机上的其他应用，也不会收回你给访问监控的授权。设置保持不变。</string>
     <string name="clear_dialog_next">下一次检查会从头开始记录。</string>
     <string name="clear_dialog_confirm">全部清除</string>
 
     <!-- 信任列表 -->
-    <string name="trust_title">信任列表</string>
+    <string name="trust_title">已信任的提示</string>
     <string name="trust_intro">标了“我信任”的提示不计入应用列表里的提示数。在各个应用的详情页里仍然看得到。</string>
     <string name="trust_empty">还没有。可以在应用的详情页里把一条提示标成“我信任”。</string>
     <string name="trust_remove">移除</string>
@@ -602,7 +744,7 @@
     <string name="update_fail_unreadable">下载的文件不是一个有效的安装文件，已删除。</string>
     <string name="update_fail_package">下载的文件是另一个应用，已删除。</string>
     <string name="update_fail_not_newer">下载的文件不是发布信息里说的那个新版本，已删除。</string>
-    <string name="update_fail_signer">下载的文件的签名证书和现在装的不一样，已删除。</string>
+    <string name="update_fail_signer">下载的文件不是访问监控原来的开发者签发的，已经删掉，没有安装。可以再试一次；还是这样就先不要更新。</string>
     <string name="update_fail_install">系统没有安装这个更新。</string>
     <string name="update_fail_cancelled">已取消。</string>
 
@@ -614,23 +756,23 @@
     <string name="chart_legend_shown">显示中</string>
     <string name="chart_legend_hidden">已隐藏</string>
     <string name="chart_legend_no_record">没有记录</string>
-    <string name="chart_series_foreground">前台</string>
-    <string name="chart_series_background">后台</string>
+    <string name="chart_series_foreground">你在用它时</string>
+    <string name="chart_series_background">你没在用它时（后台）</string>
     <string name="chart_series_mobile">移动网络</string>
     <string name="chart_series_wifi">Wi-Fi 网络</string>
     <string name="chart_series_usage">在屏幕上的时长</string>
     <string name="chart_hint_timeline">点一下标记，看是什么时候的访问。双指可以缩放，双击还原。</string>
     <string name="chart_hint_bars">点一下柱子，看那一天的数。双指可以缩放，双击还原。</string>
     <string name="chart_hint_mini">点一下比例条，看各占多少。</string>
-    <string name="chart_reading_access_foreground">%1$s，前台访问：%2$s</string>
-    <string name="chart_reading_access_background">%1$s，后台访问：%2$s</string>
+    <string name="chart_reading_access_foreground">%1$s，你在用它时：%2$s</string>
+    <string name="chart_reading_access_background">%1$s，你没在用它时（后台）：%2$s</string>
     <string name="chart_reading_access_lasted">%1$s。持续了 %2$s。</string>
     <string name="chart_reading_bar_one">%1$s 这一天：%2$s</string>
     <string name="chart_reading_bar_two">%1$s 这一天：%2$s %3$s，%4$s %5$s</string>
     <string name="chart_reading_bar_unknown">%1$s 这一天没有记录</string>
     <string name="chart_reading_share">%1$s：%2$s，占全部的 %3$d%%</string>
     <string name="chart_desc_timeline">访问时间线，%1$s 到 %2$s。%3$s</string>
-    <string name="chart_desc_timeline_row">%1$s：前台 %2$d 次，后台 %3$d 次。</string>
+    <string name="chart_desc_timeline_row">%1$s：你在用它时 %2$d 次，后台 %3$d 次。</string>
     <string name="chart_desc_bars">按天的柱状图，%1$s 到 %2$s。%3$s</string>
     <string name="chart_desc_share">比例条。%1$s</string>
     <string name="chart_duration_hm">%1$d 小时 %2$d 分钟</string>
@@ -643,19 +785,19 @@
     <string name="detail_section_traffic">流量</string>
     <string name="detail_section_usage">使用时长</string>
     <string name="detail_section_connections">连接记录</string>
-    <string name="detail_timeline_note">每个标记是某一次检查时，手机报告的最近一次访问。访问监控大约每 6 小时检查一次，打开时也会检查，所以两次检查之间更早的访问看不到。</string>
+    <string name="detail_timeline_note">这不是完整记录。访问监控大约每 6 小时看一次（打开时也会看），每次只看得到每类数据最近的一次使用，所以中间的几次可能没画出来。</string>
     <string name="detail_timeline_since">访问监控从 %1$s 起才不间断地记录访问，更早的可能不全。</string>
     <string name="detail_timeline_none_note">访问监控大约每 6 小时检查一次，打开时也会检查。每次检查只能看到每类数据最近的一次访问。</string>
     <string name="detail_timeline_none">这段时间没有记录到对敏感数据的访问。</string>
     <string name="detail_timeline_needs_grant">要看到这个应用什么时候用了位置、相机、麦克风，需要先给访问监控“访问记录”这项授权。</string>
     <string name="detail_traffic_total">这段时间一共用了 %1$s</string>
     <string name="detail_traffic_none">这段时间这个应用没有用流量。</string>
-    <string name="detail_traffic_split_ground">前台和后台</string>
+    <string name="detail_traffic_split_ground">在用时和后台</string>
     <string name="detail_traffic_split_network">Wi-Fi 和移动网络</string>
     <plurals name="detail_traffic_shared">
         <item quantity="other">手机把这个应用和另外 %1$d 个应用的流量记在一起，分不开。这里的数是它们加在一起的。</item>
     </plurals>
-    <string name="detail_traffic_day_note">流量是按天记的，分不到小时。这里的一天是从 %1$s 到第二天的 %1$s。</string>
+    <string name="detail_traffic_day_note">流量按天统计，分不到小时。手机是按国际标准时间分天的，所以这里的一天从 %1$s 算到第二天 %1$s。</string>
     <string name="detail_traffic_needs_grant">要看到这个应用用了多少流量，需要先给访问监控打开“使用情况访问”。</string>
     <plurals name="detail_usage_summary">
         <item quantity="other">有 %1$d 天打开过，一共在屏幕上 %2$s</item>

@@ -224,12 +224,12 @@ class MainActivityTest {
     fun `定时快照 - 默认登记着；在设置里关掉就取消；再打开就重新登记`() {
         launchIntoSettings().use {
             await { snapshotJob() != null }
-            tap("Scheduled snapshot")
+            tap("Automatic checks")
             await { snapshotJob() == null }
             assertEquals(false, runBlocking { container.settings.settings.first().snapshotEnabled })
             composeRule.onNodeWithText("Off. Data is refreshed only when you open the app.").assertIsDisplayed()
 
-            tap("Scheduled snapshot")
+            tap("Automatic checks")
             await { snapshotJob() != null }
             assertEquals(6 * 60 * 60 * 1000L, snapshotJob()!!.intervalMillis)
             assertEquals(1, scheduler.allPendingJobs.size)
@@ -265,12 +265,12 @@ class MainActivityTest {
     @Test
     fun `占用空间 - 打开设置页时看一次数据库有多大`() {
         launchIntoSettings().use {
-            await { shows("for the monitoring database") }
+            await { shows("used by Watchful's records") }
         }
     }
 
     @Test
-    fun `信任列表 - 设置页写着条数；进去能移除；移除后设置页写没有`() {
+    fun `已信任的提示 - 设置页写着条数；进去能移除；移除后设置页写没有`() {
         // 一个本 App 没有记录的包: 这里测的是页面接没接上，不是规则。
         runBlocking { container.repository.setTrusted("com.example.gone", RuleId.R17, trusted = true) }
         launchIntoSettings().use {

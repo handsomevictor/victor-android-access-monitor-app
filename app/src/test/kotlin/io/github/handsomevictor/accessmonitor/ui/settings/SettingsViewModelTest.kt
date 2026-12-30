@@ -35,7 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 
-/** 设置页的状态: 设置写进存储、读回来；占用空间只在要求时看；信任列表能移除。 */
+/** 设置页的状态: 设置写进存储、读回来；占用空间只在要求时看；已信任的提示能移除。 */
 @RunWith(AndroidJUnit4::class)
 class SettingsViewModelTest {
 
@@ -162,7 +162,7 @@ class SettingsViewModelTest {
         assertEquals(UserSettings(), state.settings)
         assertNull("授权状态还没看过", state.grants)
         assertNull("占用空间没人要求看过", state.storageBytes)
-        assertNull("信任列表还没读出来", state.trustCount)
+        assertNull("已信任的提示还没读出来", state.trustCount)
         assertNull(viewModel!!.trusted.value)
         assertEquals("不主动去读磁盘", 0, storageReads)
     }
@@ -358,7 +358,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `信任列表 - 条数和内容跟着数据库走；空的是 0 不是 null`() {
+    fun `已信任的提示 - 条数和内容跟着数据库走；空的是 0 不是 null`() {
         val viewModel = model()
         check(trusts.tryEmit(emptyList()))
         idle()

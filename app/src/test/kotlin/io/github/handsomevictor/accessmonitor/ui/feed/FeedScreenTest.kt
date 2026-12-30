@@ -99,7 +99,9 @@ class FeedScreenTest {
             "Updated from 4.1 to 4.2",
             "Updated from 4.1 (409) to 4.1 (410)",
             "Updated or reinstalled, still version 4.1",
-            "New permission, already granted: Location in the background · Find Bluetooth devices · FOREGROUND_SERVICE · INTERNET · +2",
+            // 六项里写四项的名称，写不下的两项合成"其他权限"；原始的权限名不出现。
+            "New permission, already granted: Location in the background · Find Bluetooth devices · " +
+                "Keep running with an ongoing notification · Network access · Other permissions (2)",
             "New permission requested: Camera",
             "Newly granted: Read contacts",
             "No longer granted: Microphone",
@@ -107,13 +109,15 @@ class FeedScreenTest {
             "Permission type changed: Phone state and identity",
             "Turned on: Accessibility service",
             "Turned off: Device admin",
-            "Signature replaced (was 3f9a1c0be2d4…, now b71e55a09c3d…). The new version may not come from the same developer.",
-            "Signers added or removed (was 3f9a1c0be2d4…, now 3f9a1c0be2d4…, b71e55a09c3d…). At least one signer is unchanged.",
-            "Signature read for the first time: 3f9a1c0be2d4…",
-            "The signature couldn't be read this time (it was 3f9a1c0be2d4…)",
+            // 签名的几种变化只说发生了什么，不写摘要。
+            "Signature replaced. The new version may not come from the same developer.",
+            "Signature changed (a signer was added or removed)",
+            "Signature recorded for the first time",
+            "The signature couldn't be read this time",
             "First background access on record: Location",
             "Renamed from “Example Map” to “Example Maps”\nNo longer has a home-screen icon",
-            "Install source changed to com.example.store\nOther app details changed",
+            // 安装来源写的是那个商店的名称。
+            "Install source changed to Example Store\nApp details changed",
             "Now has a home-screen icon\nThe system no longer records where it was installed from",
         )
         for (sentence in sentences) {
@@ -192,11 +196,11 @@ class FeedScreenTest {
     }
 
     @Test
-    fun `只看一个应用 - 点开是清单，选一个通知出去并关掉；已卸载的写明`() {
+    fun `选择要看的应用 - 点开是清单，选一个通知出去并关掉；已卸载的写明`() {
         show(FeedSamples.state())
         chip("All apps").performClick()
         composeRule.onNode(isDialog()).assertIsDisplayed()
-        composeRule.onNodeWithText("Show one app").assertIsDisplayed()
+        composeRule.onNodeWithText("Choose an app").assertIsDisplayed()
         composeRule.onNode(hasText("Example Old (uninstalled)")).assertIsDisplayed()
         composeRule.onNode(hasText("Example Chat") and hasAnyAncestor(isDialog())).performClick()
         assertEquals(listOf("app:com.example.chat"), events)
@@ -204,7 +208,7 @@ class FeedScreenTest {
     }
 
     @Test
-    fun `只看一个应用 - 选了以后标签上写着它的名字；清单里可以换回全部`() {
+    fun `选择要看的应用 - 选了以后标签上写着它的名字；清单里可以换回全部`() {
         show(FeedSamples.state(days = listOf(FeedSamples.yesterday), app = FeedSamples.apps[1]))
         chip("All apps").assertDoesNotExist()
         composeRule.onNode(hasText("Example Chat") and hasClickAction() and !hasText("Turned on", substring = true) and !hasText("No longer granted", substring = true)).performClick()
@@ -271,7 +275,7 @@ class FeedScreenTest {
     @Test
     fun `读不到已装的应用、刷新失败 - 写在最上面；重试会刷新`() {
         show(FeedSamples.state(unreadable = Reading.Reason.FAILED, refreshFailed = true))
-        composeRule.onNodeWithText("Can't read the list of apps: the call failed").assertIsDisplayed()
+        composeRule.onNodeWithText("Can't read the list of apps: reading failed").assertIsDisplayed()
         composeRule.onNodeWithText("Couldn't refresh.").assertIsDisplayed()
         composeRule.onNodeWithText("Try again").performClick()
         assertEquals(listOf("refresh"), events)
@@ -280,7 +284,7 @@ class FeedScreenTest {
     @Test
     fun `没有变化时读不到也照样说出来`() {
         show(FeedSamples.state(days = emptyList(), unreadable = Reading.Reason.NOT_GRANTED))
-        composeRule.onNodeWithText("Can't read the list of apps: not authorised").assertIsDisplayed()
+        composeRule.onNodeWithText("Can't read the list of apps: not authorized").assertIsDisplayed()
         composeRule.onNodeWithText("No changes yet").assertIsDisplayed()
     }
 
@@ -322,7 +326,7 @@ class FeedScreenTest {
         composeRule.setContent { AccessMonitorTheme(darkTheme = false, dynamicColor = false) { FeedScreen(state = state, actions = actions) } }
         composeRule.onNode(hasText("今天") and isHeading()).assertIsDisplayed()
         composeRule.onNode(hasText("示例笔记") and hasText("新安装（版本 2.0.1）")).assertIsDisplayed()
-        composeRule.onNode(hasText("签名换了（原来是 3f9a1c0be2d4…，现在是 b71e55a09c3d…）。新版本可能不是同一个开发者发布的。") and hasText("高")).assertIsDisplayed()
+        composeRule.onNode(hasText("签名换了。新版本可能不是同一个开发者发布的。") and hasText("高")).assertIsDisplayed()
         for (label in listOf("全部应用", "安装和卸载", "更新", "权限", "签名", "后台访问", "应用信息")) chip(label).assertExists()
 
         state = FeedSamples.state(days = emptyList())

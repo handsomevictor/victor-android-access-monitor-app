@@ -16,6 +16,7 @@ import io.github.handsomevictor.accessmonitor.core.model.Evidence
 import io.github.handsomevictor.accessmonitor.core.model.OpAccess
 import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.model.RuleId
+import io.github.handsomevictor.accessmonitor.core.model.Severity
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.ui.charts.ChartText
 import io.github.handsomevictor.accessmonitor.ui.apps.label
@@ -51,8 +52,17 @@ class DetailText(private val resources: Resources) {
 
     private fun bytes(value: Long): String = ByteFormat.format(value).toString()
 
-    /** 权限的名称。归了类的权限有通俗的名称；别的用它的短名字（系统自带的去掉 `android.permission.`）。 */
-    fun permission(name: String): String = PERMISSION_LABELS[name]?.let(resources::getString) ?: PermissionSections.shortName(name)
+    /** 权限的名称。常见的权限有通俗的名称；别的用它的短名字（系统自带的去掉 `android.permission.`）。 */
+    fun permission(name: String): String = permissionLabel(name) ?: PermissionSections.shortName(name)
+
+    /** 权限的通俗名称。表里没有的返回 null: 列表里把这些合成"其他权限（N 项）"，不把原始名字摆出来。 */
+    fun permissionLabel(name: String): String? = PERMISSION_LABELS[name]?.let(resources::getString)
+
+    /**
+     * 权限的原始短名字，只在它和 [permission] 给的名称不一样时才有。
+     * 详情页把它用小字写在通俗名称下面，要对照系统设置或文档的人找得到。
+     */
+    fun permissionRawName(name: String): String? = PermissionSections.shortName(name).takeIf { name in PERMISSION_LABELS }
 
     /** 流量分区的第一句: 这段时间一共用了多少。 */
     fun trafficTotal(total: Long): String = text(R.string.detail_traffic_total, bytes(total))
@@ -68,17 +78,45 @@ class DetailText(private val resources: Resources) {
     /** 带着常驻通知持续运行了多久（系统叫它"前台服务"）。 */
     fun usageService(ms: Long): String = text(R.string.detail_usage_service, chart.duration(ms))
 
-    /** 敏感操作的名称: 有对应权限的用那个权限的名称，没有的写成"类别 · 操作的短名字"。 */
+    /**
+     * 敏感操作的名称: 有对应权限的用那个权限的名称，没有的用它自己的通俗名称。
+     * 两样都没有的（名单以外的操作）用它所属的类别；连类别也没有才用操作的短名字。
+     */
     fun op(op: String): String {
         PERMISSION_BY_OP[op]?.let { return permission(it) }
-        val short = op.removePrefix("android:")
-        val category = OpCatalog.categoryOf(op) ?: return short
-        return text(R.string.detail_op_label, resources.getString(category.label), short)
+        OP_LABELS[op]?.let { return text(it) }
+        val category = OpCatalog.categoryOf(op) ?: return op.removePrefix("android:")
+        return resources.getString(category.label)
+    }
+
+    /**
+     * 写进句子里的"用了什么": 这个操作属于哪一类数据（位置、相机……）。
+     * 句子里不分"精确位置"还是"大致位置"，说到类别就够了；细的在权限分区里看。
+     */
+    private fun used(op: String): String {
+        val category = OpCatalog.categoryOf(op) ?: return op(op)
+        return inSentence(resources.getString(category.label))
+    }
+
+    /** 英文里放进句子中间的名称改成小写开头（"Location" → "location"）。缩写（"SMS"）和别的语言不动。 */
+    private fun inSentence(label: String): String {
+        if (locale.language != Locale.ENGLISH.language) return label
+        if (label.length < 2 || !label[1].isLowerCase()) return label
+        return label.replaceFirstChar { it.lowercase(locale) }
     }
 
     fun special(type: SpecialAccessType): String = resources.getString(type.label)
 
     fun rule(rule: RuleId): String = resources.getString(rule.title)
+
+    /** 这条提示是什么意思: 为什么值得留意，什么情况下是正常的。 */
+    fun meaning(rule: RuleId): String = resources.getString(rule.meaning)
+
+    /** 看懂以后可以怎么做: 到系统设置里的哪一处、做什么。 */
+    fun action(rule: RuleId): String = resources.getString(rule.action)
+
+    /** 一个级别是什么意思，一句话。 */
+    fun severityNote(severity: Severity): String = resources.getString(severity.note)
 
     fun reason(reason: Reading.Reason): String = resources.getString(
         when (reason) {
@@ -88,9 +126,15 @@ class DetailText(private val resources: Resources) {
         },
     )
 
-    /** 安装来源。系统没有记录时写明，不留空；预装的应用没有记录是正常的，也写明。 */
-    fun installer(packageName: String?, isSystem: Boolean): String =
-        packageName ?: text(if (isSystem) R.string.detail_installer_system else R.string.detail_installer_unknown)
+    /**
+     * 安装来源。写那个商店应用的名称；它不在本机的应用列表里（[label] 是 null）时才写包名。
+     * 系统没有记录时写明，不留空；预装的应用没有记录是正常的，也写明。
+     */
+    fun installer(packageName: String?, label: String?, isSystem: Boolean): String =
+        when (packageName) {
+            null -> text(if (isSystem) R.string.detail_installer_system else R.string.detail_installer_unknown)
+            else -> label ?: packageName
+        }
 
     /**
      * 一项权限的状态，一行一件事: 授予情况，然后是访问记录。
@@ -128,8 +172,12 @@ class DetailText(private val resources: Resources) {
     /** 写在"没有对应权限的访问"那几行的第一行。 */
     fun accessOnly(): String = text(R.string.detail_access_only)
 
-    /** 一条依据写成一句话。 */
-    fun evidence(evidence: Evidence): String = when (evidence) {
+    /**
+     * 一条依据写成一句话。
+     *
+     * @param installerLabel 安装来源那个应用的名称。不知道时传 null，句子里写包名。
+     */
+    fun evidence(evidence: Evidence, installerLabel: String? = null): String = when (evidence) {
         is Evidence.KnownCollector -> text(R.string.evidence_known_collector, evidence.what, evidence.basis)
         Evidence.NoLauncherIcon -> text(R.string.evidence_no_launcher)
         is Evidence.GrantedPermission -> {
@@ -141,11 +189,7 @@ class DetailText(private val resources: Resources) {
             }
         }
         is Evidence.DeniedPermission -> text(R.string.evidence_denied, permission(evidence.permission), time(evidence.deniedSince))
-        is Evidence.Access -> text(
-            if (evidence.background) R.string.evidence_access_background else R.string.evidence_access_foreground,
-            op(evidence.op),
-            time(evidence.time),
-        )
+        is Evidence.Access -> access(evidence)
         is Evidence.Special -> text(R.string.evidence_special, special(evidence.type))
         is Evidence.Traffic -> days(
             if (evidence.backgroundOnly) R.plurals.evidence_traffic_background else R.plurals.evidence_traffic,
@@ -168,20 +212,44 @@ class DetailText(private val resources: Resources) {
                 days(R.plurals.evidence_not_used_since, evidence.windowDays, evidence.windowDays, time(last))
             }
         }
-        is Evidence.SignatureChange -> text(R.string.evidence_signature, digests(evidence.old), digests(evidence.new), time(evidence.seenAt))
+        // 句子里不写签名摘要: 一串十六进制对多数人没有意义。新旧摘要都在"技术信息"里。
+        is Evidence.SignatureChange -> text(R.string.evidence_signature, time(evidence.seenAt))
         is Evidence.Installer -> {
-            val by = evidence.packageName
+            val by = installerLabel ?: evidence.packageName
             if (by == null) text(R.string.evidence_installer_unknown) else text(R.string.evidence_installer, by)
         }
         is Evidence.PersistentSystemUid -> text(R.string.evidence_persistent_uid, evidence.sharedUserId)
     }
 
-    /** 签名摘要太长，句子里只写每个的前 [DIGEST_PREFIX] 位。完整的在"技术信息"里。动态页写签名变化时也用它。 */
-    fun digests(values: Set<String>): String =
-        values.sorted().joinToString(", ") { if (it.length > DIGEST_PREFIX) it.take(DIGEST_PREFIX) + "…" else it }
+    /** 一次访问写成一句话。发短信和读剪贴板各有自己的说法: 套"用了某类数据"的句式读起来不通。 */
+    private fun access(evidence: Evidence.Access): String {
+        val time = time(evidence.time)
+        return when (evidence.op) {
+            OpCatalog.SEND_SMS -> text(if (evidence.background) R.string.evidence_sms_background else R.string.evidence_sms_foreground, time)
+            OpCatalog.READ_CLIPBOARD ->
+                text(if (evidence.background) R.string.evidence_clipboard_background else R.string.evidence_clipboard_foreground, time)
+            else -> text(
+                if (evidence.background) R.string.evidence_access_background else R.string.evidence_access_foreground,
+                used(evidence.op),
+                time,
+            )
+        }
+    }
 
     companion object {
-        const val DIGEST_PREFIX: Int = 12
+        /** 没有对应权限的敏感操作 → 它的通俗名称。 */
+        internal val OP_LABELS: Map<String, Int> = mapOf(
+            "android:monitor_location" to R.string.op_monitor_location,
+            "android:monitor_location_high_power" to R.string.op_monitor_location_high_power,
+            "android:phone_call_microphone" to R.string.op_phone_call_microphone,
+            "android:read_device_identifiers" to R.string.op_read_device_identifiers,
+            "android:wifi_scan" to R.string.op_wifi_scan,
+            OpCatalog.READ_CLIPBOARD to R.string.op_read_clipboard,
+            "android:get_usage_stats" to R.string.op_get_usage_stats,
+            "android:project_media" to R.string.op_project_media,
+            "android:system_alert_window" to R.string.op_system_alert_window,
+            "android:access_notifications" to R.string.op_access_notifications,
+        )
 
         /** 敏感操作 → 对应的权限（[PermissionCatalog.OP_BY_PERMISSION] 反过来）。 */
         private val PERMISSION_BY_OP: Map<String, String> = PermissionCatalog.OP_BY_PERMISSION.entries.associate { it.value to it.key }
@@ -226,6 +294,81 @@ class DetailText(private val resources: Resources) {
             "android.permission.BLUETOOTH_ADVERTISE" to R.string.perm_bluetooth_advertise,
             "android.permission.NEARBY_WIFI_DEVICES" to R.string.perm_nearby_wifi_devices,
             "android.permission.UWB_RANGING" to R.string.perm_uwb_ranging,
+            // 下面这些不属于哪一类敏感数据，但很常见: 没有名称的话，列表里只能摆出原始的权限名。
+            "android.permission.INTERNET" to R.string.perm_internet,
+            "android.permission.ACCESS_NETWORK_STATE" to R.string.perm_network_state,
+            "android.permission.ACCESS_WIFI_STATE" to R.string.perm_wifi_state,
+            "android.permission.CHANGE_WIFI_STATE" to R.string.perm_change_wifi_state,
+            "android.permission.CHANGE_NETWORK_STATE" to R.string.perm_change_network_state,
+            "android.permission.POST_NOTIFICATIONS" to R.string.perm_post_notifications,
+            "android.permission.FOREGROUND_SERVICE" to R.string.perm_foreground_service,
+            "android.permission.FOREGROUND_SERVICE_LOCATION" to R.string.perm_fgs_location,
+            "android.permission.FOREGROUND_SERVICE_CAMERA" to R.string.perm_fgs_camera,
+            "android.permission.FOREGROUND_SERVICE_MICROPHONE" to R.string.perm_fgs_microphone,
+            "android.permission.FOREGROUND_SERVICE_DATA_SYNC" to R.string.perm_fgs_data_sync,
+            "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" to R.string.perm_fgs_media_playback,
+            "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" to R.string.perm_fgs_media_projection,
+            "android.permission.FOREGROUND_SERVICE_PHONE_CALL" to R.string.perm_fgs_phone_call,
+            "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" to R.string.perm_fgs_connected_device,
+            "android.permission.FOREGROUND_SERVICE_HEALTH" to R.string.perm_fgs_health,
+            "android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" to R.string.perm_fgs_remote_messaging,
+            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" to R.string.perm_fgs_special_use,
+            "android.permission.RECEIVE_BOOT_COMPLETED" to R.string.perm_boot_completed,
+            "android.permission.WAKE_LOCK" to R.string.perm_wake_lock,
+            "android.permission.VIBRATE" to R.string.perm_vibrate,
+            "android.permission.NFC" to R.string.perm_nfc,
+            "android.permission.BLUETOOTH" to R.string.perm_bluetooth_legacy,
+            "android.permission.BLUETOOTH_ADMIN" to R.string.perm_bluetooth_admin,
+            "android.permission.USE_BIOMETRIC" to R.string.perm_use_biometric,
+            "android.permission.USE_FINGERPRINT" to R.string.perm_use_fingerprint,
+            "android.permission.QUERY_ALL_PACKAGES" to R.string.perm_query_all_packages,
+            "android.permission.REQUEST_INSTALL_PACKAGES" to R.string.perm_request_install,
+            "android.permission.REQUEST_DELETE_PACKAGES" to R.string.perm_request_delete,
+            "android.permission.INSTALL_PACKAGES" to R.string.perm_install_packages,
+            "android.permission.DELETE_PACKAGES" to R.string.perm_delete_packages,
+            "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" to R.string.perm_update_without_asking,
+            "android.permission.SYSTEM_ALERT_WINDOW" to R.string.perm_system_alert_window,
+            "android.permission.WRITE_SETTINGS" to R.string.perm_write_settings,
+            "android.permission.WRITE_SECURE_SETTINGS" to R.string.perm_write_secure_settings,
+            "android.permission.PACKAGE_USAGE_STATS" to R.string.perm_package_usage_stats,
+            "android.permission.GET_APP_OPS_STATS" to R.string.perm_get_app_ops_stats,
+            "android.permission.MANAGE_EXTERNAL_STORAGE" to R.string.perm_manage_external_storage,
+            "android.permission.MANAGE_MEDIA" to R.string.perm_manage_media,
+            "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" to R.string.perm_ignore_battery_optimizations,
+            "android.permission.SCHEDULE_EXACT_ALARM" to R.string.perm_exact_alarm,
+            "android.permission.USE_EXACT_ALARM" to R.string.perm_exact_alarm,
+            "com.android.alarm.permission.SET_ALARM" to R.string.perm_set_alarm,
+            "android.permission.CALL_PHONE" to R.string.perm_call_phone,
+            "android.permission.ANSWER_PHONE_CALLS" to R.string.perm_answer_phone_calls,
+            "android.permission.MANAGE_OWN_CALLS" to R.string.perm_manage_own_calls,
+            "android.permission.USE_SIP" to R.string.perm_use_sip,
+            "com.android.voicemail.permission.ADD_VOICEMAIL" to R.string.perm_add_voicemail,
+            "android.permission.READ_BASIC_PHONE_STATE" to R.string.perm_read_basic_phone_state,
+            "android.permission.MODIFY_AUDIO_SETTINGS" to R.string.perm_modify_audio_settings,
+            "android.permission.SET_WALLPAPER" to R.string.perm_set_wallpaper,
+            "android.permission.EXPAND_STATUS_BAR" to R.string.perm_expand_status_bar,
+            "android.permission.KILL_BACKGROUND_PROCESSES" to R.string.perm_kill_background_processes,
+            "android.permission.USE_FULL_SCREEN_INTENT" to R.string.perm_full_screen_intent,
+            "android.permission.ACCESS_NOTIFICATION_POLICY" to R.string.perm_notification_policy,
+            "android.permission.READ_SYNC_SETTINGS" to R.string.perm_read_sync_settings,
+            "android.permission.WRITE_SYNC_SETTINGS" to R.string.perm_write_sync_settings,
+            "android.permission.READ_SYNC_STATS" to R.string.perm_read_sync_stats,
+            "android.permission.DISABLE_KEYGUARD" to R.string.perm_disable_keyguard,
+            "android.permission.REORDER_TASKS" to R.string.perm_reorder_tasks,
+            "android.permission.GET_TASKS" to R.string.perm_get_tasks,
+            "android.permission.GET_PACKAGE_SIZE" to R.string.perm_get_package_size,
+            "android.permission.HIGH_SAMPLING_RATE_SENSORS" to R.string.perm_high_sampling_sensors,
+            "android.permission.DETECT_SCREEN_CAPTURE" to R.string.perm_detect_screen_capture,
+            "android.permission.TURN_SCREEN_ON" to R.string.perm_turn_screen_on,
+            "android.permission.TRANSMIT_IR" to R.string.perm_transmit_ir,
+            "com.android.launcher.permission.INSTALL_SHORTCUT" to R.string.perm_install_shortcut,
+            "com.google.android.c2dm.permission.RECEIVE" to R.string.perm_push_messages,
+            "com.android.vending.BILLING" to R.string.perm_billing,
+            "com.google.android.gms.permission.AD_ID" to R.string.perm_ad_id,
+            "android.permission.ACCESS_ADSERVICES_AD_ID" to R.string.perm_ad_id,
+            "android.permission.ACCESS_ADSERVICES_ATTRIBUTION" to R.string.perm_ad_attribution,
+            "android.permission.ACCESS_ADSERVICES_TOPICS" to R.string.perm_ad_topics,
+            "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE" to R.string.perm_install_referrer,
         )
     }
 }
@@ -270,4 +413,65 @@ internal val RuleId.title: Int
         RuleId.R19 -> R.string.rule_r19
         RuleId.R20 -> R.string.rule_r20
         RuleId.R21 -> R.string.rule_r21
+    }
+
+/** 每条规则的"这是什么意思"。新加一条规则时这里不写就编译不过。 */
+internal val RuleId.meaning: Int
+    @StringRes get() = when (this) {
+        RuleId.R01 -> R.string.rule_r01_meaning
+        RuleId.R02 -> R.string.rule_r02_meaning
+        RuleId.R03 -> R.string.rule_r03_meaning
+        RuleId.R04 -> R.string.rule_r04_meaning
+        RuleId.R05 -> R.string.rule_r05_meaning
+        RuleId.R06 -> R.string.rule_r06_meaning
+        RuleId.R07 -> R.string.rule_r07_meaning
+        RuleId.R08 -> R.string.rule_r08_meaning
+        RuleId.R09 -> R.string.rule_r09_meaning
+        RuleId.R10 -> R.string.rule_r10_meaning
+        RuleId.R11 -> R.string.rule_r11_meaning
+        RuleId.R12 -> R.string.rule_r12_meaning
+        RuleId.R13 -> R.string.rule_r13_meaning
+        RuleId.R14 -> R.string.rule_r14_meaning
+        RuleId.R15 -> R.string.rule_r15_meaning
+        RuleId.R16 -> R.string.rule_r16_meaning
+        RuleId.R17 -> R.string.rule_r17_meaning
+        RuleId.R18 -> R.string.rule_r18_meaning
+        RuleId.R19 -> R.string.rule_r19_meaning
+        RuleId.R20 -> R.string.rule_r20_meaning
+        RuleId.R21 -> R.string.rule_r21_meaning
+    }
+
+/** 每条规则的"你可以怎么做"。 */
+internal val RuleId.action: Int
+    @StringRes get() = when (this) {
+        RuleId.R01 -> R.string.rule_r01_action
+        RuleId.R02 -> R.string.rule_r02_action
+        RuleId.R03 -> R.string.rule_r03_action
+        RuleId.R04 -> R.string.rule_r04_action
+        RuleId.R05 -> R.string.rule_r05_action
+        RuleId.R06 -> R.string.rule_r06_action
+        RuleId.R07 -> R.string.rule_r07_action
+        RuleId.R08 -> R.string.rule_r08_action
+        RuleId.R09 -> R.string.rule_r09_action
+        RuleId.R10 -> R.string.rule_r10_action
+        RuleId.R11 -> R.string.rule_r11_action
+        RuleId.R12 -> R.string.rule_r12_action
+        RuleId.R13 -> R.string.rule_r13_action
+        RuleId.R14 -> R.string.rule_r14_action
+        RuleId.R15 -> R.string.rule_r15_action
+        RuleId.R16 -> R.string.rule_r16_action
+        RuleId.R17 -> R.string.rule_r17_action
+        RuleId.R18 -> R.string.rule_r18_action
+        RuleId.R19 -> R.string.rule_r19_action
+        RuleId.R20 -> R.string.rule_r20_action
+        RuleId.R21 -> R.string.rule_r21_action
+    }
+
+/** 四个级别各是什么意思。 */
+internal val Severity.note: Int
+    @StringRes get() = when (this) {
+        Severity.HIGH -> R.string.severity_high_note
+        Severity.MEDIUM -> R.string.severity_medium_note
+        Severity.LOW -> R.string.severity_low_note
+        Severity.INFO -> R.string.severity_info_note
     }

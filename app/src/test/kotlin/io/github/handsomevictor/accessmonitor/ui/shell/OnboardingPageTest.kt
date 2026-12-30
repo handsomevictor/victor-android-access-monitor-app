@@ -1,9 +1,13 @@
 package io.github.handsomevictor.accessmonitor.ui.shell
 
+import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -191,9 +195,28 @@ class OnboardingPageTest {
         assertNull("只打开了一个页面", shadowOf(composeRule.activity.application).nextStartedActivity)
     }
 
+    /** 系统的询问弹窗关掉了，结果是这个。走的是和真的弹窗一样的路: 结果交给页面登记的那个回调。 */
+    private fun answerNotificationRequest(granted: Boolean) {
+        val asked = shadowOf(composeRule.activity).lastRequestedPermission
+        val result = Intent()
+            .putExtra(ActivityResultContracts.RequestMultiplePermissions.EXTRA_PERMISSIONS, asked.requestedPermissions)
+            .putExtra(
+                ActivityResultContracts.RequestMultiplePermissions.EXTRA_PERMISSION_GRANT_RESULTS,
+                intArrayOf(if (granted) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED),
+            )
+        composeRule.runOnUiThread {
+            assertTrue("结果没有人接", composeRule.activity.activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, result))
+        }
+        composeRule.waitForIdle()
+    }
+
     @Test
-    fun `打开通知设置 - 只是打开本应用的通知页面`() {
+    fun `通知 - 一开始只有允许通知；没有允许，按钮换成打开通知设置，只是打开本应用的通知页面`() {
         show(start = OnboardingStep.NOTIFICATIONS)
+        composeRule.onAllNodesWithText("Open notification settings").assertCountEquals(0)
+        tap("Allow notifications")
+        answerNotificationRequest(granted = false)
+        composeRule.onAllNodesWithText("Allow notifications").assertCountEquals(0)
         tap("Open notification settings")
         val started = shadowOf(composeRule.activity.application).nextStartedActivity
         assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, started.action)

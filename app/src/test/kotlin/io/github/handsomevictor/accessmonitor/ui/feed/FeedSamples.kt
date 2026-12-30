@@ -41,7 +41,8 @@ internal object FeedSamples {
         time: Long,
         installed: Boolean = true,
         severity: Severity? = null,
-    ) = FeedRowUi(id, time, packageName, name, versionCode = 1, installed = installed, change = change, severity = severity)
+        installerLabel: String? = null,
+    ) = FeedRowUi(id, time, packageName, name, versionCode = 1, installed = installed, change = change, severity = severity, installerLabel = installerLabel)
 
     /** 今天: 更新、一批新权限、换了签名（标"高"）、新安装。 */
     val today = FeedDayUi(
@@ -75,7 +76,10 @@ internal object FeedSamples {
         listOf(
             row(20, "Example Old", OLD, FeedChange.Permissions(PermissionShift.GRANTED, listOf(P + "READ_CONTACTS")), NOW - 5 * DAY, installed = false),
             row(19, "Example Maps", MAPS, FeedChange.Info(listOf(InfoDetail.Renamed("Example Map", "Example Maps"), InfoDetail.Launcher(false))), NOW - 5 * DAY),
-            row(18, SERVICE, SERVICE, FeedChange.Info(listOf(InfoDetail.Installer("com.example.store"), InfoDetail.Other)), NOW - 5 * DAY),
+            row(
+                18, SERVICE, SERVICE, FeedChange.Info(listOf(InfoDetail.Installer("com.example.store"), InfoDetail.Other)), NOW - 5 * DAY,
+                installerLabel = "Example Store",
+            ),
             row(17, SERVICE, SERVICE, FeedChange.Info(listOf(InfoDetail.Launcher(true), InfoDetail.Installer(null))), NOW - 5 * DAY - HOUR),
             row(16, "Example Chat", CHAT, FeedChange.Signature(SignatureShift.PARTIAL, oldSigner, oldSigner + newSigner), NOW - 5 * DAY - HOUR),
             row(15, "Example Chat", CHAT, FeedChange.Signature(SignatureShift.FIRST_READ, emptySet(), oldSigner), NOW - 5 * DAY - 2 * HOUR),

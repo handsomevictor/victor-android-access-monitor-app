@@ -231,7 +231,7 @@ internal fun FeedRow(
     stamp: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    val sentence = remember(row.change, text) { text.change(row.change) }
+    val sentence = remember(row.change, row.installerLabel, text) { text.change(row.change, row.installerLabel) }
     val time = stamp ?: remember(row.time, text) { text.clock(row.time) }
     val severity = row.severity
     // "已卸载"这一行本身已经说了，不用再贴一个标签。

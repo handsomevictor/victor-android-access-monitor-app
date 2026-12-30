@@ -100,7 +100,7 @@ class DiagnosticsScreenshotTest {
         composeRule.onNodeWithText("最近对敏感数据的访问").assertIsDisplayed()
         composeRule.onNodeWithText("读不到：没有授权").assertIsDisplayed()
         composeRule.onNodeWithText("读不到：这个系统不支持").assertIsDisplayed()
-        composeRule.onNodeWithText("读不到：调用失败 (IllegalStateException)").assertIsDisplayed()
+        composeRule.onNodeWithText("读不到：读取时出错 (IllegalStateException)").assertIsDisplayed()
         composeRule.onNodeWithText("读得到 · 0 项 · 25 毫秒").assertIsDisplayed()
     }
 

@@ -249,8 +249,13 @@ fun OnboardingPage(grants: GrantMonitor, start: OnboardingStep, onClose: () -> U
     var checked by rememberSaveable { mutableStateOf(false) }
     val step = OnboardingStep.of(stepIndex)
     val context = LocalContext.current
+    var notificationsDenied by rememberSaveable { mutableStateOf(false) }
     // 系统的询问弹窗关掉以后看一次结果。用户拒绝过两次以后系统不再弹，这时结果直接是"没有"。
-    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { grants.check() }
+    // 结果是"没有"以后再问多半不会再弹窗，所以记下来: 页面把按钮换成"打开通知设置"。
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) notificationsDenied = true
+        grants.check()
+    }
     // 系统的返回手势: 不在打开时的那一步上，就先退一步。在那一步上就交给导航，退出引导。
     BackHandler(enabled = stepIndex > start.ordinal) { stepIndex-- }
     val actions = remember(grants, start, onClose, context) {
@@ -275,6 +280,7 @@ fun OnboardingPage(grants: GrantMonitor, start: OnboardingStep, onClose: () -> U
             // 包名用这个 App 实际的（调试版和正式版不一样）。
             command = stringResource(R.string.onboarding_access_command, context.packageName),
             checkedWithoutGrant = checked && current?.appOpsStats == false,
+            notificationsDenied = notificationsDenied,
             // Android 15 起系统才限制"使用情况访问"的开关；更早的系统上这段说明用不上。
             restrictedSettingsHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM,
         ),

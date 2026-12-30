@@ -345,9 +345,10 @@ class OverviewViewModelTest {
         assertEquals(TrafficRange.WEEK, state.range)
         assertEquals(
             listOf(
-                TrafficRowUi(maps, "Maps", 1, others = 0, background = 7_000_000, percent = 88, share = 0.875f),
+                TrafficRowUi(maps, "Maps", 1, others = 0, background = 7_000_000, percent = 88, bar = 1f),
                 // 聊天和它的助手记在一起: 写名称排在前面的那个，另外还有一个。
-                TrafficRowUi(chat, "chat", 1, others = 1, background = 5_000_000, percent = 25, share = 0.25f),
+                // 横条是和第一名比（500 万 ÷ 700 万），不是它自己的后台占比（25%）。
+                TrafficRowUi(chat, "chat", 1, others = 1, background = 5_000_000, percent = 25, bar = 5f / 7f),
             ),
             state.traffic,
         )
@@ -371,6 +372,9 @@ class OverviewViewModelTest {
         val month = await("30 天") { it.range == TrafficRange.MONTH }
         assertEquals(listOf(notes, maps, chat), month.traffic.map { it.packageName })
         assertEquals(listOf(100, 88, 25), month.traffic.map { it.percent })
+        // 换了范围，第一名换了人，横条跟着重新比: 第一名总是满的。
+        assertEquals(1f, month.traffic.first().bar)
+        assertTrue(month.traffic.zipWithNext().all { (a, b) -> a.bar >= b.bar })
         assertEquals((today - 29) * day, month.trafficSince)
         assertEquals((today - 10) * day, month.trafficRecordedSince)
 

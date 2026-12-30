@@ -96,7 +96,7 @@ class GrantMonitorTest {
     }
 
     @Test
-    fun `系统调用失败 - 保持原来的状态，下次还能再看`() {
+    fun `系统读取时出错 - 保持原来的状态，下次还能再看`() {
         val first = check()
         failure = IllegalStateException("boom")
         current = current.copy(usageAccess = true)

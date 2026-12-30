@@ -6,8 +6,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.handsomevictor.accessmonitor.Refresher
 import io.github.handsomevictor.accessmonitor.core.feed.FeedChange
+import io.github.handsomevictor.accessmonitor.core.feed.FeedEntry
 import io.github.handsomevictor.accessmonitor.core.feed.FeedKind
 import io.github.handsomevictor.accessmonitor.core.feed.FeedVersion
+import io.github.handsomevictor.accessmonitor.core.feed.InfoDetail
 import io.github.handsomevictor.accessmonitor.core.feed.PermissionShift
 import io.github.handsomevictor.accessmonitor.core.feed.SignatureShift
 import io.github.handsomevictor.accessmonitor.core.model.AppRecord
@@ -310,7 +312,7 @@ class FeedViewModelTest {
     }
 
     @Test
-    fun `只看一个应用 - 只有它的记录；可以再和类型一起筛；清除以后全部回来`() {
+    fun `选择要看的应用 - 只有它的记录；可以再和类型一起筛；清除以后全部回来`() {
         val all = seeded().rows()
         viewModel.selectApp(chat)
         var state = await("只看聊天") { it.app?.packageName == chat && it.rows().size == 2 }
@@ -400,5 +402,23 @@ class FeedViewModelTest {
         viewModel.selectApp(maps)
         state = await("只看地图") { it.app?.packageName == maps }
         assertTrue(state.truncated)
+    }
+
+    @Test
+    fun `安装来源变了的那一行 - 带上新来源那个应用的名称；查不到、名称是空的、不是这种变化时没有`() {
+        val store = "com.example.store"
+        val storeApp = app(store, 10_009, "Example Store").app
+        val mapsRecord = mapsApp.app
+        val entry = FeedEntry(1, start, maps, FeedChange.Info(listOf(InfoDetail.Installer(store))))
+        val installed = mapOf(maps to mapsRecord, store to storeApp)
+        assertEquals("Example Store", feedRow(entry, installed, emptyMap()).installerLabel)
+        // 商店已经卸载了: 名称从记录里出现过的应用里找。
+        assertEquals("Example Store", feedRow(entry, mapOf(maps to mapsRecord), mapOf(store to storeApp)).installerLabel)
+        // 哪里都查不到，或者它没有名称: 没有，页面上写包名。
+        assertNull(feedRow(entry, mapOf(maps to mapsRecord), emptyMap()).installerLabel)
+        assertNull(feedRow(entry, installed + (store to storeApp.copy(label = " ")), emptyMap()).installerLabel)
+        // 别的变化、安装来源没有了的那一种: 没有。
+        assertNull(feedRow(FeedEntry(2, start, maps, FeedChange.Removed), installed, emptyMap()).installerLabel)
+        assertNull(feedRow(FeedEntry(3, start, maps, FeedChange.Info(listOf(InfoDetail.Installer(null)))), installed, emptyMap()).installerLabel)
     }
 }

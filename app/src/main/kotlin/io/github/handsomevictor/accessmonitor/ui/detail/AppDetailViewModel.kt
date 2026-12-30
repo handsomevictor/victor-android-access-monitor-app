@@ -86,6 +86,9 @@ data class AppDetailUiState(
     /** 基本信息。数据库里没有这个 App 时是 null。 */
     val app: AppRecord? = null,
 
+    /** 安装来源那个应用（比如应用商店）的名称。没有安装来源、或者它不在应用列表里时是 null。 */
+    val installerLabel: String? = null,
+
     /** 本 App 第一次见到它的时间。 */
     val firstSeen: Long = 0,
 
@@ -180,14 +183,15 @@ class AppDetailViewModel(
         repository.ops(name),
         repository.findingsOf(name),
         repository.sources,
-        components,
-    ) { detail, ops, findings, sources, loaded ->
+        combine(components, installerLabel(name), ::Pair),
+    ) { detail, ops, findings, sources, (loaded, installerLabel) ->
         val sections = PermissionSections.build(detail?.permissions.orEmpty(), ops, detail?.deniedSince.orEmpty())
         val special = detail?.specialAccess.orEmpty().sorted()
         AppDetailUiState(
             packageName = name,
             loading = false,
             app = detail?.app,
+            installerLabel = installerLabel,
             firstSeen = detail?.firstSeen ?: 0,
             removedAt = detail?.removedAt,
             summary = DetailSummary.build(
@@ -207,6 +211,19 @@ class AppDetailViewModel(
         // 这里不先发一个"加载中": 离开页面一会儿再回来时会重新订阅，那样页面会闪一下，展开的地方和滚动位置都丢掉。
         // 换 App 时手里还是上一个 App 的内容，由页面按 packageName 判断（见 AppDetailPage）。
     }
+
+    /**
+     * 安装来源那个应用的名称，从已经存着的应用列表里找（不为它另外问系统）。
+     * 找不到（商店已经卸载，或者它不在列表里）时是 null，页面上写包名。
+     */
+    private fun installerLabel(name: String): Flow<String?> =
+        repository.app(name).map { it?.app?.installer }.distinctUntilChanged().flatMapLatest { installer ->
+            if (installer == null) {
+                flowOf(null)
+            } else {
+                repository.apps.map { apps -> apps.firstOrNull { it.app.packageName == installer }?.app?.label?.takeIf(String::isNotBlank) }
+            }
+        }.distinctUntilChanged()
 
     private data class Charts(
         val timelineRange: ChartRange,

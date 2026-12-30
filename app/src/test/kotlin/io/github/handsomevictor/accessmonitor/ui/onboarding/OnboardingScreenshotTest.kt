@@ -35,11 +35,15 @@ class OnboardingScreenshotTest {
         grants: Grants? = none,
         checkedWithoutGrant: Boolean = false,
         restrictedSettingsHint: Boolean = false,
+        notificationsDenied: Boolean = false,
         scrollTo: String? = null,
     ) {
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = dark, dynamicColor = false) {
-                OnboardingScreen(OnboardingUiState(step, grants, command, checkedWithoutGrant, restrictedSettingsHint), OnboardingActions())
+                OnboardingScreen(
+                    OnboardingUiState(step, grants, command, checkedWithoutGrant, restrictedSettingsHint, notificationsDenied),
+                    OnboardingActions(),
+                )
             }
         }
         if (scrollTo != null) composeRule.onNode(hasText(scrollTo, substring = true)).performScrollTo()
@@ -82,6 +86,16 @@ class OnboardingScreenshotTest {
     fun access_light_en_font200() = capture("onboarding_access_light_en_font200", dark = false, OnboardingStep.ACCESS, scrollTo = "Copy command")
 
     @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun access_light_zh() = capture("onboarding_access_light_zh", dark = false, OnboardingStep.ACCESS)
+
+    // 字体放大以后四步比一屏长: 再拍一张最后一步和"检查"按钮。
+    @Test
+    @Config(fontScale = 2.0f)
+    fun access_check_light_en_font200() =
+        capture("onboarding_access_check_light_en_font200", dark = false, OnboardingStep.ACCESS, scrollTo = "With it")
+
+    @Test
     fun access_granted_dark_en() = capture("onboarding_access_granted_dark_en", dark = true, OnboardingStep.ACCESS, grants = all)
 
     @Test
@@ -94,5 +108,11 @@ class OnboardingScreenshotTest {
     @Test
     @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
     fun notifications_dark_zh_font200() =
-        capture("onboarding_notifications_dark_zh_font200", dark = true, OnboardingStep.NOTIFICATIONS, scrollTo = "打开通知设置")
+        capture("onboarding_notifications_dark_zh_font200", dark = true, OnboardingStep.NOTIFICATIONS, scrollTo = "不允许也可以")
+
+    // 刚才没有允许: 按钮换成"打开通知设置"。
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun notifications_denied_light_zh() =
+        capture("onboarding_notifications_denied_light_zh", dark = false, OnboardingStep.NOTIFICATIONS, notificationsDenied = true)
 }

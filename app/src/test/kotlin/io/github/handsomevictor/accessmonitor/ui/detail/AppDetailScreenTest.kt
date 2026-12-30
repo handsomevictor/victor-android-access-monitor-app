@@ -1,5 +1,10 @@
 package io.github.handsomevictor.accessmonitor.ui.detail
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.handsomevictor.accessmonitor.core.model.Severity
+import io.github.handsomevictor.accessmonitor.core.model.RuleId
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -97,7 +102,9 @@ class AppDetailScreenTest {
         gone("No home-screen icon")
         scrollTo("App info").assertIsDisplayed()
         scrollTo("4.12.0 (4120)").assertIsDisplayed()
-        scrollTo("com.example.store").assertIsDisplayed()
+        // 安装来源写的是那个商店的名称，不是它的包名。
+        scrollTo("Example Store").assertIsDisplayed()
+        nowhere("com.example.store", substring = true)
         scrollTo("May 11, 2025, 12:00", substring = true).assertIsDisplayed()
     }
 
@@ -192,14 +199,92 @@ class AppDetailScreenTest {
     fun `提示 - 默认收着；点开看到依据和首次发现的时间`() {
         show(DetailSamples.state())
         val title = scrollTo("Permission is off, yet access was recorded")
-        gone("Camera is not granted", substring = true)
+        gone("Camera permission is off", substring = true)
+        gone("What this means")
         title.performClick()
-        scrollTo("• Camera is not granted (seen off since May 26, 2026, 12:00", substring = true).assertIsDisplayed()
-        scrollTo("• Camera in the background, Jun 15, 2026, 9:00", substring = true).assertIsDisplayed()
+        scrollTo("• Camera permission is off (off since May 26, 2026, 12:00", substring = true).assertIsDisplayed()
+        scrollTo("• Used camera in the background on Jun 15, 2026, 9:00", substring = true).assertIsDisplayed()
         scrollTo("First noticed Jun 15, 2026, 10:00", substring = true).assertIsDisplayed()
         nowhere("Lowered because", substring = true)
         scrollTo("Permission is off, yet access was recorded").performClick()
-        gone("Camera is not granted", substring = true)
+        gone("Camera permission is off", substring = true)
+        gone("What this means")
+    }
+
+    /** 提示展开以后，写着这些字的那一处有多高（像素）。展开区是列表里的一项，里面的每一段都排过版。 */
+    private fun heightOf(text: String): Float = composeRule.onNodeWithText(text, substring = true).fetchSemanticsNode().positionInRoot.y
+
+    @Test
+    fun `提示 - 点开先说这是什么意思、你可以怎么做，再是依据，然后是去系统设置的按钮和我信任`() {
+        show(DetailSamples.state())
+        scrollTo("Permission is off, yet access was recorded").performClick()
+        scrollTo("What this means")
+        val order = listOf(
+            "High: worth a look now",
+            "What this means",
+            "You turned this permission off, but the phone recorded a use after that.",
+            "What you can do",
+            "Check in system settings that it is still off; if you're not comfortable, uninstall the app.",
+            "Based on",
+            "• Camera permission is off",
+            "• Used camera in the background",
+            "First noticed",
+            "Manage this app in system settings",
+            "Watchful only looks. Changing permissions or uninstalling is up to you, in system settings.",
+            "I trust this",
+        )
+        val heights = order.map { heightOf(it) }
+        assertEquals("从上到下的顺序不对: ${order.zip(heights)}", heights.sorted(), heights)
+        assertEquals("有两段在同一个位置: ${order.zip(heights)}", heights.size, heights.toSet().size)
+    }
+
+    @Test
+    fun `提示 - 每个级别展开后都有一句这个级别是什么意思`() {
+        val notes = mapOf(
+            Severity.HIGH to "High: worth a look now",
+            Severity.MEDIUM to "Medium: a powerful ability, check you meant to allow it",
+            Severity.LOW to "Low: good to know",
+            Severity.INFO to "Info: just a fact",
+        )
+        assertEquals(Severity.entries.toSet(), notes.keys)
+        var severity by mutableStateOf(Severity.HIGH)
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) {
+                AppDetailScreen(
+                    state = DetailSamples.state(findings = listOf(DetailSamples.findings[0].copy(severity = severity))),
+                    actions = actions,
+                    initial = DetailExpansion(findings = setOf(RuleId.R19)),
+                )
+            }
+        }
+        for ((level, note) in notes) {
+            severity = level
+            composeRule.waitForIdle()
+            scrollTo(note).assertIsDisplayed()
+            for (other in notes.values - note) gone(other)
+        }
+    }
+
+    @Test
+    fun `提示 - 去系统设置的按钮只是通知出去、带着包名；访问监控自己不改任何东西`() {
+        show(DetailSamples.state())
+        scrollTo("Permission is off, yet access was recorded").performClick()
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Manage this app in system settings"))
+        composeRule.onNode(hasText("Manage this app in system settings") and androidx.compose.ui.test.hasClickAction()).performClick()
+        assertEquals(listOf("settings:com.example.chat"), events)
+    }
+
+    @Test
+    fun `提示 - 应用已经卸载时，展开后没有去系统设置的按钮，也不写你可以怎么做；意思和依据还在`() {
+        show(DetailSamples.state(removedAt = NOW - DetailSamples.DAY))
+        scrollTo("Permission is off, yet access was recorded").performClick()
+        scrollTo("What this means").assertIsDisplayed()
+        scrollTo("You turned this permission off, but the phone recorded a use after that.").assertIsDisplayed()
+        scrollTo("• Camera permission is off", substring = true).assertIsDisplayed()
+        nowhere("What you can do")
+        nowhere("Manage this app in system settings")
+        nowhere("Watchful only looks.", substring = true)
+        assertEquals(emptyList<String>(), events)
     }
 
     @Test
@@ -235,13 +320,13 @@ class AppDetailScreenTest {
     fun `权限 - 按类别分组，写着授予情况和访问记录`() {
         show(DetailSamples.state())
         scrollTo("Precise location").assertIsDisplayed()
-        scrollTo("Granted · only while in use\nLast use in the foreground: Jun 14, 2026, 10:00", substring = true).assertIsDisplayed()
+        scrollTo("Granted · only while in use\nLast use while you were using it: Jun 14, 2026, 10:00", substring = true).assertIsDisplayed()
         scrollTo("Location in the background").assertIsDisplayed()
         // 相机: 没授予，却有后台访问，还有被系统拒绝的记录。三样都是事实，都列出来。
         scrollTo("Not granted (seen off since May 26, 2026, 12:00", substring = true).assertIsDisplayed()
         scrollTo("Last blocked by the system: Jun 13, 2026, 10:00", substring = true).assertIsDisplayed()
         // 麦克风: 授予了，访问记录里只有前台的。
-        scrollTo("Granted\nLast use in the foreground: Jun 13, 2026, 12:00", substring = true).assertIsDisplayed()
+        scrollTo("Granted\nLast use while you were using it: Jun 13, 2026, 12:00", substring = true).assertIsDisplayed()
         // 大致位置和通讯录: 授予了，没有访问记录。
         // 一行的标题和状态读成一项，所以能按"这一行里两样都有"来找。
         for (title in listOf("Approximate location", "Read contacts")) {
@@ -253,26 +338,36 @@ class AppDetailScreenTest {
     @Test
     fun `不需要权限的访问（剪贴板）也列出来`() {
         show(DetailSamples.state())
-        scrollTo("Clipboard · read_clipboard").assertIsDisplayed()
-        scrollTo("Access without a matching permission\nLast use in the foreground: Jun 15, 2026, 6:00", substring = true).assertIsDisplayed()
+        // 写的是这件事叫什么，不带系统里的原始名字。
+        scrollTo("Read clipboard").assertIsDisplayed()
+        nowhere("read_clipboard", substring = true)
+        nowhere("READ_CLIPBOARD", substring = true)
+        scrollTo("Access without a matching permission\nLast use while you were using it: Jun 15, 2026, 6:00", substring = true).assertIsDisplayed()
     }
 
     @Test
     fun `归不了类但要用户同意的权限单独一组`() {
         show(DetailSamples.state())
         scrollTo("Other permissions that need your consent").assertIsDisplayed()
-        scrollTo("POST_NOTIFICATIONS").assertIsDisplayed()
+        // 标题是通俗的名称，原始的名字只是下面的一行小字。
+        scrollTo("Send notifications").assertIsDisplayed()
+        composeRule.onNode(hasText("Send notifications") and hasText("POST_NOTIFICATIONS")).assertIsDisplayed()
     }
 
     @Test
     fun `其余权限 - 默认折叠，点开才列出来`() {
         show(DetailSamples.state())
         val row = scrollTo("Other permissions (4)")
+        gone("Network access")
         gone("INTERNET")
         row.performClick()
-        scrollTo("INTERNET").assertIsDisplayed()
+        // 有通俗名称的: 名称当标题，原始的名字是下面的小字。
+        scrollTo("Network access").assertIsDisplayed()
+        composeRule.onNode(hasText("Network access") and hasText("INTERNET")).assertIsDisplayed()
+        // 应用自己定义的权限没有通俗名称，只能照原样写。
         scrollTo("com.example.chat.permission.INTERNAL").assertIsDisplayed()
         scrollTo("Other permissions (4)").performClick()
+        gone("Network access")
         gone("INTERNET")
     }
 
@@ -304,7 +399,7 @@ class AppDetailScreenTest {
     @Test
     fun `读不到访问记录 - 写明原因，权限照常列，不写没有访问记录`() {
         show(DetailSamples.state(ops = null, accessUnreadable = Reading.Reason.NOT_GRANTED))
-        scrollTo("Can't read recent access: not authorised", substring = true).assertIsDisplayed()
+        scrollTo("Can't read recent access: not authorized", substring = true).assertIsDisplayed()
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Not granted (seen off since", substring = true))
         // 分区标题和权限的名称都叫 Camera。
         assertEquals(2, composeRule.onAllNodes(hasText("Camera")).fetchSemanticsNodes().size)
@@ -324,15 +419,15 @@ class AppDetailScreenTest {
     fun `技术信息 - 默认折叠；点开时才去读组件，并列出各项`() {
         show(DetailSamples.state())
         val row = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(expandRow("Technical details")).let { composeRule.onNode(expandRow("Technical details")) }
-        gone("UID")
+        gone("UID", substring = true)
         assertEquals(emptyList<String>(), events)
         row.performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("components"), events)
-        scrollTo("UID").assertIsDisplayed()
+        scrollTo("ID the system gave it (UID)").assertIsDisplayed()
         scrollTo("10234").assertIsDisplayed()
         scrollTo("Target SDK").assertIsDisplayed()
-        scrollTo("Shared user ID").assertIsDisplayed()
+        scrollTo("ID shared with other apps (shared user ID)").assertIsDisplayed()
         scrollTo("0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0").assertIsDisplayed()
         scrollTo("Declared services (2)").assertIsDisplayed()
         scrollTo("com.example.chat.push.PushService\ncom.example.chat.sync.SyncService").assertIsDisplayed()
@@ -344,7 +439,7 @@ class AppDetailScreenTest {
         show(DetailSamples.state(components = ComponentsUi.Unreadable(Reading.Reason.FAILED)))
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(expandRow("Technical details"))
         composeRule.onNode(expandRow("Technical details")).performClick()
-        scrollTo("Can't read declared components: the call failed", substring = true).assertIsDisplayed()
+        scrollTo("Can't read declared components: reading failed", substring = true).assertIsDisplayed()
         nowhere("Declared services", substring = true)
         nowhere("Receivers that start at boot", substring = true)
     }
@@ -381,7 +476,7 @@ class AppDetailScreenTest {
         scrollTo("Permission is off, yet access was recorded").assertIsDisplayed()
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(expandRow("Technical details"))
         composeRule.onNode(expandRow("Technical details")).performClick()
-        scrollTo("UID").assertIsDisplayed()
+        scrollTo("ID the system gave it (UID)").assertIsDisplayed()
         nowhere("Permissions")
         // 以前的访问还在时间线上（那里有"Camera"这一行），所以看权限列表里才有的那一项。
         nowhere("Read contacts")

@@ -1,17 +1,17 @@
 package io.github.handsomevictor.accessmonitor.ui.onboarding
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -33,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -100,6 +102,12 @@ data class OnboardingUiState(
      * 要用户先在应用信息里选"允许受限制的设置"。本 App 读不到自己是不是被限制了，所以在这些系统上一律显示。
      */
     val restrictedSettingsHint: Boolean = false,
+
+    /**
+     * 第 4 步里用户刚才没有允许通知（点了"不允许"，或者系统已经不再弹出询问）。
+     * 这时再问一次多半没有反应，所以按钮换成"打开通知设置"。
+     */
+    val notificationsDenied: Boolean = false,
 )
 
 /** 引导页上用户能做的事。 */
@@ -161,7 +169,7 @@ private fun OnboardingStepPage(state: OnboardingUiState, actions: OnboardingActi
                     OnboardingStep.INTRO -> Intro()
                     OnboardingStep.USAGE -> Usage(state.grants, state.restrictedSettingsHint, actions)
                     OnboardingStep.ACCESS -> Access(state, actions)
-                    OnboardingStep.NOTIFICATIONS -> Notifications(state.grants, actions)
+                    OnboardingStep.NOTIFICATIONS -> Notifications(state.grants, state.notificationsDenied, actions)
                 }
             }
             // 内容一屏放不下时，在内容和按钮之间画一条细线: 不然被按钮区切掉一半的那行字看着像显示坏了
@@ -183,6 +191,7 @@ private fun OnboardingStepPage(state: OnboardingUiState, actions: OnboardingActi
 
 @Composable
 private fun Intro() {
+    AppMark()
     Text(
         stringResource(R.string.onboarding_intro_headline),
         style = MaterialTheme.typography.titleLarge,
@@ -195,8 +204,38 @@ private fun Intro() {
     Body(R.string.onboarding_intro_next)
 }
 
-// 三个授权页的写法一样: 一句话说是什么 → 现在的状态 → 给了能看到什么 → 它做不到什么 → 不给会怎样 → 怎么打开 → 以后怎么补。
-// 前面几条在授权有了以后也留着: 用户从设置里回来看时，要能看到这项授权到底让 App 看到了什么。
+/**
+ * 说明页最上面的应用图标: 一眼认得出是哪个 App。
+ *
+ * 图标的前景是白色的，直接放在页面上看不见，所以垫一块和桌面图标同色的圆角底。
+ * 前景图四周留着给桌面裁切用的空白，这里放大到只露出中间那一块，和桌面上看到的一样大。
+ */
+@Composable
+private fun AppMark() {
+    Box(
+        modifier = Modifier
+            .size(MarkSize)
+            .clip(MaterialTheme.shapes.large)
+            .background(colorResource(R.color.ic_launcher_background)),
+        contentAlignment = Alignment.Center,
+    ) {
+        // 只是装饰: 页面的标题已经写了 App 的名字。
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            modifier = Modifier.requiredSize(MarkSize * MARK_FOREGROUND_SCALE),
+        )
+    }
+}
+
+private val MarkSize = 72.dp
+
+/** 自适应图标的前景是 108dp，桌面上只露出中间的 72dp。 */
+private const val MARK_FOREGROUND_SCALE = 1.5f
+
+// 授权页的写法: 一句话说是什么 → 现在的状态 → 给了能看到什么 → 它做不到什么 → 不给会怎样 → 怎么打开 → 以后怎么补。
+// 第 3 步（访问记录）例外: "怎么打开"紧跟在状态后面。它的步骤多，放在后面的话要滑过好几段才知道要做什么。
+// 说明的几条在授权有了以后也留着: 用户从设置里回来看时，要能看到这项授权到底让 App 看到了什么。
 
 @Composable
 private fun Usage(grants: Grants?, restrictedSettingsHint: Boolean, actions: OnboardingActions) {
@@ -222,7 +261,6 @@ private fun Usage(grants: Grants?, restrictedSettingsHint: Boolean, actions: Onb
     Fact(R.string.onboarding_label_later, R.string.onboarding_usage_later)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Access(state: OnboardingUiState, actions: OnboardingActions) {
     val granted = state.grants?.appOpsStats
@@ -241,60 +279,72 @@ private fun Access(state: OnboardingUiState, actions: OnboardingActions) {
     }
     Body(R.string.onboarding_access_body)
     Status(granted = granted, yes = R.string.grant_granted, no = R.string.grant_not_granted)
-    Fact(R.string.onboarding_label_with, R.string.onboarding_access_with)
-    Fact(R.string.onboarding_label_cannot, R.string.onboarding_access_cannot)
-    Fact(R.string.onboarding_label_without, R.string.onboarding_access_skip)
-    Fact(R.string.onboarding_label_why, R.string.onboarding_access_why)
     if (granted != true) {
         Label(R.string.onboarding_label_how)
         Body(R.string.onboarding_access_1)
         Body(R.string.onboarding_access_2)
-        // 命令可以长按选中；旁边也有复制按钮。
-        SelectionContainer {
-            Text(
-                state.command,
-                style = MaterialTheme.typography.bodyMedium.monospace(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .padding(Spacing.m),
-            )
-        }
-        Body(R.string.onboarding_access_3)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            FilledTonalButton(onClick = actions.onCheck) { Text(stringResource(R.string.onboarding_access_check)) }
+        // 第 3 步的说明、命令和"复制命令"是一件事，挨在一起；按钮紧跟在命令下面，读到命令就能复制。
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Body(R.string.onboarding_access_3)
+            // 命令可以长按选中；下面也有复制按钮。
+            SelectionContainer {
+                Text(
+                    state.command,
+                    style = MaterialTheme.typography.bodyMedium.monospace(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .padding(Spacing.m),
+                )
+            }
             OutlinedButton(onClick = { actions.onCopyCommand(state.command) }) {
                 Icon(AppIcons.Copy, contentDescription = null, modifier = Modifier.size(scaledIconSize(18.dp)))
                 Text(stringResource(R.string.onboarding_access_copy), modifier = Modifier.padding(start = Spacing.s))
             }
         }
-        if (state.checkedWithoutGrant) {
-            Text(
-                stringResource(R.string.onboarding_access_not_yet),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                // 点了"检查"以后才出现: 读屏时要念出来。
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
+        // "检查"是最后一步要点的，放在第 4 步下面: 字体多大它都排在"复制命令"之后。
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Body(R.string.onboarding_access_4)
+            FilledTonalButton(onClick = actions.onCheck) { Text(stringResource(R.string.onboarding_access_check)) }
+            if (state.checkedWithoutGrant) {
+                Text(
+                    stringResource(R.string.onboarding_access_not_yet),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    // 点了"检查"以后才出现: 读屏时要念出来。
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
         }
     }
+    Fact(R.string.onboarding_label_with, R.string.onboarding_access_with)
+    Fact(R.string.onboarding_label_cannot, R.string.onboarding_access_cannot)
+    Fact(R.string.onboarding_label_without, R.string.onboarding_access_skip)
+    Fact(R.string.onboarding_label_why, R.string.onboarding_access_why)
     Fact(R.string.onboarding_label_later, R.string.onboarding_access_later)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Notifications(grants: Grants?, actions: OnboardingActions) {
+private fun Notifications(grants: Grants?, denied: Boolean, actions: OnboardingActions) {
     Body(R.string.onboarding_notify_body)
     Status(granted = grants?.notifications, yes = R.string.grant_allowed, no = R.string.grant_not_allowed)
     Body(R.string.onboarding_notify_choose)
     Body(R.string.onboarding_notify_delay)
     Fact(R.string.onboarding_label_without, R.string.onboarding_notify_skip)
     if (grants?.notifications != true) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            FilledTonalButton(onClick = actions.onRequestNotifications) { Text(stringResource(R.string.onboarding_notify_allow)) }
-            // 用户拒绝过两次以后，系统不再弹出询问: 这时只能去系统设置里开。
-            OutlinedButton(onClick = actions.onOpenNotificationSettings) { Text(stringResource(R.string.onboarding_notify_settings)) }
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            // 只放一个按钮，不让人在两个里面挑: 还没拒绝过就问系统；
+            // 拒绝过以后系统多半不再弹出询问，这时只能去系统设置里开。
+            if (denied) {
+                FilledTonalButton(onClick = actions.onOpenNotificationSettings) {
+                    Icon(AppIcons.OpenExternal, contentDescription = null, modifier = Modifier.size(scaledIconSize(18.dp)))
+                    Text(stringResource(R.string.onboarding_notify_settings), modifier = Modifier.padding(start = Spacing.s))
+                }
+            } else {
+                FilledTonalButton(onClick = actions.onRequestNotifications) { Text(stringResource(R.string.onboarding_notify_allow)) }
+            }
+            Body(R.string.onboarding_notify_optional, secondary = true)
         }
     }
     Fact(R.string.onboarding_label_later, R.string.onboarding_notify_later)

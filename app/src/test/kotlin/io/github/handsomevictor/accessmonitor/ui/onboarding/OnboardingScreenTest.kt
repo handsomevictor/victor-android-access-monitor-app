@@ -57,12 +57,33 @@ class OnboardingScreenTest {
         grants: Grants? = none,
         checkedWithoutGrant: Boolean = false,
         restrictedSettingsHint: Boolean = false,
+        notificationsDenied: Boolean = false,
     ) {
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = false, dynamicColor = false) {
-                OnboardingScreen(OnboardingUiState(step, grants, command, checkedWithoutGrant, restrictedSettingsHint), actions)
+                OnboardingScreen(
+                    OnboardingUiState(step, grants, command, checkedWithoutGrant, restrictedSettingsHint, notificationsDenied),
+                    actions,
+                )
             }
         }
+    }
+
+    /**
+     * 写着这些字的那一处在页面上的高低（像素）。不滚动: 整页内容都排过版，屏幕外面的也有位置。
+     * 按钮上的字和正文里提到按钮的那句话可能重着（"检查"），所以先找正好是这几个字的按钮。
+     */
+    private fun offsetOf(text: String): Float {
+        val buttons = composeRule.onAllNodes(hasText(text) and hasClickAction()).fetchSemanticsNodes()
+        val node = buttons.singleOrNull() ?: composeRule.onNodeWithText(text, substring = true).fetchSemanticsNode()
+        return node.positionInRoot.y
+    }
+
+    /** 这几段从上到下正好是这个顺序。 */
+    private fun assertInOrder(vararg texts: String) {
+        val offsets = texts.map { offsetOf(it) }
+        assertEquals("从上到下的顺序不对: ${texts.zip(offsets)}", offsets.sorted(), offsets)
+        assertEquals("有两段在同一个位置: ${texts.zip(offsets)}", offsets.size, offsets.toSet().size)
     }
 
     private fun button(label: String) = composeRule.onNode(hasText(label) and hasClickAction())
@@ -136,7 +157,7 @@ class OnboardingScreenTest {
         present("Step 3 of 4")
         present("Not granted yet")
         present(command)
-        present("This step needs a computer. No computer?")
+        present("This step needs a computer. No computer, or not right now? Tap “Not now” below. Everything else still works.")
         present("Times only.")
         present("affects no other app")
         present("The app still works. Permissions, data usage and most alerts are unaffected.")
@@ -146,6 +167,36 @@ class OnboardingScreenTest {
         assertEquals(listOf("copy:$command", "check"), events)
         absent("Not detected yet")
         button("Not now").assertIsDisplayed()
+    }
+
+    @Test
+    fun `访问记录没授权 - 怎么打开紧跟在状态后面，四步按顺序，复制命令在命令下面，检查在第四步下面`() = checkAccessOrder()
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun `访问记录没授权 - 字体放大到两倍时顺序也一样，复制命令排在检查前面`() = checkAccessOrder()
+
+    private fun checkAccessOrder() {
+        show(OnboardingStep.ACCESS, checkedWithoutGrant = true)
+        assertInOrder(
+            "This step needs a computer.",
+            "Which app used your camera, microphone or location, and when.",
+            "Not granted yet",
+            "How to turn it on",
+            "1. Turn on Developer options: Settings → About phone → tap “Build number” 7 times.",
+            "2. In Developer options, turn on “USB debugging”",
+            "3. The computer needs adb (Google's free “Android SDK Platform-Tools”).",
+            command,
+            "Copy command",
+            "4. Come back here and tap “Check”.",
+            "Check",
+            "Not detected yet",
+            "With it",
+            "It still can't",
+            "Without it",
+            "Why a computer",
+            "To turn it on later",
+        )
     }
 
     @Test
@@ -173,11 +224,24 @@ class OnboardingScreenTest {
         present("Notifications are not instant.")
         present("every 6 hours")
         present("Not allowed yet")
+        // 只有一个按钮: 还没拒绝过，就是问系统的那一个。
         button("Allow notifications").performScrollTo().performClick()
-        button("Open notification settings").performScrollTo().performClick()
+        absent("Open notification settings")
+        present("You can skip this. Just tap Done.")
         button("Done").performClick()
-        assertEquals(listOf("ask", "notify-settings", "next"), events)
+        assertEquals(listOf("ask", "next"), events)
         absent("Not now")
+    }
+
+    @Test
+    fun `通知 - 刚才没有允许，按钮换成打开通知设置，还是只有一个`() {
+        show(OnboardingStep.NOTIFICATIONS, notificationsDenied = true)
+        present("Not allowed yet")
+        absent("Allow notifications")
+        button("Open notification settings").performScrollTo().performClick()
+        present("You can skip this. Just tap Done.")
+        assertEquals(listOf("notify-settings"), events)
+        button("Done").assertIsDisplayed()
     }
 
     @Test
@@ -187,6 +251,8 @@ class OnboardingScreenTest {
         present("Notifications are not instant.")
         absent("Allow notifications")
         absent("Open notification settings")
+        // 已经允许了，就不用再说"不允许也可以"。
+        absent("You can skip this")
         button("Done").assertIsDisplayed()
     }
 

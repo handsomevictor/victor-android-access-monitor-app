@@ -11,6 +11,7 @@ import io.github.handsomevictor.accessmonitor.core.model.OpAccess
 import io.github.handsomevictor.accessmonitor.core.model.OpMode
 import io.github.handsomevictor.accessmonitor.core.model.Protection
 import io.github.handsomevictor.accessmonitor.core.model.RuleId
+import io.github.handsomevictor.accessmonitor.core.model.Severity
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.ui.detail.DetailSamples.DAY
 import io.github.handsomevictor.accessmonitor.ui.detail.DetailSamples.HOUR
@@ -18,6 +19,7 @@ import io.github.handsomevictor.accessmonitor.ui.detail.DetailSamples.NOW
 import java.util.TimeZone
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -57,16 +59,77 @@ class DetailTextTest {
     }
 
     @Test
-    fun `归了类的权限每一个都有通俗的名字，不多不少`() {
-        assertEquals(PermissionCatalog.NAMES.toSortedSet(), DetailText.PERMISSION_LABELS.keys.toSortedSet())
-        val labels = PermissionCatalog.NAMES.map(text::permission)
-        assertEquals(labels.size, labels.toSet().size)
+    fun `每条规则都有两段说明 - 这是什么意思、你可以怎么做`() = checkRuleTexts()
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun `每条规则的两段说明中文也都有，不是拿英文顶上的`() {
+        checkRuleTexts()
+        val han = Regex("[\\u4e00-\\u9fff]")
+        for (rule in RuleId.entries) {
+            assertTrue("$rule 的“这是什么意思”不是中文", han.containsMatchIn(text.meaning(rule)))
+            assertTrue("$rule 的“你可以怎么做”不是中文", han.containsMatchIn(text.action(rule)))
+        }
+    }
+
+    /**
+     * 每条规则都要有两段说明，写了实在的内容，而且和标题、和彼此都不一样。
+     * 新加一条规则时: 不给它配资源编译不过；配了空的、或者拿标题顶上的，过不了这里。
+     */
+    private fun checkRuleTexts() {
+        for (rule in RuleId.entries) {
+            val title = text.rule(rule)
+            val meaning = text.meaning(rule)
+            val action = text.action(rule)
+            assertTrue("$rule 没有“这是什么意思”", meaning.trim().length >= MIN_EXPLANATION)
+            assertTrue("$rule 没有“你可以怎么做”", action.trim().length >= MIN_EXPLANATION)
+            assertTrue("$rule 的两段说明是同一句", meaning != action)
+            assertTrue("$rule 的说明只是把标题又写了一遍", meaning != title && action != title)
+        }
+        // 每条规则说的是不同的事: 两条规则的"这是什么意思"一样，多半是复制了忘记改。
+        val meanings = RuleId.entries.map(text::meaning)
+        assertEquals(meanings.size, meanings.toSet().size)
     }
 
     @Test
-    fun `没有通俗名字的权限 - 用短名字，别家的权限原样`() {
-        assertEquals("INTERNET", text.permission(p + "INTERNET"))
+    fun `四个级别各有一句解释，互不相同`() {
+        val notes = Severity.entries.map(text::severityNote)
+        assertEquals(
+            listOf("Info: just a fact", "Low: good to know", "Medium: a powerful ability, check you meant to allow it", "High: worth a look now"),
+            notes,
+        )
+    }
+
+    @Test
+    fun `归了类的权限每一个都有通俗的名字`() {
+        assertEquals(emptySet<String>(), PermissionCatalog.NAMES - DetailText.PERMISSION_LABELS.keys)
+        val labels = PermissionCatalog.NAMES.map(text::permission)
+        assertEquals(labels.size, labels.toSet().size)
+        assertTrue(labels.none { it.isBlank() })
+    }
+
+    @Test
+    fun `常见的权限也有通俗的名字，原始的名字只在要的时候给`() {
+        assertEquals("Network access", text.permission(p + "INTERNET"))
+        assertEquals("Send notifications", text.permission(p + "POST_NOTIFICATIONS"))
+        assertEquals("Keep running with an ongoing notification", text.permission(p + "FOREGROUND_SERVICE"))
+        assertEquals("Receive push messages", text.permission("com.google.android.c2dm.permission.RECEIVE"))
+        // 两种"精确闹钟"在系统设置里是同一个开关，叫同一个名称。
+        assertEquals(text.permission(p + "SCHEDULE_EXACT_ALARM"), text.permission(p + "USE_EXACT_ALARM"))
+        assertEquals("INTERNET", text.permissionRawName(p + "INTERNET"))
+        assertEquals("com.google.android.c2dm.permission.RECEIVE", text.permissionRawName("com.google.android.c2dm.permission.RECEIVE"))
+        // 表里的每一个名称都有字。
+        assertTrue(DetailText.PERMISSION_LABELS.keys.none { text.permission(it).isBlank() })
+    }
+
+    @Test
+    fun `没有通俗名字的权限 - 用短名字，别家的权限原样，并且说得出它没有名字`() {
+        assertEquals("BIND_EXAMPLE_SERVICE", text.permission(p + "BIND_EXAMPLE_SERVICE"))
         assertEquals("com.example.permission.INTERNAL", text.permission("com.example.permission.INTERNAL"))
+        assertNull(text.permissionLabel(p + "BIND_EXAMPLE_SERVICE"))
+        assertNull(text.permissionLabel("com.example.permission.INTERNAL"))
+        // 标题已经是原始的名字了，下面不再重复写一遍。
+        assertNull(text.permissionRawName(p + "BIND_EXAMPLE_SERVICE"))
     }
 
     @Test
@@ -74,7 +137,7 @@ class DetailTextTest {
         assertEquals("Granted\nNo use on record", text.permissionStatus(line(true), accessReadable = true))
         assertEquals("Not granted\nNo use on record", text.permissionStatus(line(false), accessReadable = true))
         assertEquals(
-            "Granted · only while in use\nLast use in the foreground: Jun 15, 2026, 11:00 AM",
+            "Granted · only while in use\nLast use while you were using it: Jun 15, 2026, 11:00 AM",
             text.permissionStatus(line(true, OpAccess(OpMode.FOREGROUND, lastAccessForeground = NOW - HOUR)), accessReadable = true).plain(),
         )
         assertEquals(
@@ -101,24 +164,43 @@ class DetailTextTest {
     @Test
     fun `正在使用的写在最前面`() {
         assertEquals(
-            listOf("In use right now", "Last use in the foreground: Jun 15, 2026, 12:00 PM"),
+            listOf("In use right now", "Last use while you were using it: Jun 15, 2026, 12:00 PM"),
             text.accessLines(OpAccess(OpMode.ALLOWED, lastAccessForeground = NOW, running = true)).map { it.plain() },
         )
         assertEquals(emptyList<String>(), text.accessLines(OpAccess(OpMode.DEFAULT)))
     }
 
     @Test
-    fun `操作的名字 - 有对应权限的用权限的名字，没有的写类别和短名字`() {
+    fun `操作的名字 - 有对应权限的用权限的名字，没有的用它自己的通俗名字`() {
         assertEquals("Camera", text.op(OpCatalog.CAMERA))
-        assertEquals("Clipboard · read_clipboard", text.op(OpCatalog.READ_CLIPBOARD))
+        assertEquals("Read clipboard", text.op(OpCatalog.READ_CLIPBOARD))
         assertEquals("some_future_op", text.op("android:some_future_op"))
     }
 
     @Test
-    fun `安装来源 - 没有记录时写明，预装的另有说法`() {
-        assertEquals("com.example.store", text.installer("com.example.store", isSystem = false))
-        assertEquals("Not recorded by the system (usually installed from a computer or a file)", text.installer(null, isSystem = false))
-        assertEquals("Not recorded by the system (normal for preinstalled apps)", text.installer(null, isSystem = true))
+    fun `名单里的每个操作都有通俗的名字，不把原始的操作名摆出来`() {
+        for (op in OpCatalog.WATCHED_OPS) {
+            val label = text.op(op)
+            assertTrue("$op 没有名字", label.isNotBlank())
+            assertTrue("$op 显示成了原始的操作名: $label", '_' !in label && "android:" !in label)
+        }
+        // 有对应权限的走权限的名称，没有的在自己的表里: 两边加起来正好是整个名单。
+        val byPermission = PermissionCatalog.OP_BY_PERMISSION.values.toSet()
+        assertEquals(OpCatalog.WATCHED_OPS - byPermission, DetailText.OP_LABELS.keys)
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun `操作的名字 - 中文`() {
+        assertEquals("读剪贴板", text.op(OpCatalog.READ_CLIPBOARD))
+    }
+
+    @Test
+    fun `安装来源 - 写商店的名称，查不到名称写包名；没有记录时写明，预装的另有说法`() {
+        assertEquals("Example Store", text.installer("com.example.store", "Example Store", isSystem = false))
+        assertEquals("com.example.store", text.installer("com.example.store", null, isSystem = false))
+        assertEquals("Not recorded by the system (usually installed from a computer or a file)", text.installer(null, null, isSystem = false))
+        assertEquals("Not recorded by the system (normal for preinstalled apps)", text.installer(null, null, isSystem = true))
     }
 
     @Test
@@ -126,24 +208,41 @@ class DetailTextTest {
         val cases = listOf(
             Evidence.KnownCollector("Example analytics", "public list") to "Example analytics (source: public list)",
             Evidence.NoLauncherIcon to "It has no home-screen icon",
-            Evidence.GrantedPermission(p + "CAMERA", null) to "Granted: Camera",
-            Evidence.GrantedPermission(p + "CAMERA", NOW) to "Granted: Camera (noticed Jun 15, 2026, 12:00 PM)",
-            Evidence.DeniedPermission(p + "CAMERA", NOW) to "Camera is not granted (seen off since Jun 15, 2026, 12:00 PM)",
-            Evidence.Access(OpCatalog.CAMERA, NOW, background = true) to "Camera in the background, Jun 15, 2026, 12:00 PM",
-            Evidence.Access(OpCatalog.RECORD_AUDIO, NOW, background = false) to "Microphone in the foreground, Jun 15, 2026, 12:00 PM",
-            Evidence.Special(SpecialAccessType.ACCESSIBILITY) to "On: Accessibility service",
-            Evidence.Traffic(5_000_000, 7, backgroundOnly = false) to "5.0 MB of data in the last 7 days",
-            Evidence.Traffic(5_000_000, 7, backgroundOnly = true) to "5.0 MB of background data in the last 7 days",
-            Evidence.RegularUpload(6, 7, 2_000_000) to "Uploaded in the background on 6 of the last 7 days, 2.0 MB in total",
-            Evidence.NotUsed(30, null) to "Not opened in the last 30 days",
-            Evidence.NotUsed(30, NOW) to "Not opened in the last 30 days (last opened Jun 15, 2026, 12:00 PM)",
+            Evidence.GrantedPermission(p + "CAMERA", null) to "Camera permission is on",
+            Evidence.GrantedPermission(p + "INTERNET", null) to "Network access permission is on",
+            Evidence.GrantedPermission(p + "CAMERA", NOW) to "Camera permission is on (first seen on Jun 15, 2026, 12:00 PM)",
+            Evidence.DeniedPermission(p + "CAMERA", NOW) to "Camera permission is off (off since Jun 15, 2026, 12:00 PM)",
+            Evidence.Access(OpCatalog.CAMERA, NOW, background = true) to "Used camera in the background on Jun 15, 2026, 12:00 PM",
+            Evidence.Access(OpCatalog.RECORD_AUDIO, NOW, background = false) to
+                "Used microphone while you were using the app, on Jun 15, 2026, 12:00 PM",
+            // 句子里说到哪一类数据就够了，不分精确还是大致。
+            Evidence.Access(OpCatalog.FINE_LOCATION, NOW, background = true) to "Used location in the background on Jun 15, 2026, 12:00 PM",
+            // 缩写不改成小写。
+            Evidence.Access(OpCatalog.READ_SMS, NOW, background = true) to "Used SMS in the background on Jun 15, 2026, 12:00 PM",
+            // 发短信和读剪贴板各有自己的说法。
+            Evidence.Access(OpCatalog.SEND_SMS, NOW, background = true) to "Sent an SMS in the background on Jun 15, 2026, 12:00 PM",
+            Evidence.Access(OpCatalog.SEND_SMS, NOW, background = false) to
+                "Sent an SMS while you were using the app, on Jun 15, 2026, 12:00 PM",
+            Evidence.Access(OpCatalog.READ_CLIPBOARD, NOW, background = true) to "Read the clipboard in the background on Jun 15, 2026, 12:00 PM",
+            Evidence.Access(OpCatalog.READ_CLIPBOARD, NOW, background = false) to
+                "Read the clipboard while you were using the app, on Jun 15, 2026, 12:00 PM",
+            Evidence.Special(SpecialAccessType.ACCESSIBILITY) to "Accessibility service is on",
+            Evidence.Traffic(5_000_000, 7, backgroundOnly = false) to "Used 5.0 MB of data in the last 7 days",
+            Evidence.Traffic(5_000_000, 7, backgroundOnly = true) to "Used 5.0 MB in the background in the last 7 days",
+            Evidence.RegularUpload(6, 7, 2_000_000) to "Sent data out in the background on 6 of the last 7 days, 2.0 MB in total",
+            Evidence.NotUsed(30, null) to "You haven't opened it in the last 30 days",
+            Evidence.NotUsed(30, NOW) to "You haven't opened it in the last 30 days (last opened Jun 15, 2026, 12:00 PM)",
+            // 签名摘要不写进句子里。
             Evidence.SignatureChange(setOf("aabbccddeeff00112233"), setOf("ffeeddccbbaa99887766"), NOW) to
-                "Signature changed from aabbccddeeff… to ffeeddccbbaa… (noticed Jun 15, 2026, 12:00 PM)",
-            Evidence.Installer("com.example.store") to "Installed by com.example.store",
-            Evidence.Installer(null) to "The system has no record of what installed it",
-            Evidence.PersistentSystemUid("android.uid.system") to "Shares the system ID android.uid.system and always runs",
+                "The signature was replaced: the old and the new one have no signer in common (noticed Jun 15, 2026, 12:00 PM). " +
+                "Both are listed under Technical details.",
+            Evidence.Installer("com.example.store") to "Installed from com.example.store",
+            Evidence.Installer(null) to "The system has no record of where it was installed from",
+            Evidence.PersistentSystemUid("android.uid.system") to "It shares the core system's identity (android.uid.system) and is always running",
         )
         for ((evidence, expected) in cases) assertEquals(expected, text.evidence(evidence).plain())
+        // 知道安装来源那个应用叫什么时，写它的名称，不写包名。
+        assertEquals("Installed from Example Store", text.evidence(Evidence.Installer("com.example.store"), installerLabel = "Example Store"))
         // 每一种依据都要在上面出现过: 以后加了新的种类，这里会提醒补上。
         val kinds = Evidence::class.java.declaredClasses.filter { Evidence::class.java.isAssignableFrom(it) }.toSet()
         assertEquals(kinds, cases.map { it.first.javaClass }.toSet())
@@ -152,19 +251,27 @@ class DetailTextTest {
 
     @Test
     fun `天数是 1 的时候用单数`() {
-        assertEquals("Not opened in the last day", text.evidence(Evidence.NotUsed(1, null)))
-        assertEquals("5.0 MB of background data in the last day", text.evidence(Evidence.Traffic(5_000_000, 1, backgroundOnly = true)))
+        assertEquals("You haven't opened it in the last day", text.evidence(Evidence.NotUsed(1, null)))
+        assertEquals("Used 5.0 MB in the background in the last day", text.evidence(Evidence.Traffic(5_000_000, 1, backgroundOnly = true)))
     }
 
     @Test
     @Config(qualifiers = "zh-rCN")
     fun `中文也写得出来`() {
-        assertEquals("最近 7 天里有 6 天在后台上传，共 2.0 MB", text.evidence(Evidence.RegularUpload(6, 7, 2_000_000)))
-        assertEquals("最近 30 天没有打开过", text.evidence(Evidence.NotUsed(30, null)))
+        assertEquals("最近 7 天里有 6 天在后台往外发数据，共 2.0 MB", text.evidence(Evidence.RegularUpload(6, 7, 2_000_000)))
+        assertEquals("你最近 30 天没有打开过它", text.evidence(Evidence.NotUsed(30, null)))
         assertEquals("已授予 · 仅使用期间", text.permissionStatus(line(true, OpAccess(OpMode.FOREGROUND)), accessReadable = false))
-        assertEquals("相机 未授予（从 2026年6月15日 12:00 起看到它是关着的）", text.evidence(Evidence.DeniedPermission(p + "CAMERA", NOW)).plain())
+        assertEquals("相机权限是关着的（从 2026年6月15日 12:00 起一直关着）", text.evidence(Evidence.DeniedPermission(p + "CAMERA", NOW)).plain())
+        assertEquals("2026年6月15日 12:00，它在后台用了位置", text.evidence(Evidence.Access(OpCatalog.FINE_LOCATION, NOW, background = true)).plain())
+        assertEquals("2026年6月15日 12:00，它在后台读了剪贴板", text.evidence(Evidence.Access(OpCatalog.READ_CLIPBOARD, NOW, background = true)).plain())
+        assertEquals("从“示例商店”安装", text.evidence(Evidence.Installer("com.example.store"), installerLabel = "示例商店"))
         assertEquals("权限关着，却有访问记录", text.rule(RuleId.R19))
         val rules = RuleId.entries.map(text::rule)
         assertEquals(rules.size, rules.toSet().size)
+    }
+
+    private companion object {
+        /** 一段说明至少这么多个字: 比它短的不会是一句完整的话（中文最短的一段也有十几个字）。 */
+        const val MIN_EXPLANATION = 10
     }
 }

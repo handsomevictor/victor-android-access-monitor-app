@@ -118,6 +118,7 @@ internal object DetailSamples {
         accessUnreadable: io.github.handsomevictor.accessmonitor.core.model.Reading.Reason? = null,
         components: ComponentsUi = ComponentsUi.Loaded(this.components),
         removedAt: Long? = null,
+        installerLabel: String? = "Example Store",
         // 访问记录读不到时，时间线也读不到: 两处看的是同一个数据源。
         timeline: SectionUi<TimelineUi> = accessUnreadable?.let { SectionUi.Unreadable(it) } ?: SectionUi.Ready(timelineUi()),
         traffic: SectionUi<TrafficUi> = SectionUi.Ready(trafficUi()),
@@ -130,6 +131,7 @@ internal object DetailSamples {
         packageName = app?.packageName ?: PACKAGE,
         loading = false,
         app = app,
+        installerLabel = installerLabel,
         firstSeen = NOW - 60 * DAY,
         removedAt = removedAt,
         // 和 ViewModel 里一样的算法。

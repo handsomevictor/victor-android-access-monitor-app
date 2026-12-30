@@ -116,15 +116,15 @@ class ChartTextTest {
     fun `点一下标记 - 什么时候、前台还是后台、是什么；有时长的写持续了多久`() {
         val text = text()
         val label = { op: String -> op.substringAfter(':') }
-        assertEquals("Jun 15 9:00 AM, in the background: camera", text.access(mark(TODAY + 9 * HOUR, true, "android:camera"), label).plain())
+        assertEquals("Jun 15 9:00 AM, while you weren't using it (background): camera", text.access(mark(TODAY + 9 * HOUR, true, "android:camera"), label).plain())
         assertEquals(
-            "Jun 14 8:30 PM, in the foreground: fine_location · coarse_location",
+            "Jun 14 8:30 PM, while you were using it: fine_location · coarse_location",
             text.access(mark(TODAY - DAY + 20 * HOUR + 30 * MINUTE, false, "android:fine_location", "android:coarse_location"), label).plain(),
         )
         // 同一个名字的操作只写一次。
-        assertEquals("Jun 15 9:00 AM, in the foreground: x", text.access(mark(TODAY + 9 * HOUR, false, "a:x", "b:x"), label).plain())
+        assertEquals("Jun 15 9:00 AM, while you were using it: x", text.access(mark(TODAY + 9 * HOUR, false, "a:x", "b:x"), label).plain())
         assertEquals(
-            "Jun 15 9:00 AM, in the foreground: camera Lasted 12 min.",
+            "Jun 15 9:00 AM, while you were using it: camera Lasted 12 min.",
             text.access(mark(TODAY + 9 * HOUR, false, "android:camera", end = TODAY + 9 * HOUR + 12 * MINUTE), label).plain(),
         )
     }
@@ -133,9 +133,9 @@ class ChartTextTest {
     @Config(qualifiers = "+zh-rCN")
     fun `中文 - 点一下标记`() {
         val label = { _: String -> "相机" }
-        assertEquals("6月15日 09:00，后台访问：相机", text().access(mark(TODAY + 9 * HOUR, true, "android:camera"), label).plain())
+        assertEquals("6月15日 09:00，你没在用它时（后台）：相机", text().access(mark(TODAY + 9 * HOUR, true, "android:camera"), label).plain())
         assertEquals(
-            "6月15日 09:00，前台访问：相机。持续了 12 分钟。",
+            "6月15日 09:00，你在用它时：相机。持续了 12 分钟。",
             text().access(mark(TODAY + 9 * HOUR, false, "android:camera", end = TODAY + 9 * HOUR + 12 * MINUTE), label).plain(),
         )
     }
@@ -143,9 +143,9 @@ class ChartTextTest {
     @Test
     fun `点一下柱子 - 每个系列各是多少；没有记录的那一天不写成 0`() {
         val text = text()
-        val ground = listOf("In the background", "In the foreground")
-        assertEquals("Jun 15: In the background 1.0 KB, In the foreground 5.0 GB", text.bar(bar(listOf(1_000, 5 * gb)), ValueUnit.BYTES, ground))
-        assertEquals("Jun 15: In the background 0 B, In the foreground 0 B", text.bar(bar(listOf(0, 0)), ValueUnit.BYTES, ground))
+        val ground = listOf("While you weren't using it (background)", "While you were using it")
+        assertEquals("Jun 15: While you weren't using it (background) 1.0 KB, While you were using it 5.0 GB", text.bar(bar(listOf(1_000, 5 * gb)), ValueUnit.BYTES, ground))
+        assertEquals("Jun 15: While you weren't using it (background) 0 B, While you were using it 0 B", text.bar(bar(listOf(0, 0)), ValueUnit.BYTES, ground))
         assertEquals("Jun 15: no record for this day", text.bar(bar(listOf(0, 0), known = false), ValueUnit.BYTES, ground))
         assertEquals("Jun 15: 1 h 30 min", text.bar(bar(listOf(90 * MINUTE)), ValueUnit.DURATION, listOf("On screen")))
     }
@@ -162,9 +162,9 @@ class ChartTextTest {
     @Test
     fun `比例条的一段 - 不是 0 的不写成百分之零，不是全部的不写成百分之百`() {
         val text = text()
-        assertEquals("In the background: 1.0 KB, 1% of the total", text.share("In the background", 1_000, 5 * gb))
-        assertEquals("In the foreground: 5.0 GB, 99% of the total", text.share("In the foreground", 5 * gb - 1_000, 5 * gb))
-        assertEquals("In the background: 0 B, 0% of the total", text.share("In the background", 0, 5 * gb))
+        assertEquals("While you weren't using it (background): 1.0 KB, 1% of the total", text.share("While you weren't using it (background)", 1_000, 5 * gb))
+        assertEquals("While you were using it: 5.0 GB, 99% of the total", text.share("While you were using it", 5 * gb - 1_000, 5 * gb))
+        assertEquals("While you weren't using it (background): 0 B, 0% of the total", text.share("While you weren't using it (background)", 0, 5 * gb))
         assertEquals("On screen: 30 min, 50% of the total", text.share("On screen", 30 * MINUTE, HOUR, ValueUnit.DURATION))
     }
 
@@ -173,7 +173,7 @@ class ChartTextTest {
         val text = text()
         val row = TimelineRow(DataCategory.CAMERA, listOf(mark(NOW - HOUR, true, "android:camera"), mark(NOW - 2 * HOUR, false, "android:camera"), mark(NOW - 3 * HOUR, false, "android:camera")))
         assertEquals(
-            "Access timeline, Jun 8 to Jun 15. Camera: 2 in the foreground, 1 in the background.",
+            "Access timeline, Jun 8 to Jun 15. Camera: while you were using it 2, in the background 1.",
             text.timelineSummary(TimeWindow(NOW - 7 * DAY, NOW + 1), listOf(row)) { "Camera" },
         )
         assertEquals("Bar chart by day, Jun 9 to Jun 15. 2.4 GB in total", text.barsSummary(today - 6, today, "2.4 GB in total"))
@@ -184,7 +184,7 @@ class ChartTextTest {
     @Config(qualifiers = "+zh-rCN")
     fun `中文 - 摘要`() {
         val row = TimelineRow(DataCategory.CAMERA, listOf(mark(NOW - HOUR, true, "android:camera")))
-        assertEquals("访问时间线，6月8日 到 6月15日。相机：前台 0 次，后台 1 次。", text().timelineSummary(TimeWindow(NOW - 7 * DAY, NOW + 1), listOf(row)) { "相机" })
+        assertEquals("访问时间线，6月8日 到 6月15日。相机：你在用它时 0 次，后台 1 次。", text().timelineSummary(TimeWindow(NOW - 7 * DAY, NOW + 1), listOf(row)) { "相机" })
         assertEquals("6月9日 到 6月15日", text().caption(today - 6, today))
     }
 }

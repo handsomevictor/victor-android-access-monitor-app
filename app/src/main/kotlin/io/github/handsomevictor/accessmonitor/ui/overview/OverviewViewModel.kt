@@ -69,11 +69,11 @@ data class TrafficRowUi(
     val others: Int,
     val background: Long,
 
-    /** 后台占它全部流量的百分之几。 */
+    /** 后台占它全部流量的百分之几。只写成字。 */
     val percent: Int,
 
-    /** 同一个比例，0 到 1，画比例条用。 */
-    val share: Float,
+    /** 横条画多长，0 到 1: 它的后台流量 ÷ 第一名的后台流量。 */
+    val bar: Float,
 )
 
 /** "最近变化"里的一行，以及它是哪一天记下的（按手机的时区，从 1970-01-01 起的第几天）。 */
@@ -237,7 +237,7 @@ class OverviewViewModel(
                 emptyList()
             } else {
                 Overview.topTraffic(traffic.rows, stored.items, names).map { entry ->
-                    TrafficRowUi(entry.app.packageName, entry.app.displayName, entry.app.versionCode, entry.others, entry.background, entry.percent, entry.share)
+                    TrafficRowUi(entry.app.packageName, entry.app.displayName, entry.app.versionCode, entry.others, entry.background, entry.percent, entry.bar)
                 }
             },
             trafficSince = traffic.since,

@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -56,6 +57,7 @@ import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingStep
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
+import java.text.NumberFormat
 
 /** 设置页上能弹出来的框。前三个是几选一；后面是通知哪些变化、导出之前的说明、清除之前的确认。 */
 enum class SettingsDialog { RETENTION, THEME, LANGUAGE, NOTICE_KINDS, EXPORT, CLEAR }
@@ -354,7 +356,12 @@ private fun DataRows(state: SettingsUiState, onExport: () -> Unit, onClear: () -
         summary = when (export) {
             ExportStatus.Idle -> stringResource(R.string.settings_export_summary)
             ExportStatus.Running -> stringResource(R.string.settings_export_running)
-            is ExportStatus.Done -> pluralStringResource(R.plurals.settings_export_done, export.rows, export.rows)
+            // 条数常常上万: 按当前语言加上千位分隔，好读。
+            is ExportStatus.Done -> pluralStringResource(
+                R.plurals.settings_export_done,
+                export.rows,
+                NumberFormat.getIntegerInstance(LocalResources.current.configuration.locales[0]).format(export.rows),
+            )
             is ExportStatus.Failed -> stringResource(
                 when (export.reason) {
                     ExportFailure.OPEN -> R.string.settings_export_failed_open

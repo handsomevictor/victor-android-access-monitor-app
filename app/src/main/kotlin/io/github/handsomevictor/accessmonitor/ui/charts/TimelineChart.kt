@@ -60,6 +60,7 @@ import kotlin.math.roundToInt
  *
  * - 前台的访问是空心圆，画在一行的上半边；后台的访问是实心菱形，画在下半边。形状、颜色、位置三样都不同，
  *   所以同一时刻前台后台都有访问时两个标记不会叠在一起，分不清颜色时也认得出。
+ *   两种各有一条细线托着；一行里没有的那一种不画线。
  * - 有时长的访问从标记往后拖出一段线。
  * - 点一个标记，它的时间和内容写在图下面的那一行；点空白的地方取消。
  * - 双指、上面的按钮都能缩放；放大以后横着拖；双击或者点"还原"回到整段。
@@ -236,8 +237,9 @@ private fun TimelineRowView(
                 val lower = size.height * LOWER_LANE
                 val hair = 1.dp.toPx()
                 // 两条细线: 上面一条是前台的，下面一条是后台的。
-                drawLine(line, Offset(0f, upper), Offset(size.width, upper), hair)
-                drawLine(line, Offset(0f, lower), Offset(size.width, lower), hair)
+                // 这一行里没有（或者在图例里隐藏了）的那一种不画线: 一条上面什么都没有的线，看着像漏了数据。
+                if (row.foreground > 0 && Timeline.FOREGROUND !in hidden) drawLine(line, Offset(0f, upper), Offset(size.width, upper), hair)
+                if (row.background > 0 && Timeline.BACKGROUND !in hidden) drawLine(line, Offset(0f, lower), Offset(size.width, lower), hair)
                 clipRect {
                     val marks = row.marks
                     for (index in marks.indices) {

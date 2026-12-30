@@ -8,6 +8,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * App 里用到的图标。自己画的线条图标（24dp 画布，1.75 的线宽，圆头）。
@@ -55,13 +58,12 @@ object AppIcons {
         }
     }
 
-    /** 三条带旋钮的滑杆。 */
+    /** 齿轮: 八个齿的外圈，中间一个圆孔。"设置"在各处都是这个形状，不用猜。 */
     val Settings: ImageVector by lazy {
         icon("Settings") {
             line {
-                moveTo(4f, 6f); lineTo(7f, 6f); moveTo(11f, 6f); lineTo(20f, 6f); circle(9f, 6f, 2f)
-                moveTo(4f, 12f); lineTo(13f, 12f); moveTo(17f, 12f); lineTo(20f, 12f); circle(15f, 12f, 2f)
-                moveTo(4f, 18f); lineTo(6f, 18f); moveTo(10f, 18f); lineTo(20f, 18f); circle(8f, 18f, 2f)
+                gear(cx = 12f, cy = 12f, outer = 9.25f, inner = 7.1f, teeth = 8)
+                circle(12f, 12f, 3f)
             }
         }
     }
@@ -232,6 +234,31 @@ object AppIcons {
     }
 
     /** 一个点: 长度几乎为零的线，靠圆头画成圆点。 */
+    /**
+     * 齿轮的外圈。每个齿占一圈的 1/[teeth]: 齿顶在 [outer] 上，齿根在 [inner] 上，中间用斜边连起来。
+     * 第一个齿朝正上方。
+     */
+    private fun PathBuilder.gear(cx: Float, cy: Float, outer: Float, inner: Float, teeth: Int) {
+        val step = 2 * PI / teeth
+        fun point(radius: Float, angle: Double, first: Boolean) {
+            val x = cx + (radius * cos(angle)).toFloat()
+            val y = cy + (radius * sin(angle)).toFloat()
+            if (first) moveTo(x, y) else lineTo(x, y)
+        }
+        for (tooth in 0 until teeth) {
+            val center = tooth * step - PI / 2
+            point(outer, center - GEAR_TIP * step, first = tooth == 0)
+            point(outer, center + GEAR_TIP * step, first = false)
+            point(inner, center + GEAR_ROOT * step, first = false)
+            point(inner, center + (1 - GEAR_ROOT) * step, first = false)
+        }
+        close()
+    }
+
+    /** 齿顶的半宽、齿根从哪里开始，都按一个齿所占角度的比例算。 */
+    private const val GEAR_TIP = 0.17
+    private const val GEAR_ROOT = 0.3
+
     private fun PathBuilder.dot(x: Float, y: Float) {
         moveTo(x, y)
         lineTo(x + 0.01f, y)

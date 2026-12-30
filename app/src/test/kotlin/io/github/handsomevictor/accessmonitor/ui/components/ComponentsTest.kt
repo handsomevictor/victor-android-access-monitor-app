@@ -190,8 +190,8 @@ class ComponentsTest {
 
     @Test
     fun `读不到的说明显示原文`() {
-        show { UnreadableNote("Can't read recent access: not authorised") }
-        composeRule.onNodeWithText("Can't read recent access: not authorised").assertIsDisplayed()
+        show { UnreadableNote("Can't read recent access: not authorized") }
+        composeRule.onNodeWithText("Can't read recent access: not authorized").assertIsDisplayed()
     }
 
     @Test

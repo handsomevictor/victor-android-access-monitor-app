@@ -290,7 +290,7 @@ class OverviewTest {
 
     @Test
     fun `流量的占比 - 有一点不写成 0，差一点不写成 100，合计比后台还小时按后台算`() {
-        fun percent(background: Long, total: Long) = TrafficEntry(app("com.example.a"), 0, background, total).percent
+        fun percent(background: Long, total: Long) = TrafficEntry(app("com.example.a"), 0, background, total, bar = 1f).percent
         assertEquals(50, percent(500, 1_000))
         assertEquals(1, percent(1, 1_000_000))
         assertEquals(99, percent(999_999, 1_000_000))
@@ -303,9 +303,47 @@ class OverviewTest {
         val odd = Overview.topTraffic(listOf(UidTraffic(10_000, background = 900, total = 100)), listOf(app("com.example.a"))).single()
         assertEquals(900L to 900L, odd.background to odd.total)
         assertEquals(100, odd.percent)
-        assertEquals(1f, odd.share)
-        assertEquals(0.5f, TrafficEntry(app("com.example.a"), 0, 500, 1_000).share)
-        assertEquals(0f, TrafficEntry(app("com.example.a"), 0, 0, 0).share)
+    }
+
+    @Test
+    fun `流量的横条 - 长度是和第一名比，第一名是满的，和后台占它自己流量的多少无关`() {
+        val apps = listOf(app("com.example.a", uid = 10_001), app("com.example.b", uid = 10_002), app("com.example.c", uid = 10_003))
+        val traffic = listOf(
+            // 用得最多，但后台只占它自己的 40%。
+            UidTraffic(10_001, background = 400, total = 1_000),
+            // 全在后台，但只有第一名的四分之一。
+            UidTraffic(10_002, background = 100, total = 100),
+            UidTraffic(10_003, background = 1, total = 50),
+        )
+        val top = Overview.topTraffic(traffic, apps)
+        assertEquals(listOf("com.example.a", "com.example.b", "com.example.c"), top.map { it.app.packageName })
+        assertEquals(listOf(1f, 0.25f, 0.0025f), top.map { it.bar })
+        // 写成字的百分比还是"后台占它自己全部流量的多少"，和横条不是一回事。
+        assertEquals(listOf(40, 100, 2), top.map { it.percent })
+        // 只有一行时它就是第一名。
+        assertEquals(listOf(1f), Overview.topTraffic(traffic.takeLast(1), apps).map { it.bar })
+        // 并列第一的都是满的。
+        val tied = Overview.topTraffic(listOf(UidTraffic(10_001, 300, 300), UidTraffic(10_002, 300, 900)), apps)
+        assertEquals(listOf(1f, 1f), tied.map { it.bar })
+    }
+
+    @Test
+    fun `流量的横条 - 第一名总是满的，后面的不比前面的长，每一条都等于它的后台流量除以第一名的`() {
+        val apps = (0 until 12).map { app("com.example.app$it", label = "App ${it % 4}", uid = 10_000 + it / 2) }
+        val traffic = Arb.map(Arb.int(10_000..10_008), Arb.long(0L..5_000_000_000L), 0, 9).map { byUid ->
+            byUid.map { (uid, background) -> UidTraffic(uid, background, background * 2) }
+        }
+        PropTest.forAll(traffic) { rows ->
+            val top = Overview.topTraffic(rows, apps)
+            if (top.isNotEmpty()) assertEquals(1f, top.first().bar)
+            assertTrue(top.zipWithNext().all { (a, b) -> a.bar >= b.bar })
+            val most = top.firstOrNull()?.background ?: 0
+            for (entry in top) {
+                assertEquals((entry.background.toDouble() / most).toFloat(), entry.bar)
+                assertTrue(entry.bar > 0f || entry.background.toDouble() / most < Float.MIN_VALUE)
+                assertTrue(entry.bar <= 1f)
+            }
+        }
     }
 
     @Test

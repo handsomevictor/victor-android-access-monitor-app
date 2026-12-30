@@ -330,7 +330,7 @@ class AppShellTest {
     }
 
     @Test
-    fun `从设置进信任列表，再从里面进一个 App 的详情，一路返回`() {
+    fun `从设置进已信任的提示，再从里面进一个 App 的详情，一路返回`() {
         val navigator = Navigator(listOf(Route.Overview, Route.Settings))
         show(navigator)
 
@@ -412,7 +412,7 @@ class AppShellTest {
         show(Navigator(listOf(Route.Overview, Route.Settings, Route.Diagnostics)))
         composeRule.waitForIdle()
         assertEquals(1, selfChecks)
-        composeRule.onNodeWithText("One real call to each data source.", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Reads each kind of data once to see whether it works.", substring = true).assertIsDisplayed()
     }
 
     @Test

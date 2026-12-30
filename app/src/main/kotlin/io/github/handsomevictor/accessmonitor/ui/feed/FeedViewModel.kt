@@ -13,6 +13,7 @@ import io.github.handsomevictor.accessmonitor.core.feed.FeedChange
 import io.github.handsomevictor.accessmonitor.core.feed.FeedEntries
 import io.github.handsomevictor.accessmonitor.core.feed.FeedEntry
 import io.github.handsomevictor.accessmonitor.core.feed.FeedKind
+import io.github.handsomevictor.accessmonitor.core.feed.InfoDetail
 import io.github.handsomevictor.accessmonitor.core.feed.RecordedChange
 import io.github.handsomevictor.accessmonitor.core.feed.SignatureShift
 import io.github.handsomevictor.accessmonitor.core.model.AppRecord
@@ -57,6 +58,9 @@ data class FeedRowUi(
 
     /** 要标出来的严重程度。只有换了签名的那一种有。 */
     val severity: Severity?,
+
+    /** 这条变化里新的安装来源那个应用（比如应用商店）的名称。不是这种变化、或者查不到名称时是 null。 */
+    val installerLabel: String? = null,
 )
 
 /** 一天里的变化，新的在前。 */
@@ -256,8 +260,13 @@ internal fun feedRow(entry: FeedEntry, installed: Map<String, AppRecord>, known:
         installed = name in installed,
         change = entry.change,
         severity = severityOf(entry.change, name, record),
+        installerLabel = installerOf(entry.change)?.let { installed[it] ?: known[it] }?.label?.takeIf(String::isNotBlank),
     )
 }
+
+/** 这条变化里新的安装来源的包名。不是这种变化时是 null。 */
+private fun installerOf(change: FeedChange): String? =
+    (change as? FeedChange.Info)?.details?.firstNotNullOfOrNull { (it as? InfoDetail.Installer)?.packageName }
 
 /**
  * 只有"换了签名"标严重程度，和提示里的那条规则（签名换了）标的一样:

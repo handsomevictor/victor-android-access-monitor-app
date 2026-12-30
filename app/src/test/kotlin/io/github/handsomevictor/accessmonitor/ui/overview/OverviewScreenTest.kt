@@ -1,5 +1,7 @@
 package io.github.handsomevictor.accessmonitor.ui.overview
 
+import androidx.compose.ui.test.hasTestTag
+import org.junit.Assert.assertTrue
 import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -183,10 +185,46 @@ class OverviewScreenTest {
     }
 
     @Test
+    fun `需要关注 - 卡片最下面有一行这些级别是什么意思，平时收着；点开是四个级别各一句，重的在前`() {
+        show(OverviewSamples.state(alerts = OverviewSamples.alerts.take(5), alertCount = 5))
+        val notes = listOf(
+            "High: worth a look now",
+            "Medium: a powerful ability, check you meant to allow it",
+            "Low: good to know",
+            "Info: just a fact",
+        )
+        scrollTo(hasTestTag(TestTags.OVERVIEW_LEVELS))
+        val row = composeRule.onNode(hasText("What the levels mean") and hasClickAction())
+        row.assertIsDisplayed()
+        for (note in notes) composeRule.onNodeWithText(note).assertDoesNotExist()
+        row.performClick()
+        val tops = notes.map { scrollToText(it).fetchSemanticsNode().positionInRoot.y }
+        // 滚动会改变位置，所以再量一次: 这时四句都在屏幕上。
+        val settled = notes.map { composeRule.onNodeWithText(it).assertIsDisplayed().fetchSemanticsNode().positionInRoot.y }
+        assertEquals(tops.size, settled.toSet().size)
+        assertEquals(settled.sorted(), settled)
+        scrollToText("What the levels mean").performClick()
+        for (note in notes) composeRule.onNodeWithText(note).assertDoesNotExist()
+        // 点它不算点了哪一条提示，也不算展开全部。
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `需要关注 - 多于 5 条时，级别的说明排在展开全部的下面`() {
+        show(OverviewSamples.state())
+        scrollTo(hasTestTag(TestTags.OVERVIEW_LEVELS))
+        val more = composeRule.onNodeWithText("Show all 7 alerts").fetchSemanticsNode().positionInRoot.y
+        val levels = composeRule.onNodeWithText("What the levels mean").fetchSemanticsNode().positionInRoot.y
+        assertTrue(more < levels)
+    }
+
+    @Test
     fun `需要关注 - 没有提示、都读得到时说一句让人放心的话`() {
         show(OverviewSamples.allClear)
         composeRule.onNodeWithText("Nothing needs your attention right now.").assertIsDisplayed()
         composeRule.onAllNodesWithTag(TestTags.OVERVIEW_ALERT).assertCountEquals(0)
+        // 一条提示都没有时，没有级别可解释。
+        composeRule.onNodeWithTag(TestTags.OVERVIEW_LEVELS).assertDoesNotExist()
     }
 
     @Test
@@ -200,7 +238,7 @@ class OverviewScreenTest {
     fun `读不到应用列表、一个应用都没有时 - 不写 0 个，不说没有需要关注的事`() {
         show(OverviewSamples.state(alerts = emptyList(), alertCount = 0, appCount = 0, appsUnreadable = Reading.Reason.FAILED, changes = emptyList()))
         composeRule.onNode(hasText("Watching", substring = true)).assertDoesNotExist()
-        composeRule.onNodeWithText("Can't read the list of apps: the call failed").assertIsDisplayed()
+        composeRule.onNodeWithText("Can't read the list of apps: reading failed").assertIsDisplayed()
         composeRule.onNode(hasText("there is no telling yet whether anything needs attention", substring = true)).assertIsDisplayed()
         composeRule.onNode(hasText("Nothing needs your attention", substring = true)).assertDoesNotExist()
     }
@@ -325,7 +363,7 @@ class OverviewScreenTest {
     @Test
     fun `后台流量 - 因为别的原因读不到时说原因`() {
         show(OverviewSamples.state(trafficUnreadable = Reading.Reason.FAILED))
-        scrollToText("Can't read data usage: the call failed").assertIsDisplayed()
+        scrollToText("Can't read data usage: reading failed").assertIsDisplayed()
         composeRule.onNodeWithText("Set up").assertDoesNotExist()
     }
 

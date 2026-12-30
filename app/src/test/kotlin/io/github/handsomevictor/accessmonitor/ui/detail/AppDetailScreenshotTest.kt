@@ -54,6 +54,7 @@ class AppDetailScreenshotTest {
      *
      * @param initial 一开始展开哪些。
      * @param scrollTo 拍之前滚到写着这些字的那一项。
+     * @param top 滚到那一项以后，把写着这些字的那一行挪到顶栏的下沿。展开的提示比一屏还长时，用它拍上半截。
      */
     private fun capture(
         name: String,
@@ -61,13 +62,20 @@ class AppDetailScreenshotTest {
         state: AppDetailUiState = DetailSamples.state(),
         initial: DetailExpansion = DetailExpansion(),
         scrollTo: String? = null,
+        top: String? = null,
     ) {
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = dark, dynamicColor = false) {
                 AppDetailScreen(state = state, actions = DetailActions(), initial = initial)
             }
         }
-        if (scrollTo != null) composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(scrollTo, substring = true))
+        val list = composeRule.onNode(hasScrollToNodeAction())
+        if (scrollTo != null) list.performScrollToNode(hasText(scrollTo, substring = true))
+        if (top != null) {
+            val bar = composeRule.onNodeWithTag(TestTags.TOP_BAR).fetchSemanticsNode().boundsInRoot.bottom
+            val line = composeRule.onNode(hasText(top)).fetchSemanticsNode().positionInRoot.y
+            list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> val _ = scroll(0f, line - bar - GAP_BELOW_BAR) }
+        }
         composeRule.captureScreen(name)
     }
 
@@ -132,6 +140,36 @@ class AppDetailScreenshotTest {
         dark = false,
         initial = DetailExpansion(findings = setOf(RuleId.R19)),
         scrollTo = "我信任",
+    )
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun finding_open_light_zh() = capture(
+        "detail_finding_open_light_zh",
+        dark = false,
+        initial = DetailExpansion(findings = setOf(RuleId.R19)),
+        scrollTo = "我信任",
+    )
+
+    // 字体放大以后展开的提示比一屏长，分两张拍。上半截: 级别的解释、这是什么意思、你可以怎么做。
+    @Test
+    @Config(fontScale = 2.0f)
+    fun finding_open_light_en_font200() = capture(
+        "detail_finding_open_light_en_font200",
+        dark = false,
+        initial = DetailExpansion(findings = setOf(RuleId.R19)),
+        scrollTo = "I trust this",
+        top = "Permission is off, yet access was recorded",
+    )
+
+    // 下半截: 依据、去系统设置的按钮、"我信任"的开关。
+    @Test
+    @Config(fontScale = 2.0f)
+    fun finding_open_lower_light_en_font200() = capture(
+        "detail_finding_open_lower_light_en_font200",
+        dark = false,
+        initial = DetailExpansion(findings = setOf(RuleId.R19)),
+        scrollTo = "I trust this",
     )
 
     @Test

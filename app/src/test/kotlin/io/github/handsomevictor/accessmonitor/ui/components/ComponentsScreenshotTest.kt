@@ -72,7 +72,7 @@ class ComponentsScreenshotTest {
                     Severity.entries.reversed().forEach { SeverityBadge(it) }
                 }
                 Spacer(Modifier.height(Spacing.l))
-                UnreadableNote("Can't read recent access: not authorised", modifier = Modifier.pageWidth())
+                UnreadableNote("Can't read recent access: not authorized", modifier = Modifier.pageWidth())
                 Spacer(Modifier.height(Spacing.l))
                 ErrorLine(text = "Couldn't refresh.", onRetry = {})
                 EmptyState(text = "No apps match.", actionLabel = "Clear filters", onAction = {})

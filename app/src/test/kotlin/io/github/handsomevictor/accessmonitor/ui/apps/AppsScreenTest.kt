@@ -86,10 +86,10 @@ class AppsScreenTest {
         show(AppsSamples.state())
         composeRule.onNodeWithText("6 apps").assertIsDisplayed()
         composeRule.onNodeWithText("Example Maps").assertIsDisplayed()
-        composeRule.onNodeWithText("Location · Camera · 120 MB in the background over 7 days").assertIsDisplayed()
+        composeRule.onNodeWithText("Can access: Location, Camera · 120 MB in the background over 7 days").assertIsDisplayed()
         composeRule.onNodeWithText("High").assertIsDisplayed()
-        composeRule.onNodeWithText("Camera · Microphone · Contacts · +2 · 3.4 MB in the background over 7 days").assertIsDisplayed()
-        composeRule.onNodeWithText("1.2 GB in the background over 7 days (together with apps sharing its ID)").assertIsDisplayed()
+        composeRule.onNodeWithText("Can access: Camera, Microphone, Contacts, +2 · 3.4 MB in the background over 7 days").assertIsDisplayed()
+        composeRule.onNodeWithText("1.2 GB in the background over 7 days (combined with other apps; the phone can't split it)").assertIsDisplayed()
     }
 
     @Test
@@ -205,9 +205,9 @@ class AppsScreenTest {
                 ),
             ),
         )
-        composeRule.onNodeWithText("Can't read recent access: not authorised").assertIsDisplayed()
+        composeRule.onNodeWithText("Can't read recent access: not authorized").assertIsDisplayed()
         composeRule.onNodeWithText("Can't read data usage: not supported on this system").assertIsDisplayed()
-        composeRule.onNodeWithText("Can't read the list of apps: the call failed").assertIsDisplayed()
+        composeRule.onNodeWithText("Can't read the list of apps: reading failed").assertIsDisplayed()
     }
 
     @Test
@@ -258,7 +258,7 @@ class AppsScreenTest {
     fun `摘要 - 按最近访问排时先写多久以前，没访问过也写明`() {
         val hour = 3_600_000L
         val row = AppsSamples.row("Example", "com.example.app", granted = listOf(DataCategory.CAMERA), latestAccess = AppsSamples.NOW - 2 * hour)
-        assertEquals("Last access: 2 hr. ago · Camera", rowSummary(resources, row, AppSort.LAST_ACCESS, AppsSamples.NOW))
+        assertEquals("Last access: 2 hr. ago · Can access: Camera", rowSummary(resources, row, AppSort.LAST_ACCESS, AppsSamples.NOW))
         assertEquals("No access on record", rowSummary(resources, AppsSamples.row("Example", "com.example.app"), AppSort.LAST_ACCESS, AppsSamples.NOW))
     }
 
@@ -280,7 +280,7 @@ class AppsScreenTest {
     fun `摘要 - 访问记录读不到时写读不到，不写成没有访问记录`() {
         val bare = AppsSamples.row("Example", "com.example.app", granted = listOf(DataCategory.CAMERA))
         assertEquals(
-            "Last access: can't read · Camera",
+            "Last access: can't read · Can access: Camera",
             rowSummary(resources, bare, AppSort.LAST_ACCESS, AppsSamples.NOW, accessReadable = false),
         )
         // 数据库里还留着以前读到的时间也不拿出来写: 现在读不到，那个时间可能早就过时了。
@@ -336,11 +336,11 @@ class AppsScreenTest {
         show(AppsSamples.state(unreadable = unreadable, missingGrants = MissingGrants(usageAccess = true, accessRecords = true)))
         composeRule.onNodeWithText("Two permissions are missing", substring = true).assertIsDisplayed()
         // 没授权读不到最近访问: 横幅已经说了。
-        composeRule.onNodeWithText("Can't read recent access: not authorised").assertDoesNotExist()
-        // 流量读不到是因为调用失败，不是没授权: 横幅没说这个，要写。
-        composeRule.onNodeWithText("Can't read data usage: the call failed").assertIsDisplayed()
+        composeRule.onNodeWithText("Can't read recent access: not authorized").assertDoesNotExist()
+        // 流量读不到是因为读取时出错，不是没授权: 横幅没说这个，要写。
+        composeRule.onNodeWithText("Can't read data usage: reading failed").assertIsDisplayed()
         // 应用列表不归横幅管。
-        composeRule.onNodeWithText("Can't read the list of apps: not authorised").assertIsDisplayed()
+        composeRule.onNodeWithText("Can't read the list of apps: not authorized").assertIsDisplayed()
     }
 
     @Test
@@ -350,8 +350,8 @@ class AppsScreenTest {
             UnreadableUi(UnreadableKind.TRAFFIC, Reading.Reason.NOT_GRANTED),
         )
         show(AppsSamples.state(unreadable = unreadable, missingGrants = MissingGrants(usageAccess = true, accessRecords = false)))
-        composeRule.onNodeWithText("Can't read recent access: not authorised").assertIsDisplayed()
-        composeRule.onNodeWithText("Can't read data usage: not authorised").assertDoesNotExist()
+        composeRule.onNodeWithText("Can't read recent access: not authorized").assertIsDisplayed()
+        composeRule.onNodeWithText("Can't read data usage: not authorized").assertDoesNotExist()
     }
 
     /** 页面已经在显示，之后状态变了。 */
@@ -380,7 +380,7 @@ class AppsScreenTest {
         val current = showChanging(AppsSamples.state())
         current.value = AppsSamples.state(unreadable = listOf(UnreadableUi(UnreadableKind.TRAFFIC, Reading.Reason.FAILED)), refreshFailed = true)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Can't read data usage: the call failed").assertWhollyVisible()
+        composeRule.onNodeWithText("Can't read data usage: reading failed").assertWhollyVisible()
         composeRule.onNodeWithText("Couldn't refresh.").assertWhollyVisible()
     }
 

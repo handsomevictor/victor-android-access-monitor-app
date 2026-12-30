@@ -139,7 +139,7 @@ class AppDetailChartSectionsTest {
         composeRule.onNodeWithTag(TestTags.rangeChip(TestTags.DETAIL_TIMELINE, "DAY")).assertIsNotSelected()
         scrollTo(hasTestTag(TestTags.DETAIL_TIMELINE)).assertIsDisplayed()
         composeRule.onNode(within(TestTags.DETAIL_TIMELINE, hasTestTag(TestTags.CHART_TIMELINE))).assertExists()
-        scrollTo("Each mark is the most recent access the phone reported at one check.", substring = true).assertIsDisplayed()
+        scrollTo("This is not a complete log. Watchful looks about every 6 hours", substring = true).assertIsDisplayed()
         nowhere("Anything earlier may be incomplete", substring = true)
     }
 
@@ -155,7 +155,7 @@ class AppDetailChartSectionsTest {
     fun `访问时间线 - 图在列表里也点得动 - 点标记出数值，点图例隐藏`() {
         show(DetailSamples.state())
         scrollTo(hasTestTag(TestTags.DETAIL_TIMELINE))
-        val camera = "Jun 15 9:00\u202fAM, in the background: Camera"
+        val camera = "Jun 15 9:00\u202fAM, while you weren't using it (background): Camera"
         composeRule.onNode(hasTestTag(TestTags.CHART_MARK) and hasContentDescription(camera)).performClick()
         composeRule.onNode(within(TestTags.DETAIL_TIMELINE, hasTestTag(TestTags.CHART_READOUT))).assertTextEquals(camera)
     }
@@ -242,7 +242,7 @@ class AppDetailChartSectionsTest {
         composeRule.onNode(within(TestTags.DETAIL_TRAFFIC, hasTestTag(TestTags.CHART_LEGEND_ITEM + 0))).assert(hasText("Mobile data"))
         composeRule.onNode(within(TestTags.DETAIL_TRAFFIC, hasTestTag(TestTags.CHART_LEGEND_ITEM + 1))).assert(hasText("Wi-Fi"))
         scrollTo(hasTestTag(TestTags.DETAIL_TRAFFIC_SUMMARY))
-        composeRule.onNode(within(TestTags.DETAIL_TRAFFIC_SUMMARY, hasTestTag(TestTags.CHART_LEGEND_ITEM + 0))).assert(hasText("In the background"))
+        composeRule.onNode(within(TestTags.DETAIL_TRAFFIC_SUMMARY, hasTestTag(TestTags.CHART_LEGEND_ITEM + 0))).assert(hasText("While you weren't using it (background)"))
     }
 
     @Test
@@ -269,7 +269,10 @@ class AppDetailChartSectionsTest {
     fun `流量 - 手机不在 UTC 时区时，说明这里的一天从几点到几点`() {
         val traffic = DetailSamples.trafficUi(recordedDays = 30).copy(dayBoundary = ChartSamples.TODAY - 29 * DAY + 8 * 3_600_000L)
         show(DetailSamples.state(traffic = SectionUi.Ready(traffic)))
-        scrollTo("Data usage is recorded per day, not per hour. A day here runs from 8:00\u202fAM to 8:00\u202fAM the next day.").assertIsDisplayed()
+        scrollTo(
+            "Data usage is counted per day, not per hour. The phone splits days by international standard time, " +
+                "so a day here runs from 8:00\u202fAM to 8:00\u202fAM the next day.",
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -292,7 +295,7 @@ class AppDetailChartSectionsTest {
     @Test
     fun `流量 - 别的原因读不到 - 写明原因`() {
         show(DetailSamples.state(traffic = SectionUi.Unreadable(Reading.Reason.FAILED)))
-        scrollTo("Can't read data usage: the call failed", substring = true).assertIsDisplayed()
+        scrollTo("Can't read data usage: reading failed", substring = true).assertIsDisplayed()
         nowhere(hasTestTag(TestTags.DETAIL_TRAFFIC))
     }
 
@@ -336,7 +339,7 @@ class AppDetailChartSectionsTest {
     @Test
     fun `使用时长 - 别的原因读不到 - 写明原因`() {
         show(DetailSamples.state(usage = SectionUi.Unreadable(Reading.Reason.FAILED)))
-        scrollTo("Can't read usage: the call failed", substring = true).assertIsDisplayed()
+        scrollTo("Can't read usage: reading failed", substring = true).assertIsDisplayed()
         nowhere("Set up")
     }
 

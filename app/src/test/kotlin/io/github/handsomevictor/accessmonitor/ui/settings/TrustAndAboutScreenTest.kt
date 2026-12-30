@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 信任列表页和关于页的界面。 */
+/** 已信任的提示页和关于页的界面。 */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h914dp-xxhdpi")
@@ -54,7 +54,7 @@ class TrustAndAboutScreenTest {
     private val empty = "Nothing here yet. You can mark an alert as trusted on an app's page."
     private val intro = "Alerts you marked as trusted aren't counted in the app list. They stay visible on each app's page."
 
-    // ---------------------------------------------------------------- 信任列表
+    // ---------------------------------------------------------------- 已信任的提示
 
     @Test
     fun `列出每一项 - App 的名称和规则说的是什么；同一个 App 的两条各占一行`() {
@@ -112,7 +112,7 @@ class TrustAndAboutScreenTest {
     }
 
     @Test
-    fun `信任列表的返回箭头`() {
+    fun `已信任的提示的返回箭头`() {
         showTrust(SettingsSamples.trusted)
         composeRule.onNode(hasContentDescription("Back")).performClick()
         assertEquals(listOf("back"), events)
@@ -125,7 +125,7 @@ class TrustAndAboutScreenTest {
         showAbout("1.2.3")
         composeRule.onNode(hasText("Version") and hasText("1.2.3")).assertIsDisplayed()
         composeRule.onNode(hasText("Source code") and hasText("https://github.com/handsomevictor/victor-android-access-monitor-app")).assertIsDisplayed()
-        composeRule.onNode(hasText("Licence") and hasText("MIT License. You may use, change and share this app freely.")).assertIsDisplayed()
+        composeRule.onNode(hasText("License") and hasText("MIT License. You may use, change and share this app freely.")).assertIsDisplayed()
     }
 
     @Test
@@ -140,7 +140,7 @@ class TrustAndAboutScreenTest {
         composeRule.onNode(hasText("Source code") and hasClickAction()).performClick()
         assertEquals(listOf("source"), events)
         composeRule.onNode(hasText("Version") and hasClickAction()).assertDoesNotExist()
-        composeRule.onNode(hasText("Licence") and hasClickAction()).assertDoesNotExist()
+        composeRule.onNode(hasText("License") and hasClickAction()).assertDoesNotExist()
     }
 
     @Test
