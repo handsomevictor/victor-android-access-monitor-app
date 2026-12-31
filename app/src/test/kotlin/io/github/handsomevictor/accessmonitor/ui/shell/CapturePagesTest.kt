@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Looper
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -149,7 +150,7 @@ class CapturePagesTest {
                     settings = { Text("settings page") },
                     trustList = { Text("trust list page") },
                     capture = { nav -> CapturePage(viewModel = viewModel, nav = nav) },
-                    captureSession = { id, nav -> CaptureSessionPage(viewModel = viewModel, sessionId = id, nav = nav) },
+                    captureSession = { id, focusApp, nav -> CaptureSessionPage(viewModel = viewModel, sessionId = id, focusApp = focusApp, nav = nav) },
                 )
             }
         }
@@ -192,7 +193,7 @@ class CapturePagesTest {
         show()
         await("两次抓包") { composeRule.onAllNodes(hasTestTag(TestTags.CAPTURE_SESSION)).fetchSemanticsNodes().size == 2 }
         composeRule.onNode(says("Capture isn't ready yet") and isHeading()).assertIsDisplayed()
-        composeRule.onNode(says("Today at 12:00 PM", exact = true) and says("Didn't end normally · 1 selected app")).assertIsDisplayed()
+        composeRule.onNode(says("Today at 12:00 PM", exact = true) and says("Didn't end normally · Scope: 1 selected app")).assertIsDisplayed()
 
         composeRule.onNode(says("Today at 10:00 AM", exact = true) and hasClickAction()).performClick()
         composeRule.waitForIdle()
@@ -224,6 +225,28 @@ class CapturePagesTest {
     }
 
     @Test
+    fun `带着一个应用打开一次抓包（从它的详情页点一条连接进来）- 那个应用已经展开，不用再找`() {
+        val (first, _) = seed()
+        show()
+        navigator.open(Route.CaptureSession(first, chat))
+        await("第一次的结果，聊天展开着") { exists(hasTestTag(TestTags.SESSION_LINE) and says("example.com", exact = true)) }
+        composeRule.onNode(hasTestTag(TestTags.SESSION_APP) and says("Chat", exact = true)).assertIsDisplayed()
+        assertEquals(
+            "Expanded",
+            composeRule.onNode(hasTestTag(TestTags.SESSION_APP)).fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+        )
+        // 从抓包页进同一次: 是另一个页面，全部收着。
+        assertTrue(navigator.back())
+        composeRule.waitForIdle()
+        await("两次抓包") { composeRule.onAllNodes(hasTestTag(TestTags.CAPTURE_SESSION)).fetchSemanticsNodes().size == 2 }
+        composeRule.onNode(says("Today at 10:00 AM", exact = true) and hasClickAction()).performClick()
+        composeRule.waitForIdle()
+        assertEquals(Route.CaptureSession(first), navigator.current)
+        await("第一次的结果") { exists(hasTestTag(TestTags.SESSION_APP)) }
+        assertFalse(exists(hasTestTag(TestTags.SESSION_LINE)))
+    }
+
+    @Test
     fun `在结果页删除 - 确认以后回到抓包页，那一次不在了，库里也删掉了；别的那一次还在`() {
         val (first, second) = seed()
         show()
@@ -250,7 +273,7 @@ class CapturePagesTest {
     fun `打开一次已经不在的抓包 - 写明找不到，返回回到抓包页`() {
         show()
         navigator.open(Route.CaptureSession(404))
-        await("找不到") { exists(says("This capture's record can't be found.")) }
+        await("找不到") { exists(says("This capture's record can't be found", exact = true)) }
         composeRule.onNode(says("Back", exact = true) and hasClickAction()).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(Route.Overview, Route.Capture), navigator.backStack)

@@ -15,13 +15,15 @@ import io.github.handsomevictor.accessmonitor.ui.capture.CaptureSamples.TODAY
 import java.util.TimeZone
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** 抓包记录写成文字: 页面测试里走不到的那些情况（跨天、数量是 1、读不出来的会话、很大的数）。 */
+/** 抓包记录写成文字: 页面测试里走不到的那些情况（跨天、数量是 1、读不出来的会话、很大的数），和看不出来的字符（不断行的空格）。 */
 @RunWith(AndroidJUnit4::class)
 class CaptureTextTest {
 
@@ -64,11 +66,89 @@ class CaptureTextTest {
 
     @Test
     fun `记到了什么 - 数量是 1 时用单数；一个认得出的应用都没有时不写 0 个应用`() {
-        assertEquals("1 app · 1 domain name · 1 address without a domain name", text.found(line(apps = 1, hosts = 1, bareAddresses = 1)))
-        assertEquals("2 apps · 3 domain names", text.found(line()))
-        assertEquals("App not identified · 2 addresses without a domain name", text.found(line(apps = 0, unknownOwner = true, hosts = 0, bareAddresses = 2)))
+        assertEquals("1 app · 1 domain name · 1 address without a domain name", text.found(line(apps = 1, hosts = 1, bareAddresses = 1)).plain())
+        assertEquals("2 apps · 3 domain names", text.found(line()).plain())
+        assertEquals("App not identified · 2 addresses without a domain name", text.found(line(apps = 0, unknownOwner = true, hosts = 0, bareAddresses = 2)).plain())
         assertEquals("No connections recorded", text.found(line(apps = 0, hosts = 0, traffic = Traffic.NONE)))
-        assertEquals("1 selected app", text.scope(line(selectedApps = 1)))
+        assertEquals("1 selected app", text.scope(line(selectedApps = 1)).plain())
+    }
+
+    @Test
+    fun `列表里一次抓包的摘要 - 范围和有连接的应用数各写明是哪一个；流量单独一行`() {
+        assertEquals(
+            "Lasted 30 min · Scope: all apps\n2 apps made connections · 3 domain names\nData: 3.0 KB",
+            text.sessionSummary(line()).plain(),
+        )
+        assertEquals(
+            "Didn't end normally · Scope: 1 selected app\n1 app made connections · 1 domain name · 1 address without a domain name\nData: 3.0 KB",
+            text.sessionSummary(line(durationMs = null, selectedApps = 1, apps = 1, hosts = 1, bareAddresses = 1)).plain(),
+        )
+        // 一个认得出的应用都没有: 不写"0 个应用有连接"。
+        assertEquals(
+            "Lasted 30 min · Scope: 2 selected apps\nApp not identified · 2 addresses without a domain name\nData: 3.0 KB",
+            text.sessionSummary(line(selectedApps = 2, apps = 0, unknownOwner = true, hosts = 0, bareAddresses = 2)).plain(),
+        )
+        // 一条连接都没有记到: 没有流量那一行。
+        assertEquals(
+            "Lasted 30 min · Scope: all apps\nNo connections recorded",
+            text.sessionSummary(line(apps = 0, hosts = 0, traffic = Traffic.NONE)).plain(),
+        )
+    }
+
+    @Test
+    fun `数字和它后面的词之间是不断行的空格 - 一行放不下时不会把数字单独留在行尾`() {
+        val nbsp = '\u00A0'
+        val summary = text.sessionSummary(line(selectedApps = 2, bareAddresses = 4))
+        for (kept in listOf("2${nbsp}selected apps", "2${nbsp}apps made connections", "3${nbsp}domain names", "4${nbsp}addresses without", "3.0${nbsp}KB")) {
+            assertTrue("$kept 不在 $summary 里", kept in summary)
+        }
+        assertTrue("2${nbsp}apps" in text.found(line()))
+        val seen = seen(sessions = 2)
+        assertTrue("5${nbsp}connections" in text.seenSummary(seen, TODAY))
+        assertTrue("2${nbsp}captures" in text.seenSummary(seen, TODAY))
+        assertTrue("2${nbsp}captures" in text.connectionsIntro(2))
+        assertTrue("12${nbsp}entries" in text.showAll(12))
+    }
+
+    private fun seen(sessions: Int = 1, addressOnly: Boolean = false, source: HostSource = HostSource.SNI) = SeenLine(
+        if (addressOnly) "198.51.100.7" else "example.com", addressOnly, if (addressOnly) HostSource.NONE else source, Traffic(5, 1_000, 2_000),
+        firstSeen = NOW - 2 * HOUR, lastSeen = NOW - HOUR, sessions = sessions, lastSessionId = 1, lastSessionStartedAt = NOW - 3 * HOUR,
+    )
+
+    @Test
+    fun `详情页的一行 - 两行；只在一次抓包里见过的不写见过几次；只有地址的写在标题里`() {
+        assertEquals("5 connections · 1.0 KB sent, 2.0 KB received\nLast seen today at 11:00 AM", text.seenSummary(seen(), TODAY).plain())
+        assertEquals(
+            "5 connections · 1.0 KB sent, 2.0 KB received\nLast seen today at 11:00 AM · Seen in 3 captures",
+            text.seenSummary(seen(sessions = 3), TODAY).plain(),
+        )
+        assertEquals("example.com", text.seenTitle(seen()))
+        assertEquals("198.51.100.7 (domain name unknown)", text.seenTitle(seen(addressOnly = true)))
+        // 摘要里不再另起一行写"不知道域名"。
+        assertEquals(2, text.seenSummary(seen(addressOnly = true, sessions = 2), TODAY).lines().size)
+    }
+
+    @Test
+    fun `放不下一行的名字 - 在点、冒号、连字符后面留断行位置；分隔点跟着后一项，不挂在行尾`() {
+        val gap = "\u200B"
+        assertEquals("edge-${gap}cache.${gap}example.${gap}net", CaptureText.breakable("edge-cache.example.net"))
+        assertEquals("2001:${gap}db8:${gap}:${gap}10", CaptureText.breakable("2001:db8::10"))
+        assertEquals("com.${gap}example.${gap}chat", CaptureText.breakable("com.example.chat"))
+        // 去掉看不见的字符就是原来的名字。
+        assertEquals(CaptureSamples.LONG_HOST, CaptureText.breakable(CaptureSamples.LONG_HOST).plain())
+        assertTrue(CaptureSamples.LONG_HOST.length > 60)
+
+        val summary = text.sessionSummary(line(bareAddresses = 4))
+        assertTrue(summary, " ·\u00A03\u00A0domain names ·\u00A04\u00A0addresses" in summary)
+        assertFalse(summary, "·\n" in summary || "· " in summary)
+    }
+
+    @Test
+    fun `域名是怎么知道的 - 只有推断的和没加密的才写；最常见的那种和只有地址的不写`() {
+        assertEquals("Domain name inferred from name lookups during the capture, so it may be wrong", text.source(HostSource.DNS))
+        assertEquals("Domain name seen in an unencrypted web request", text.source(HostSource.HTTP_HOST))
+        assertNull(text.source(HostSource.SNI))
+        assertNull(text.source(HostSource.NONE))
     }
 
     @Test
@@ -85,11 +165,33 @@ class CaptureTextTest {
     @Config(qualifiers = "+zh-rCN")
     fun `中文 - 跨天的时间、不知道域名的地址、只在一次里见过`() {
         assertEquals("昨天 23:00 到 今天 01:00", text.timeRange(NOW - 13 * HOUR, NOW - 11 * HOUR, TODAY).plain())
-        assertEquals("认不出是哪个应用 · 2 个不知道域名的地址", text.found(line(apps = 0, unknownOwner = true, hosts = 0, bareAddresses = 2)))
+        assertEquals("认不出是哪个应用 · 2 个不知道域名的地址", text.found(line(apps = 0, unknownOwner = true, hosts = 0, bareAddresses = 2)).plain())
         val seen = SeenLine(
             "198.51.100.7", addressOnly = true, HostSource.NONE, Traffic(1, 10, 20),
             firstSeen = NOW - HOUR, lastSeen = NOW - HOUR, sessions = 3, lastSessionId = 1, lastSessionStartedAt = null,
         )
-        assertEquals("1 次连接 · 发出 10 B，收到 20 B\n最近一次：今天 11:00\n在 3 次抓包里见过\n不知道域名，只有地址", text.seenSummary(seen, TODAY).plain())
+        assertEquals("1 次连接 · 发出 10 B，收到 20 B\n最近一次：今天 11:00 · 在 3 次抓包里见过", text.seenSummary(seen, TODAY).plain())
+        assertEquals("198.51.100.7（不知道域名）", text.seenTitle(seen))
+        assertEquals("最近一次：今天 11:00", text.seenSummary(seen(), TODAY).plain().lines().last())
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 列表里的摘要；数字和量词之间是不断行的空格；时间前面没有多余的空格`() {
+        assertEquals(
+            "没有正常结束 · 范围：选中的 2 个应用\n2 个应用有连接 · 3 个域名 · 4 个不知道域名的地址\n流量：3.0 KB",
+            text.sessionSummary(line(durationMs = null, selectedApps = 2, bareAddresses = 4)).plain(),
+        )
+        assertEquals("持续 30 分钟 · 范围：全部应用", text.sessionSummary(line()).plain().lines().first())
+        val nbsp = '\u00A0'
+        val summary = text.sessionSummary(line(selectedApps = 2, bareAddresses = 4))
+        for (kept in listOf("2${nbsp}个应用\n", "2${nbsp}个应用有连接", "3${nbsp}个域名", "4${nbsp}个不知道域名的地址")) {
+            assertTrue("$kept 不在 $summary 里", kept in summary)
+        }
+        assertTrue("5${nbsp}次连接" in text.seenSummary(seen(sessions = 2), TODAY))
+        assertTrue("2${nbsp}次抓包" in text.seenSummary(seen(sessions = 2), TODAY))
+        // 时间在一句的开头: 以"今天"开头时前面没有空格。
+        assertEquals("今天 11:00 开始的这次抓包，记到的连接会全部删掉。删了就找不回来。", text.deleteDeleted(line(), TODAY).plain())
+        assertEquals("域名是根据抓包期间的域名查询推断的，可能不准", text.source(HostSource.DNS))
     }
 }

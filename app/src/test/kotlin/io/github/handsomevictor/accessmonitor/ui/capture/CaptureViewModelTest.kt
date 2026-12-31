@@ -204,12 +204,12 @@ class CaptureViewModelTest {
     // ---------------------------------------------------------------- 抓包结果页
 
     @Test
-    fun `一次抓包的结果 - 按应用分组，流量多的在前；名称来自应用列表，查不到的写包名；认不出的在最后`() {
+    fun `一次抓包的结果 - 按应用分组，流量多的在前；名称来自应用列表，查不到的没有名称；认不出的在最后`() {
         val (first, _) = seed()
         viewModel.showSession(first)
         val state = session("第一次抓包的结果") { it.sessionId == first && !it.loading && it.apps.size == 4 && it.apps[0].name == "Maps" }
         assertEquals(first, state.session?.id)
-        assertEquals(listOf("Maps", "Chat", old, null), state.apps.map { it.name })
+        assertEquals(listOf("Maps", "Chat", null, null), state.apps.map { it.name })
         assertEquals(listOf(maps, chat, old, null), state.apps.map { it.packageName })
         assertEquals(listOf(420L, 201L, 0L, 0L), state.apps.map { it.versionCode })
 

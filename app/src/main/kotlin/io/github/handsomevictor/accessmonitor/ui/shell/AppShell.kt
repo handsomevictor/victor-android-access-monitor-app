@@ -67,7 +67,7 @@ fun AppShell(
     update: @Composable (nav: ShellNav) -> Unit = {},
     // 不给时画的是"一次都没抓过"的抓包页。
     capture: @Composable (nav: ShellNav) -> Unit = { CaptureScreen(state = CaptureUiState(loading = false), actions = CaptureActions()) },
-    captureSession: @Composable (sessionId: Long, nav: ShellNav) -> Unit = { _, _ -> },
+    captureSession: @Composable (sessionId: Long, focusApp: String?, nav: ShellNav) -> Unit = { _, _, _ -> },
 ) {
     val nav = remember(navigator) {
         ShellNav(
@@ -80,7 +80,7 @@ fun AppShell(
             openUpdate = { navigator.open(Route.Update) },
             openSettings = { navigator.open(Route.Settings) },
             openTab = navigator::selectTab,
-            openSession = { id -> navigator.open(Route.CaptureSession(id)) },
+            openSession = { id, focusApp -> navigator.open(Route.CaptureSession(id, focusApp)) },
         )
     }
     Scaffold(
@@ -121,7 +121,7 @@ fun AppShell(
                 entry<Route.Update> { update(nav) }
                 entry<Route.Diagnostics> { DiagnosticsRoute(run = runSelfCheck, onBack = nav.back) }
                 entry<Route.AppDetail> { route -> detail(route.packageName, nav) }
-                entry<Route.CaptureSession> { route -> captureSession(route.id, nav) }
+                entry<Route.CaptureSession> { route -> captureSession(route.id, route.focusApp, nav) }
                 entry<Route.Onboarding> { route -> onboarding(OnboardingStep.of(route.start), nav) }
             },
         )
@@ -145,8 +145,8 @@ class ShellNav(
     /** 换到底部的另一个标签。 */
     val openTab: (Route.Tab) -> Unit = {},
 
-    /** 打开一次抓包的结果。参数是那次会话的编号。 */
-    val openSession: (Long) -> Unit = {},
+    /** 打开一次抓包的结果。参数是那次会话的编号，和打开时要展开并滚到的应用（包名；null 是全部收着）。 */
+    val openSession: (Long, String?) -> Unit = { _, _ -> },
 )
 
 /**

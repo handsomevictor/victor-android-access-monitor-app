@@ -1,5 +1,6 @@
 package io.github.handsomevictor.accessmonitor.ui.capture
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,11 +14,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.theme.AccessMonitorTheme
 import java.util.TimeZone
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -92,20 +96,34 @@ class CaptureScreenTest {
     fun `每一行读成一句 - 什么时候、多久、抓了谁、记到了什么、多少流量`() {
         show(CaptureSamples.history())
         assertEquals(
-            listOf("Today at 10:00 AM", "Lasted 30 min · All apps\n3 apps · 7 domain names · 3 addresses without a domain name · 18 MB"),
+            listOf("Today at 10:00 AM", "Lasted 30 min · Scope: all apps\n3 apps made connections · 7 domain names · 3 addresses without a domain name\nData: 18 MB"),
             spoken(row("Today at 10:00 AM").fetchSemanticsNode().config),
         )
         // 没有结束时间的: 写没有正常结束，不写成正在进行。
         assertEquals(
-            listOf("Yesterday at 9:00 AM", "Didn't end normally · 2 selected apps\n1 app · 2 domain names · 1 address without a domain name · 213 KB"),
+            listOf("Yesterday at 9:00 AM", "Didn't end normally · Scope: 2 selected apps\n1 app made connections · 2 domain names · 1 address without a domain name\nData: 213 KB"),
             spoken(row("Yesterday at 9:00 AM").fetchSemanticsNode().config),
         )
         // 一条连接都没有记到的: 不写 0 个应用、0 B。
         composeRule.onNodeWithTag(TestTags.CAPTURE_LIST).performScrollToNode(says("Jun 6 at 12:00 PM"))
         assertEquals(
-            listOf("Jun 6 at 12:00 PM", "Lasted 5 min · All apps\nNo connections recorded"),
+            listOf("Jun 6 at 12:00 PM", "Lasted 5 min · Scope: all apps\nNo connections recorded"),
             spoken(row("Jun 6 at 12:00 PM").fetchSemanticsNode().config),
         )
+    }
+
+    @Test
+    fun `列表下面写明记录会按设置里的保留期自动删除 - 设置项的名字和设置页上的一样`() {
+        show(CaptureSamples.history())
+        val note = "Capture records are deleted automatically. A whole capture is removed once it ended longer ago than the period chosen in Settings → Keep history for."
+        val list = composeRule.onNodeWithTag(TestTags.CAPTURE_LIST)
+        list.performScrollToNode(says(note, exact = true))
+        composeRule.onNode(says(note, exact = true)).assertIsDisplayed()
+        // 排在最后一次抓包的下面。
+        val index = { key: String -> list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key) }
+        assertTrue(index("session:${CaptureSamples.EMPTY}") < index("retention"))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assertTrue(context.getString(R.string.settings_retention) in note)
     }
 
     @Test
@@ -129,12 +147,17 @@ class CaptureScreenTest {
         composeRule.onNode(says("抓包还没做好") and isHeading()).assertIsDisplayed()
         composeRule.onNode(says("以前的抓包", exact = true) and isHeading()).assertIsDisplayed()
         assertEquals(
-            listOf("今天 10:00", "持续 30 分钟 · 全部应用\n3 个应用 · 7 个域名 · 3 个不知道域名的地址 · 18 MB"),
+            listOf("今天 10:00", "持续 30 分钟 · 范围：全部应用\n3 个应用有连接 · 7 个域名 · 3 个不知道域名的地址\n流量：18 MB"),
             spoken(row("今天 10:00").fetchSemanticsNode().config),
         )
         assertEquals(
-            listOf("昨天 09:00", "没有正常结束 · 选中的 2 个应用\n1 个应用 · 2 个域名 · 1 个不知道域名的地址 · 213 KB"),
+            listOf("昨天 09:00", "没有正常结束 · 范围：选中的 2 个应用\n1 个应用有连接 · 2 个域名 · 1 个不知道域名的地址\n流量：213 KB"),
             spoken(row("昨天 09:00").fetchSemanticsNode().config),
         )
+        val note = "抓包记录会自动删除：一次抓包结束以后，过了“设置 → 历史记录保留多久”里选的时间，整次的记录一起删掉。"
+        composeRule.onNodeWithTag(TestTags.CAPTURE_LIST).performScrollToNode(says(note, exact = true))
+        composeRule.onNode(says(note, exact = true)).assertIsDisplayed()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assertTrue(context.getString(R.string.settings_retention) in note)
     }
 }

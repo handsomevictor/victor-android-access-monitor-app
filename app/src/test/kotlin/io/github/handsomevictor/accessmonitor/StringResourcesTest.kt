@@ -122,6 +122,39 @@ class StringResourcesTest {
     }
 
     @Test
+    fun `中文里写着时刻的句子 - 时刻在一句的开头，或者紧跟在冒号、括号后面`() {
+        // 时刻写出来可能以"今天""昨天""周一"开头，也可能以数字开头（"6月6日"）。
+        // 放在句子中间时，前面留不留空格总有一种不对，所以不放在中间。
+        // 名字后面的数是第几个占位符。
+        val moments = mapOf(
+            "overview_traffic_since" to 1, "overview_traffic_since_partial" to 1, "overview_traffic_day_note" to 1,
+            "detail_timeline_since" to 1, "detail_usage_since" to 1, "detail_denied_since" to 1, "detail_finding_since" to 1,
+            "evidence_denied" to 2, "session_delete_deleted" to 1, "detail_connections_last" to 1,
+        )
+        val offenders = moments.mapNotNull { (name, index) ->
+            val text = chinese.getValue(name).texts.values.single()
+            val placed = Regex("(^|[：。（])%" + index + "\\$" + "s")
+            "$name: $text".takeUnless { placed.containsMatchIn(text) }
+        }
+        assertNone("时刻放在了句子中间", offenders)
+    }
+
+    @Test
+    fun `抓包记录里的数字和它后面的词之间是不断行的空格`() {
+        // 一行放不下时，数字不会单独留在行尾、量词掉到下一行。
+        val counted = listOf(
+            "capture_scope_selected", "capture_row_scope_selected", "capture_count_apps", "capture_row_apps", "capture_count_hosts",
+            "capture_count_addresses", "capture_count_connections", "detail_connections_intro", "detail_connections_seen_count",
+            "detail_connections_show_all",
+        )
+        val offenders = (english + chinese.mapKeys { it.key + "（中文）" }).values
+            .filter { it.name in counted }
+            .flatMap { entry -> entry.texts.values.filter { "%1\$d\\u00A0" !in it && "%1\$d\u00A0" !in it }.map { "${entry.name}: $it" } }
+        assertNone("数字后面不是不断行的空格", offenders)
+        assertEquals(counted.toSet(), english.values.filter { it.name in counted }.map { it.name }.toSet())
+    }
+
+    @Test
     fun `不用感叹号，不用吓人的词`() {
         // 先说事实，再说为什么值得注意。"检测到可疑行为！"这种写法不要。
         val alarming = Regex("""[!！]|可疑|危险|恶意|警告|警报|suspicious|dangerous|malicious|threat|warning""", RegexOption.IGNORE_CASE)

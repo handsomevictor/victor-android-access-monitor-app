@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
 import io.github.handsomevictor.accessmonitor.ui.components.ListRow
 import io.github.handsomevictor.accessmonitor.ui.components.PageScaffold
 import io.github.handsomevictor.accessmonitor.ui.components.SectionTitle
+import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
 
@@ -37,7 +39,7 @@ class CaptureActions(
 )
 
 /**
- * 抓包页: 一段说明，下面是以前的每一次抓包（新的在前），点一行看那一次的结果。
+ * 抓包页: 一段说明，下面是以前的每一次抓包（新的在前），点一行看那一次的结果；列表下面写明这些记录会按保留期自动删除。
  *
  * 一次抓包都没有时只有那段说明，占一整页。数据库的第一批结果还没到时也先画成这样:
  * 绝大多数时候库里本来就是空的，这样打开页面时不会先空一下再出现说明。
@@ -89,11 +91,20 @@ private fun History(state: CaptureUiState, actions: CaptureActions, padding: Pad
                 onOpen = actions.onOpenSession,
             )
         }
+        item(key = "retention", contentType = "note") {
+            // 设置项的名字直接取设置页用的那一条文字: 那边改了名，这里跟着改。
+            Text(
+                text = stringResource(R.string.capture_history_retention, stringResource(R.string.settings_retention)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.pageWidth().padding(horizontal = Spacing.l).padding(top = Spacing.s),
+            )
+        }
     }
 }
 
 /**
- * 一次抓包: 什么时候开始的，下面两行是持续多久、抓了哪些应用，和记到了什么、多少流量。
+ * 一次抓包: 什么时候开始的，下面是持续多久、抓的范围，记到了什么，多少流量。
  *
  * 没有结束时间的写"没有正常结束"，不写成正在进行。整行是一个可点的整体，读屏时读成一句话。
  */

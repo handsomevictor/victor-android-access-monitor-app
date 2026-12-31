@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
                         trustList = { nav -> TrustListPage(viewModel = settingsViewModel, nav = nav) },
                         update = { nav -> UpdatePage(viewModel = updateViewModel, nav = nav) },
                         capture = { nav -> CapturePage(viewModel = captureViewModel, nav = nav) },
-                        captureSession = { id, nav -> CaptureSessionPage(viewModel = captureViewModel, sessionId = id, nav = nav) },
+                        captureSession = { id, focusApp, nav -> CaptureSessionPage(viewModel = captureViewModel, sessionId = id, focusApp = focusApp, nav = nav) },
                     )
                 }
             }

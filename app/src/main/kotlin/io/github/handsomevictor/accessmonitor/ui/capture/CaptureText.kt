@@ -58,28 +58,44 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
      */
     fun duration(line: SessionLine): String? = line.durationMs?.let { chartText.duration(it.coerceAtLeast(1)) }
 
-    /** 抓了哪些应用: "全部应用""选中的 3 个应用"。 */
+    /** 抓了哪些应用: "全部应用""选中的 3 个应用"。放在写着"抓了哪些应用"的小标题下面。 */
     fun scope(line: SessionLine): String {
         val selected = line.selectedApps ?: return text(R.string.capture_scope_all)
         return plural(R.plurals.capture_scope_selected, selected.toLong())
     }
 
-    /** 记到了什么: "3 个应用 · 12 个域名 · 2 个不知道域名的地址"。一条连接都没有时是"没有记到连接"。 */
-    fun found(line: SessionLine): String {
+    /** 记到了什么: "3 个应用 · 12 个域名 · 2 个不知道域名的地址"。放在写着"记到了什么"的小标题下面。一条连接都没有时是"没有记到连接"。 */
+    fun found(line: SessionLine): String = found(line, R.plurals.capture_count_apps)
+
+    private fun found(line: SessionLine, @PluralsRes apps: Int): String {
         if (line.empty) return text(R.string.capture_no_connections)
         return joined(
             // 一个认得出的应用都没有时，写"认不出是哪个应用"，不写"0 个应用"。
-            if (line.apps > 0) plural(R.plurals.capture_count_apps, line.apps.toLong()) else text(R.string.capture_unknown_app),
+            if (line.apps > 0) plural(apps, line.apps.toLong()) else text(R.string.capture_unknown_app),
             hosts(line.hosts),
             addresses(line.bareAddresses),
         )
     }
 
-    /** 列表里一次抓包的摘要: 第一行是多久、抓了谁，第二行是记到了什么、多少流量。 */
+    /**
+     * 列表里一次抓包的摘要: 第一行是多久、抓的范围，第二行是记到了什么，第三行是多少流量。
+     *
+     * 这里没有小标题，两处"几个应用"挨在一起: 一个是抓的范围，一个是有连接的应用数，各自写明是哪一个。
+     * 流量单独一行: 接在第二行后面的话，字体大时它会被单独挤到下一行，前面留一个分隔点。
+     */
     fun sessionSummary(line: SessionLine): String = lines(
-        joined(duration(line)?.let { text(R.string.capture_duration, it) } ?: text(R.string.capture_unfinished), scope(line)),
-        if (line.empty) found(line) else joined(found(line), bytes(line.traffic.bytes)),
+        joined(duration(line)?.let { text(R.string.capture_duration, it) } ?: text(R.string.capture_unfinished), rowScope(line)),
+        found(line, R.plurals.capture_row_apps),
+        if (line.empty) null else trafficLine(line.traffic),
     )
+
+    private fun rowScope(line: SessionLine): String {
+        val selected = line.selectedApps ?: return text(R.string.capture_row_scope_all)
+        return plural(R.plurals.capture_row_scope_selected, selected.toLong())
+    }
+
+    /** 单独成行的流量: "流量：18 MB"。 */
+    private fun trafficLine(traffic: Traffic): String = text(R.string.capture_traffic_line, bytes(traffic.bytes))
 
     /** 一共多少流量，发出、收到各多少。 */
     fun trafficValue(traffic: Traffic): String =
@@ -90,18 +106,25 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
 
     // ---------------------------------------------------------------- 一个应用、一个域名、一个地址
 
-    /** 应用那一行的摘要: "4 个域名 · 1 个不知道域名的地址 · 3.1 MB"。 */
-    fun groupSummary(group: AppGroup): String =
-        joined(hosts(group.hosts.size), addresses(group.addresses.size), bytes(group.traffic.bytes))
+    /**
+     * 应用那一行的摘要: 第一行"4 个域名 · 1 个不知道域名的地址"，第二行"流量：3.1 MB"。
+     *
+     * @param unnamed 应用列表里查不到它的名称，标题写的是包名: 最前面加一行说明。
+     */
+    fun groupSummary(group: AppGroup, unnamed: Boolean = false): String = lines(
+        if (unnamed) text(R.string.session_unnamed_app) else null,
+        joined(hosts(group.hosts.size), addresses(group.addresses.size)).ifEmpty { null },
+        trafficLine(group.traffic),
+    )
 
     /**
      * 一个域名（或一个地址）那一行的摘要: 几次连接、收发多少；从什么时候到什么时候；域名是怎么知道的。
-     * 只有地址的那些行不写最后一句: 它们上面已经有一段说明。
+     * 最后一句只在不寻常的时候写，见 [source]。
      */
     fun lineSummary(line: ConnectionLine, today: Long): String = lines(
         amounts(line.traffic),
         timeRange(line.firstSeen, line.lastSeen, today),
-        if (line.source == HostSource.NONE) null else source(line.source),
+        source(line.source),
     )
 
     /** 一个具体的地址: "192.0.2.10，端口 443（TCP）"。 */
@@ -111,15 +134,17 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
     fun endpointSummary(endpoint: Endpoint, today: Long): String =
         lines(amounts(endpoint.traffic), timeRange(endpoint.firstSeen, endpoint.lastSeen, today))
 
-    /** 域名是怎么知道的。 */
-    fun source(source: HostSource): String = text(
-        when (source) {
-            HostSource.SNI -> R.string.capture_source_sni
-            HostSource.DNS -> R.string.capture_source_dns
-            HostSource.HTTP_HOST -> R.string.capture_source_http
-            HostSource.NONE -> R.string.capture_source_none
-        },
-    )
+    /**
+     * 域名是怎么知道的。只有不寻常的两种才有话说: 从域名查询推断的（可能不准），和没加密的网页请求里看到的。
+     *
+     * 建立连接时看到的是最常见的，每一行都写一遍没有信息量，是 null。
+     * 只有地址的那些行也是 null: 它们上面已经有一段说明。
+     */
+    fun source(source: HostSource): String? = when (source) {
+        HostSource.DNS -> text(R.string.capture_source_dns)
+        HostSource.HTTP_HOST -> text(R.string.capture_source_http)
+        HostSource.SNI, HostSource.NONE -> null
+    }
 
     /**
      * 从什么时候到什么时候。同一天的，后一个只写几点几分；写出来一样的（同一分钟）只写一个。
@@ -139,24 +164,24 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
     /** "查看全部 12 条"。 */
     fun showAll(count: Int): String = plural(R.plurals.detail_connections_show_all, count.toLong())
 
+    /** 详情页里一行的标题: 域名；只有地址的写成"198.51.100.7（不知道域名）"。 */
+    fun seenTitle(line: SeenLine): String = seenTitle(line, line.name)
+
+    /** 同 [seenTitle]，名字用 [name] 这个写法（比如加了断行位置的）。 */
+    fun seenTitle(line: SeenLine, name: String): String = if (line.addressOnly) text(R.string.detail_connections_address, name) else name
+
     /**
-     * 详情页里一个域名（或地址）那一行的摘要: 几次连接、收发多少；最近一次是什么时候；是哪次抓包里见到的。
-     * 只有地址的再加一句"不知道域名"。
+     * 详情页里一个域名（或地址）那一行的摘要，两行: 几次连接、收发多少；最近一次是什么时候，在不止一次抓包里见过时接着写见过几次。
+     *
+     * 是哪次抓包不写在这里: 点这一行就去那一次。
      */
-    fun seenSummary(line: SeenLine, today: Long): String {
-        val started = line.lastSessionStartedAt?.let { startedInline(it, today) }
-        return lines(
-            amounts(line.traffic),
+    fun seenSummary(line: SeenLine, today: Long): String = lines(
+        amounts(line.traffic),
+        joined(
             text(R.string.detail_connections_last, whenText.moment(line.lastSeen, today)),
-            when {
-                // 那次会话读不出来时不知道它是什么时候开始的，只说见过几次。
-                started == null -> plural(R.plurals.detail_connections_seen_count, line.sessions.toLong())
-                line.sessions == 1 -> text(R.string.detail_connections_from, started)
-                else -> plural(R.plurals.detail_connections_seen_in, line.sessions.toLong(), started)
-            },
-            if (line.addressOnly) source(HostSource.NONE) else null,
-        )
-    }
+            if (line.sessions > 1) plural(R.plurals.detail_connections_seen_count, line.sessions.toLong()) else null,
+        ),
+    )
 
     private fun amounts(traffic: Traffic): String = joined(
         plural(R.plurals.capture_count_connections, traffic.connections),
@@ -168,12 +193,16 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
     private fun addresses(count: Int): String? = if (count > 0) plural(R.plurals.capture_count_addresses, count.toLong()) else null
 
     companion object {
-        private const val SEPARATOR = " · "
+        /**
+         * 几项并排写时中间的分隔点。点后面是不断行的空格: 一行放不下时点跟着后一项到下一行，不单独挂在行尾。
+         */
+        private const val SEPARATOR = " ·\u00A0"
 
         /**
-         * 域名和地址里没有空格，一行放不下时会从中间随便一处断开。在每个点和冒号后面加一个看不见的断行位置，
-         * 就在点（或冒号）后面断。只用在显示上: 读屏念的文字另外给，不带这些看不见的字符。
+         * 域名、地址和包名里没有空格，一行放不下时会从中间随便一处断开。在每个点、冒号和连字符后面加一个看不见的断行位置，
+         * 就在这些符号后面断（域名里的一段比一行还长时，在连字符后面断，不把一个词拆开）。
+         * 只用在显示上: 读屏念的文字另外给，不带这些看不见的字符。
          */
-        fun breakable(name: String): String = name.replace(".", ".\u200B").replace(":", ":\u200B")
+        fun breakable(name: String): String = name.replace(".", ".\u200B").replace(":", ":\u200B").replace("-", "-\u200B")
     }
 }

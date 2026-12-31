@@ -132,7 +132,10 @@ fetch_result() {
 # ---------------------------------------------------------------- VPN 探针
 
 # vpn_is_up: 探针的虚拟网卡现在在不在（只读: 看网卡的地址）。
+# 只在模拟器上用: 真机上能运行的命令有一张白名单，里面没有 ip。
+# 真机上 VPN 断没断开看探针自己写的结果（它写结果之前先断开，并把断开的原因记在里面）。
 vpn_is_up() {
+  [ "$TARGET" = "emulator" ] || return 1
   "$ADB" -s "$SERIAL" shell ip -o addr show 2>/dev/null | grep -q "inet ${VPN_TUN_ADDRESS}/"
 }
 
@@ -191,7 +194,9 @@ vpn_run() {
     fi
   fi
   fetch_result "files/probe-${label}.json" "$OUT_DIR/${label}.json" "$limit" || return 1
-  if wait_vpn gone 15; then
+  if [ "$TARGET" != "emulator" ]; then
+    echo "探针已经写出结果（它先断开 VPN 再写结果）。"
+  elif wait_vpn gone 15; then
     echo "VPN 已断开。"
   else
     echo "停下: 结果写完以后 VPN 还连着。" >&2

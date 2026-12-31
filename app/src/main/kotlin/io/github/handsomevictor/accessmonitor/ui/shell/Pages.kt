@@ -54,6 +54,7 @@ import io.github.handsomevictor.accessmonitor.ui.capture.CaptureActions
 import io.github.handsomevictor.accessmonitor.ui.capture.CaptureScreen
 import io.github.handsomevictor.accessmonitor.ui.capture.CaptureViewModel
 import io.github.handsomevictor.accessmonitor.ui.capture.SessionActions
+import io.github.handsomevictor.accessmonitor.ui.capture.SessionExpansion
 import io.github.handsomevictor.accessmonitor.ui.capture.SessionScreen
 import io.github.handsomevictor.accessmonitor.ui.capture.SessionUiState
 import io.github.handsomevictor.accessmonitor.ui.components.Banner
@@ -199,7 +200,7 @@ fun FeedPage(viewModel: FeedViewModel, nav: ShellNav) {
 @Composable
 fun CapturePage(viewModel: CaptureViewModel, nav: ShellNav) {
     val state by viewModel.history.collectAsStateWithLifecycle()
-    val actions = remember(nav) { CaptureActions(onOpenSession = nav.openSession) }
+    val actions = remember(nav) { CaptureActions(onOpenSession = { id -> nav.openSession(id, null) }) }
     CaptureScreen(state = state, actions = actions)
 }
 
@@ -208,9 +209,11 @@ fun CapturePage(viewModel: CaptureViewModel, nav: ShellNav) {
  *
  * ViewModel 整个 App 只有一个，所以它手里可能还是上一次看的那次抓包: 不是 [sessionId] 的就先当成"还在加载"。
  * 删除以后回到上一页: 这一次已经没有内容可看了。
+ *
+ * @param focusApp 打开时把这个应用（包名）展开并滚到它那里。null 是全部收着，从最上面看起。
  */
 @Composable
-fun CaptureSessionPage(viewModel: CaptureViewModel, sessionId: Long, nav: ShellNav) {
+fun CaptureSessionPage(viewModel: CaptureViewModel, sessionId: Long, focusApp: String?, nav: ShellNav) {
     LaunchedEffect(viewModel, sessionId) { viewModel.showSession(sessionId) }
     val current by viewModel.session.collectAsStateWithLifecycle()
     val state = if (current.sessionId == sessionId) current else SessionUiState(sessionId = sessionId)
@@ -224,7 +227,8 @@ fun CaptureSessionPage(viewModel: CaptureViewModel, sessionId: Long, nav: ShellN
             },
         )
     }
-    SessionScreen(state = state, actions = actions)
+    val initial = remember(focusApp) { if (focusApp == null) SessionExpansion() else SessionExpansion(apps = setOf(focusApp), focus = focusApp) }
+    SessionScreen(state = state, actions = actions, initial = initial)
 }
 
 /**
@@ -238,7 +242,7 @@ fun AppDetailPage(viewModel: AppDetailViewModel, packageName: String, nav: Shell
     val current by viewModel.state.collectAsStateWithLifecycle()
     val state = if (current.packageName == packageName) current else AppDetailUiState(packageName = packageName)
     val context = LocalContext.current
-    val actions = remember(viewModel, nav, context) {
+    val actions = remember(viewModel, nav, context, packageName) {
         DetailActions(
             onBack = nav.back,
             onSetUpAccess = { nav.openOnboarding(OnboardingStep.ACCESS) },
@@ -251,7 +255,8 @@ fun AppDetailPage(viewModel: AppDetailViewModel, packageName: String, nav: Shell
             onSetTrusted = viewModel::setTrusted,
             onLoadComponents = viewModel::loadComponents,
             onOpenSettings = { name -> openAppSettings(context, name) },
-            onOpenSession = nav.openSession,
+            // 进去以后把这个应用展开并滚到它那里: 点的是它的一条连接，不该落在一个全部收着的页面上。
+            onOpenSession = { id -> nav.openSession(id, packageName) },
         )
     }
     AppDetailScreen(state = state, actions = actions)

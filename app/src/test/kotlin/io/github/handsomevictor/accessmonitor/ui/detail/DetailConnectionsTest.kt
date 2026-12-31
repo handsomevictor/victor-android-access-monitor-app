@@ -97,6 +97,9 @@ class DetailConnectionsTest {
 
     private fun row(name: String) = hasTestTag(TestTags.DETAIL_CONNECTION) and says(name, exact = true)
 
+    /** 只有地址、不知道域名的那一行。 */
+    private fun address(name: String) = row("$name (domain name unknown)")
+
     private fun indexOf(key: String): Int = list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key)
 
     private fun SemanticsNodeInteraction.spokenTexts(): List<String> = spoken(fetchSemanticsNode().config)
@@ -109,7 +112,7 @@ class DetailConnectionsTest {
         // 最近连过的在前。
         val shown = listOf("api.example.net", "198.51.100.7", "example.com", "198.51.100.8", "cdn.example.org")
         val order = shown.map { name ->
-            scrollTo(row(name)).assertIsDisplayed()
+            scrollTo(if (name[0].isDigit()) address(name) else row(name)).assertIsDisplayed()
             indexOf("connection:${if (name[0].isDigit()) "a" else "h"}:$name")
         }
         assertEquals(order.sorted(), order)
@@ -124,32 +127,40 @@ class DetailConnectionsTest {
     }
 
     @Test
-    fun `每一行读成一句 - 域名、几次连接、收发多少、最近一次、是哪次抓包里见到的`() {
+    fun `每一行读成一句 - 域名，下面两行；几次连接、收发多少；最近一次、在几次抓包里见过`() {
         show(initial = DetailExpansion(connections = true))
+        // 只在一次抓包里见过的: 不写见过几次，也不写是哪一次（点进去就是那一次）。
         assertEquals(
             listOf(
                 "api.example.net",
-                "3 connections · 300 KB sent, 150 KB received\nLast seen today at 10:29 AM\nFrom the capture that started today at 10:00 AM",
-                "api.example.net\n3 connections · 300 KB sent, 150 KB received\nLast seen today at 10:29 AM\nFrom the capture that started today at 10:00 AM",
+                "3 connections · 300 KB sent, 150 KB received\nLast seen today at 10:29 AM",
+                "api.example.net\n3 connections · 300 KB sent, 150 KB received\nLast seen today at 10:29 AM",
             ),
             scrollTo(row("api.example.net")).spokenTexts(),
         )
-        // 两次抓包里都见过的合成一行: 数是加起来的，写明见过几次、最近是哪一次。
+        // 两次抓包里都见过的合成一行: 数是加起来的，接着写见过几次。
         assertEquals(
-            "24 connections · 172 KB sent, 3.4 MB received\nLast seen today at 10:25 AM\n" +
-                "Seen in 2 captures, most recently the one that started today at 10:00 AM",
+            "24 connections · 172 KB sent, 3.4 MB received\nLast seen today at 10:25 AM · Seen in 2 captures",
             scrollTo(row("example.com")).spokenTexts()[1],
         )
-        // 不知道域名的写明只有地址。
+        // 不知道域名的: 写在标题里，不另起一行。
         assertEquals(
-            "7 connections · 8.1 KB sent, 12 KB received\nLast seen today at 10:29 AM\n" +
-                "Seen in 2 captures, most recently the one that started today at 10:00 AM\nDomain name unknown, address only",
-            scrollTo(row("198.51.100.7")).spokenTexts()[1],
+            listOf(
+                "198.51.100.7 (domain name unknown)",
+                "7 connections · 8.1 KB sent, 12 KB received\nLast seen today at 10:29 AM · Seen in 2 captures",
+                "198.51.100.7 (domain name unknown)\n7 connections · 8.1 KB sent, 12 KB received\nLast seen today at 10:29 AM · Seen in 2 captures",
+            ),
+            scrollTo(address("198.51.100.7")).spokenTexts(),
         )
         assertEquals(
-            "1 connection · 900 B sent, 1.5 KB received\nLast seen yesterday at 9:02 AM\nFrom the capture that started yesterday at 9:00 AM",
+            "1 connection · 900 B sent, 1.5 KB received\nLast seen yesterday at 9:02 AM",
             scrollTo(row("login.example.org")).spokenTexts()[1],
         )
+        // 每一行的摘要最多两行；是哪次抓包不写在行里。
+        for (node in composeRule.onAllNodesWithTag(TestTags.DETAIL_CONNECTION).fetchSemanticsNodes()) {
+            assertEquals(2, spoken(node.config)[1].lines().size)
+        }
+        nowhere(says("the capture that started"))
     }
 
     @Test
@@ -188,12 +199,12 @@ class DetailConnectionsTest {
     }
 
     @Test
-    fun `那次抓包读不出来 - 只写见过几次，这一行不能点`() {
+    fun `那次抓包读不出来 - 写的内容一样，这一行不能点`() {
         show(CaptureViews.connectionsOf(CaptureSamples.CHAT, CaptureSamples.flows, sessions = emptyList()))
         val node = scrollTo(row("example.com"))
-        assertEquals("24 connections · 172 KB sent, 3.4 MB received\nLast seen today at 10:25 AM\nSeen in 2 captures", node.spokenTexts()[1])
+        assertEquals("24 connections · 172 KB sent, 3.4 MB received\nLast seen today at 10:25 AM · Seen in 2 captures", node.spokenTexts()[1])
         assertEquals(
-            "3 connections · 300 KB sent, 150 KB received\nLast seen today at 10:29 AM\nSeen in 1 capture",
+            "3 connections · 300 KB sent, 150 KB received\nLast seen today at 10:29 AM",
             scrollTo(row("api.example.net")).spokenTexts()[1],
         )
         composeRule.onAllNodes(hasTestTag(TestTags.DETAIL_CONNECTION) and hasClickAction()).fetchSemanticsNodes().let { assertEquals(emptyList<Any>(), it) }
@@ -226,14 +237,17 @@ class DetailConnectionsTest {
         scrollTo(says("连接记录", exact = true) and isHeading()).assertIsDisplayed()
         scrollTo(says("在 2 次抓包里记到的连接，最近连过的在前。", exact = true)).assertIsDisplayed()
         assertEquals(
-            "24 次连接 · 发出 172 KB，收到 3.4 MB\n最近一次：今天 10:25\n在 2 次抓包里见过，最近的那次是 今天 10:00 开始的",
+            "24 次连接 · 发出 172 KB，收到 3.4 MB\n最近一次：今天 10:25 · 在 2 次抓包里见过",
             scrollTo(row("example.com")).spokenTexts()[1],
         )
         assertEquals(
-            "3 次连接 · 发出 300 KB，收到 150 KB\n最近一次：今天 10:29\n来自 今天 10:00 开始的那次抓包",
+            "3 次连接 · 发出 300 KB，收到 150 KB\n最近一次：今天 10:29",
             scrollTo(row("api.example.net")).spokenTexts()[1],
         )
-        assertTrue(scrollTo(row("198.51.100.7")).spokenTexts()[1].endsWith("\n不知道域名，只有地址"))
+        assertEquals(
+            "7 次连接 · 发出 8.1 KB，收到 12 KB\n最近一次：今天 10:29 · 在 2 次抓包里见过",
+            scrollTo(row("198.51.100.7（不知道域名）")).spokenTexts()[1],
+        )
         scrollTo(hasTestTag(TestTags.DETAIL_CONNECTIONS_MORE)).assert(says("查看全部 6 条", exact = true))
         scrollTo(says("这里只有抓包期间记到的连接，不是这个应用的全部连接。", exact = true)).assertIsDisplayed()
     }

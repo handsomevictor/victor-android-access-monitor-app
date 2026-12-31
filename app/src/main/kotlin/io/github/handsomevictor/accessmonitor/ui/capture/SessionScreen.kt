@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -51,7 +52,7 @@ import io.github.handsomevictor.accessmonitor.core.capture.ConnectionLine
 import io.github.handsomevictor.accessmonitor.core.capture.Endpoint
 import io.github.handsomevictor.accessmonitor.core.capture.SessionLine
 import io.github.handsomevictor.accessmonitor.ui.TestTags
-import io.github.handsomevictor.accessmonitor.ui.components.EmptyState
+import io.github.handsomevictor.accessmonitor.ui.components.EmptyPage
 import io.github.handsomevictor.accessmonitor.ui.components.GroupBox
 import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
 import io.github.handsomevictor.accessmonitor.ui.components.ListRow
@@ -63,6 +64,7 @@ import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIconImage
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
+import io.github.handsomevictor.accessmonitor.ui.theme.monospace
 import io.github.handsomevictor.accessmonitor.ui.theme.tabularNumbers
 
 /** 抓包结果页上用户能做的事。 */
@@ -78,17 +80,20 @@ class SessionActions(
 )
 
 /**
- * 页面刚打开时哪些地方是展开的。平时都收着；截图测试用它直接拍展开的样子。
+ * 页面刚打开时哪些地方是展开的、停在哪。从抓包页进来时都收着，从最上面看起；
+ * 从一个应用的详情页进来时那个应用展开着，列表停在它那里。截图测试也用它直接拍展开的样子。
  *
  * @param apps 展开的应用（包名）。"认不出是哪个应用"的那一组用 [UNKNOWN_APP]。
  * @param lines 展开的域名或地址，写法见 [lineKey]。
  * @param deleting 删除的确认框开着。
+ * @param focus 打开时把这个应用（写法同 [apps]）那一行滚到列表的最上面。这次抓包里没有它时不滚。
  */
 @Immutable
 data class SessionExpansion(
     val apps: Set<String> = emptySet(),
     val lines: Set<String> = emptySet(),
     val deleting: Boolean = false,
+    val focus: String? = null,
 ) {
     companion object {
         /** "认不出是哪个应用"那一组的名字。包名不会是空的，所以不会和真的应用撞上。 */
@@ -107,7 +112,7 @@ data class SessionExpansion(
  * - 列表可能有几百行: 每个应用、每个域名、每个地址各是列表里的一项，只画屏幕上看得到的。
  * - 只显示和删除这一次的记录，别的什么都不改。
  *
- * @param initial 刚打开时哪些地方是展开的。只给截图测试用。
+ * @param initial 刚打开时哪些地方是展开的、停在哪。
  */
 @Composable
 fun SessionScreen(state: SessionUiState, actions: SessionActions, initial: SessionExpansion = SessionExpansion()) {
@@ -128,7 +133,12 @@ fun SessionScreen(state: SessionUiState, actions: SessionActions, initial: Sessi
     ) { padding ->
         when {
             state.loading -> SkeletonList(modifier = Modifier.padding(padding))
-            session == null -> EmptyState(text = stringResource(R.string.session_missing), modifier = Modifier.padding(padding))
+            session == null -> EmptyPage(
+                icon = AppIcons.Capture,
+                title = stringResource(R.string.session_missing_title),
+                text = stringResource(R.string.session_missing),
+                modifier = Modifier.padding(padding),
+            )
             else -> SessionList(state = state, session = session, actions = actions, initial = initial, padding = padding)
         }
     }
@@ -161,12 +171,24 @@ private fun SessionList(state: SessionUiState, session: SessionLine, actions: Se
     val text = remember(resources) { CaptureText(resources) }
     val openApps = rememberOpenKeys(initial.apps)
     val openLines = rememberOpenKeys(initial.lines)
-    LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.SESSION_LIST), contentPadding = padding) {
+    val listState = rememberLazyListState()
+    // 只在刚打开时滚一次: 转屏、从别的页面回来以后，列表停在用户自己滚到的地方。
+    var focused by rememberSaveable { mutableStateOf(initial.focus == null) }
+    if (!focused) {
+        LaunchedEffect(Unit) {
+            val index = initial.focus?.let { appRowIndex(it, state.apps, openApps.value, openLines.value) } ?: NOT_LISTED
+            if (index != NOT_LISTED) listState.scrollToItem(index)
+            focused = true
+        }
+    }
+    LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.SESSION_LIST), state = listState, contentPadding = padding) {
         item(key = "overview", contentType = "overview") { Overview(session = session, today = state.today, text = text) }
 
         // 一条连接都没有记到时，概况里已经写明了，下面不再放"按应用看"。
+        // 这里在应用前面放了几项，要和 ITEMS_ABOVE_APPS 对得上。
         if (state.apps.isNotEmpty()) {
             item(key = "h-apps", contentType = "heading") { SectionTitle(stringResource(R.string.session_apps_title)) }
+            item(key = "apps-note", contentType = "note") { Note(stringResource(R.string.session_apps_note)) }
             for (app in state.apps) {
                 val appKey = app.packageName ?: SessionExpansion.UNKNOWN_APP
                 val open = appKey in openApps.value
@@ -198,6 +220,26 @@ private fun SessionList(state: SessionUiState, session: SessionLine, actions: Se
     }
 }
 
+/** 列表里排在第一个应用前面的有几项: 概况、"按应用看"的标题、它下面的说明。 */
+private const val ITEMS_ABOVE_APPS = 3
+
+private const val NOT_LISTED = -1
+
+/**
+ * [target] 这个应用（写法同 [SessionExpansion.apps]）那一行是列表里的第几项。这次抓包里没有它时是 [NOT_LISTED]。
+ *
+ * 排在它前面的应用里展开着的，下面的每一块也各占一项。
+ */
+private fun appRowIndex(target: String, apps: List<SessionAppUi>, openApps: Set<String>, openLines: Set<String>): Int {
+    var index = ITEMS_ABOVE_APPS
+    for (app in apps) {
+        val key = app.packageName ?: SessionExpansion.UNKNOWN_APP
+        if (key == target) return index
+        index += 1 + if (key in openApps) pieces(app, openLines).size else 0
+    }
+    return NOT_LISTED
+}
+
 /** 一个应用展开以后，它下面从上到下的每一块。 */
 private sealed interface Piece {
     /** 在列表里的固定名字。 */
@@ -223,8 +265,13 @@ private sealed interface Piece {
         override val key: String get() = "line:$id"
     }
 
-    /** 展开一个域名以后，它连过的一个具体地址。 */
-    data class Target(val lineId: String, val endpoint: Endpoint) : Piece {
+    /**
+     * 展开一个域名（或一个地址）以后，它连过的一个具体地址。
+     *
+     * @param first 是这一行下面的第一个: 它上面写一句"这是技术信息"。
+     * @param addressOnly 展开的那一行是一个不知道域名的地址。
+     */
+    data class Target(val lineId: String, val endpoint: Endpoint, val first: Boolean, val addressOnly: Boolean) : Piece {
         override val key: String get() = "target:$lineId|${endpoint.address}|${endpoint.port}|${endpoint.protocol}"
     }
 }
@@ -240,7 +287,7 @@ private fun pieces(app: SessionAppUi, openLines: Set<String>): List<Piece> {
             val id = SessionExpansion.lineKey(packageName, line.name, addressOnly)
             val open = id in openLines
             pieces += Piece.Line(id, line, open)
-            if (open) line.endpoints.mapTo(pieces) { Piece.Target(id, it) }
+            if (open) line.endpoints.mapIndexedTo(pieces) { index, endpoint -> Piece.Target(id, endpoint, first = index == 0, addressOnly) }
         }
     }
     add(app.group.hosts, addressOnly = false)
@@ -295,7 +342,7 @@ private fun LazyListScope.appPieces(
                 }
             }
             is Piece.Line -> LineRow(piece = piece, position = position, today = today, text = text, onToggle = onToggleLine)
-            is Piece.Target -> TargetRow(endpoint = piece.endpoint, position = position, today = today, text = text)
+            is Piece.Target -> TargetRow(piece = piece, position = position, today = today, text = text)
         }
     }
 }
@@ -334,16 +381,33 @@ private fun Fact(label: String, value: String) {
     }
 }
 
-/** 一个应用: 图标、名称、连了几个域名和多少流量。点一下展开或收起。每个应用自己是一张卡片。 */
+/**
+ * 一个应用: 图标、名称、连了几个域名和多少流量。点一下展开或收起。每个应用自己是一张卡片。
+ *
+ * 应用列表里查不到名称的（比如已经卸载）: 标题写包名，用等宽字，下面先写一行"查不到名称"。
+ */
 @Composable
 private fun AppRow(app: SessionAppUi, open: Boolean, text: CaptureText, onToggle: () -> Unit) {
     val state = stringResource(if (open) R.string.detail_state_expanded else R.string.detail_state_collapsed)
     val packageName = app.packageName
+    val name = app.name
+    val unnamed = packageName != null && name == null
+    val summary = remember(app.group, unnamed, text) { text.groupSummary(app.group, unnamed) }
     ListRow(
-        title = app.name ?: stringResource(R.string.capture_unknown_app),
+        title = when {
+            packageName == null -> stringResource(R.string.capture_unknown_app)
+            name != null -> name
+            // 包名里没有空格，一行放不下时在点后面断。
+            else -> remember(packageName) { CaptureText.breakable(packageName) }
+        },
+        titleStyle = if (unnamed) MaterialTheme.typography.bodyLarge.monospace() else MaterialTheme.typography.bodyLarge,
         position = if (open) GroupPosition.FIRST else GroupPosition.ONLY,
-        modifier = Modifier.padding(top = Spacing.s).testTag(TestTags.SESSION_APP).semantics { stateDescription = state },
-        summary = remember(app.group, text) { text.groupSummary(app.group) },
+        modifier = Modifier.padding(top = Spacing.s).testTag(TestTags.SESSION_APP).semantics {
+            stateDescription = state
+            // 显示的包名里加了看不见的断行位置，读屏念原来的包名。
+            if (unnamed) contentDescription = "$packageName\n$summary"
+        },
+        summary = summary,
         leading = {
             if (packageName != null) AppIconImage(packageName, app.versionCode, Modifier.size(RowIconSize)) else UnknownAppIcon()
         },
@@ -386,12 +450,25 @@ private fun LineRow(piece: Piece.Line, position: GroupPosition, today: Long, tex
     )
 }
 
-/** 一个具体的地址: 地址、端口、协议，下面是几次连接、收发多少、什么时候。比上面的域名往里缩一格。 */
+/**
+ * 一个具体的地址: 地址、端口、协议，下面是几次连接、收发多少、什么时候。比上面的域名往里缩一格。
+ *
+ * 第一个地址上面有一行小字，写明下面这些是技术信息。它不并进地址那一句里: 读屏时单独念一次，不跟着每个地址重复。
+ */
 @Composable
-private fun TargetRow(endpoint: Endpoint, position: GroupPosition, today: Long, text: CaptureText) {
+private fun TargetRow(piece: Piece.Target, position: GroupPosition, today: Long, text: CaptureText) {
+    val endpoint = piece.endpoint
     val title = remember(endpoint, text) { text.endpointTitle(endpoint) }
     val summary = remember(endpoint, today, text) { text.endpointSummary(endpoint, today) }
     GroupBox(position = position) {
+        if (piece.first) {
+            Text(
+                stringResource(if (piece.addressOnly) R.string.session_endpoints_note_address else R.string.session_endpoints_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = Spacing.xxl, top = Spacing.m, end = Spacing.l),
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()

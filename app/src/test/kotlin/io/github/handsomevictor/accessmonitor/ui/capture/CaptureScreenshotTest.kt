@@ -156,6 +156,39 @@ class CaptureScreenshotTest {
         top = hasTestTag(TestTags.SESSION_LINE) and says("api.example.net", exact = true),
     )
 
+    /** 很长的域名和写全的 IPv6 地址都展开着: 看它们放不下一行时在哪里断开。 */
+    private val longExpanded = SessionExpansion(
+        apps = setOf(CaptureSamples.CHAT),
+        lines = setOf(
+            SessionExpansion.lineKey(CaptureSamples.CHAT, CaptureSamples.LONG_HOST),
+            SessionExpansion.lineKey(CaptureSamples.CHAT, CaptureSamples.LONG_ADDRESS, addressOnly = true),
+        ),
+    )
+
+    private fun lineNamed(name: String) = hasTestTag(TestTags.SESSION_LINE) and says(name, exact = true)
+
+    /** 从很长的域名那一行拍起: 域名，和它下面写全的地址。 */
+    @Test
+    @Config(fontScale = 2.0f)
+    fun long_light_en_font200() = session(
+        "session_long_light_en_font200",
+        dark = false,
+        state = CaptureSamples.longNames(),
+        initial = longExpanded,
+        top = lineNamed(CaptureSamples.LONG_HOST),
+    )
+
+    /** 从不知道域名的那个地址拍起: 标题就是写全的地址。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun long_dark_zh_font200() = session(
+        "session_long_dark_zh_font200",
+        dark = true,
+        state = CaptureSamples.longNames(),
+        initial = longExpanded,
+        top = lineNamed(CaptureSamples.LONG_ADDRESS),
+    )
+
     /** 最下面的说明: 抓包看得到什么、看不到什么。 */
     @Test
     @Config(qualifiers = "+zh-rCN")

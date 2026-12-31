@@ -11,7 +11,7 @@ import org.junit.Test
 class NavigatorTest {
 
     private val everyRoute = Route.tabs +
-        listOf(Route.Settings, Route.Diagnostics, Route.TrustList, Route.About, Route.Update, Route.AppDetail("com.example.app"), Route.CaptureSession(7), Route.Onboarding(), Route.Onboarding(2))
+        listOf(Route.Settings, Route.Diagnostics, Route.TrustList, Route.About, Route.Update, Route.AppDetail("com.example.app"), Route.CaptureSession(7), Route.CaptureSession(7, "com.example.app"), Route.CaptureSession(8, "com.example.app"), Route.Onboarding(), Route.Onboarding(2))
 
     @Test
     fun `每个页面存下来再读回来还是它`() {
@@ -21,7 +21,7 @@ class NavigatorTest {
 
     @Test
     fun `读不懂的写法返回 null`() {
-        for (text in listOf("", "nope", "app:", "Overview", "apps ", "onboarding:", "onboarding:x", "onboarding:-1", "onboarding", "session:", "session:x", "session")) {
+        for (text in listOf("", "nope", "app:", "Overview", "apps ", "onboarding:", "onboarding:x", "onboarding:-1", "onboarding", "session:", "session:x", "session", "session:7:", "session::com.example.app", "session:x:com.example.app")) {
             assertNull(text, Route.decode(text))
         }
     }

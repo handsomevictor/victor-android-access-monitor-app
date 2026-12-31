@@ -43,7 +43,10 @@ data class CaptureUiState(
 /** 抓包结果页里的一个应用，和它在这次抓包里的连接。 */
 @Immutable
 data class SessionAppUi(
-    /** 显示用的名称。应用列表里查不到名称时是包名；"认不出是哪个应用"的那一组是 null。 */
+    /**
+     * 应用列表里的名称。查不到时是 null（已经卸载的、应用列表里还没有的；"认不出是哪个应用"的那一组也是）:
+     * 页面上写包名，并写明查不到名称。
+     */
     val name: String?,
     val versionCode: Long,
     val group: AppGroup,
@@ -113,8 +116,7 @@ class CaptureViewModel(
                     apps = result.apps.map { group ->
                         val record = group.packageName?.let(installed::get)
                         SessionAppUi(
-                            // 已经卸载的、应用列表里还没有的，查不到名称: 写包名。
-                            name = group.packageName?.let { record?.label?.ifBlank { it } ?: it },
+                            name = record?.label?.ifBlank { null },
                             versionCode = record?.versionCode ?: 0,
                             group = group,
                         )

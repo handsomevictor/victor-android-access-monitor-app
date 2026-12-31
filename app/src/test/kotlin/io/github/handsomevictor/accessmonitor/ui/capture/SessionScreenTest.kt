@@ -2,6 +2,7 @@ package io.github.handsomevictor.accessmonitor.ui.capture
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
@@ -15,13 +16,17 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -31,6 +36,7 @@ import java.util.TimeZone
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -139,7 +145,7 @@ class SessionScreenTest {
         show(CaptureSamples.session(CaptureSamples.UNFINISHED))
         val inOverview = hasAnyAncestor(hasTestTag(TestTags.SESSION_OVERVIEW))
         assertEquals(
-            listOf("Duration", "Not known. This capture didn't end normally."),
+            listOf("Duration", "Not known. This capture was cut off before it could finish, so the record may be incomplete."),
             composeRule.onNode(says("Duration", exact = true) and inOverview).spokenTexts(),
         )
         assertEquals(listOf("Apps captured", "2 selected apps"), composeRule.onNode(says("Apps captured", exact = true) and inOverview).spokenTexts())
@@ -151,7 +157,11 @@ class SessionScreenTest {
         show(CaptureSamples.session(CaptureSamples.EMPTY))
         val inOverview = hasAnyAncestor(hasTestTag(TestTags.SESSION_OVERVIEW))
         assertEquals(
-            listOf("What was recorded", "No connections were recorded in this capture."),
+            listOf(
+                "What was recorded",
+                "No connections were recorded in this capture. Either the captured apps didn't go online during this time, " +
+                    "or their connections are ones a capture can't see (see below).",
+            ),
             composeRule.onNode(says("What was recorded", exact = true) and inOverview).spokenTexts(),
         )
         // 流量那一项只会是三个零: 不放。
@@ -162,9 +172,16 @@ class SessionScreenTest {
     }
 
     @Test
-    fun `库里没有这一次 - 写明找不到，没有删除按钮；还在读时不这么写`() {
+    fun `库里没有这一次 - 整页的空状态写明找不到，没有删除按钮`() {
         show(SessionUiState(sessionId = 9, loading = false))
-        composeRule.onNode(says("This capture's record can't be found. It may have been deleted.", exact = true)).assertIsDisplayed()
+        val title = composeRule.onNode(says("This capture's record can't be found", exact = true) and isHeading())
+        title.assertIsDisplayed()
+        composeRule.onNode(says("It may have been deleted.", exact = true)).assertIsDisplayed()
+        // 放在页面中间偏上，不是贴着顶栏的一行小字。
+        val bar = composeRule.onNodeWithTag(TestTags.TOP_BAR).fetchSemanticsNode().boundsInRoot.bottom
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.height
+        val top = title.fetchSemanticsNode().boundsInRoot.top
+        assertTrue("标题在 $top，顶栏到 $bar，页面高 $root", top > bar + root * 0.15f && top < root * 0.6f)
         composeRule.onAllNodesWithTag(TestTags.SESSION_DELETE).assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Back").performClick()
         assertEquals(listOf("back"), events)
@@ -183,11 +200,13 @@ class SessionScreenTest {
     fun `按应用分组 - 流量多的在前，认不出的在最后；一开始都收着`() {
         show()
         composeRule.onNode(says("By app", exact = true) and isHeading()).assertIsDisplayed()
+        val unnamed = "Name not found. The app may have been uninstalled.\n1 domain name\nData: 1.2 KB"
         val expected = listOf(
-            listOf("Example Maps", "2 domain names · 9.1 MB"),
-            listOf("Example Chat", "3 domain names · 2 addresses without a domain name · 8.9 MB"),
-            listOf("com.example.old", "1 domain name · 1.2 KB"),
-            listOf("App not identified", "1 domain name · 1 address without a domain name · 5.2 KB"),
+            listOf("Example Maps", "2 domain names\nData: 9.1 MB"),
+            listOf("Example Chat", "3 domain names · 2 addresses without a domain name\nData: 8.9 MB"),
+            // 查不到名称的: 标题是包名，先写一行说明；读屏念不带断行位置的包名。
+            listOf("com.example.old", unnamed, "com.example.old\n$unnamed"),
+            listOf("App not identified", "1 domain name · 1 address without a domain name\nData: 5.2 KB"),
         )
         val tops = expected.map { texts ->
             val node = scrollTo(app(texts[0]))
@@ -199,6 +218,46 @@ class SessionScreenTest {
         assertEquals("从上到下的顺序", tops.sorted(), tops)
         nowhere(hasTestTag(TestTags.SESSION_LINE))
         nowhere(says("See this app's details"))
+    }
+
+    @Test
+    fun `按应用看的标题下面 - 一段话说明这些是什么、怎么排的、连到好几个服务器是常事`() {
+        show()
+        val note = scrollTo(says("These are the servers each app connected to during the capture, largest data use first."))
+        note.assertIsDisplayed()
+        note.assert(says("A domain name is a server's name (such as example.com) and often shows which company runs it."))
+        note.assert(says("It is normal for one app to connect to several servers"))
+        val index = { key: String -> list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key) }
+        assertEquals(index("h-apps") + 1, index("apps-note"))
+        assertEquals(index("apps-note") + 1, index("app:" + CaptureSamples.MAPS))
+    }
+
+    @Test
+    fun `一条连接都没有记到 - 没有那段说明`() {
+        show(CaptureSamples.session(CaptureSamples.EMPTY))
+        nowhere(says("These are the servers"))
+    }
+
+    /** 写着 [text] 的那段文字用的是什么字体。 */
+    private fun fontOf(text: String): FontFamily? {
+        val matcher = SemanticsMatcher("文字是 '$text'") { node ->
+            SemanticsActions.GetTextLayoutResult in node.config && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.plain() == text }
+        }
+        val results = ArrayList<TextLayoutResult>()
+        val action = composeRule.onNode(matcher, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        assertTrue(action?.invoke(results) == true)
+        return results.single().layoutInput.style.fontFamily
+    }
+
+    @Test
+    fun `查不到名称的应用 - 包名用等宽字，放不下时在点后面断；查得到名称的不是等宽字`() {
+        show()
+        val row = scrollTo(app("com.example.old"))
+        assertEquals(FontFamily.Monospace, fontOf("com.example.old"))
+        val shown = row.fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        assertEquals("com.\u200Bexample.\u200Bold", shown)
+        scrollTo(app("Example Chat")).assertIsDisplayed()
+        assertNotEquals(FontFamily.Monospace, fontOf("Example Chat"))
     }
 
     private fun keyOf(name: String): String = when (name) {
@@ -217,21 +276,25 @@ class SessionScreenTest {
 
         assertEquals(
             listOf(
+                // 域名是建立连接时看到的: 最常见，不另外写一行。
                 "cdn.example.org",
-                "2 connections · 10 KB sent, 5.0 MB received\nToday at 10:05 AM to 10:06 AM\nDomain name seen when the connection was set up",
-                "cdn.example.org\n2 connections · 10 KB sent, 5.0 MB received\nToday at 10:05 AM to 10:06 AM\nDomain name seen when the connection was set up",
+                "2 connections · 10 KB sent, 5.0 MB received\nToday at 10:05 AM to 10:06 AM",
+                "cdn.example.org\n2 connections · 10 KB sent, 5.0 MB received\nToday at 10:05 AM to 10:06 AM",
             ),
             scrollTo(line("cdn.example.org")).spokenTexts(),
         )
         // 同一个域名的三个地址和端口合成一行: 次数和字节数是加起来的，时间从最早到最晚。
         assertEquals(
-            "20 connections · 162 KB sent, 3.2 MB received\nToday at 10:01 AM to 10:25 AM\nDomain name seen when the connection was set up",
+            "20 connections · 162 KB sent, 3.2 MB received\nToday at 10:01 AM to 10:25 AM",
             scrollTo(line("example.com")).spokenTexts()[1],
         )
+        // 推断出来的域名: 写明是推断的，可能不准。
         assertEquals(
-            "3 connections · 300 KB sent, 150 KB received\nToday at 10:01 AM to 10:29 AM\nDomain name inferred from name lookups during the capture",
+            "3 connections · 300 KB sent, 150 KB received\nToday at 10:01 AM to 10:29 AM\n" +
+                "Domain name inferred from name lookups during the capture, so it may be wrong",
             scrollTo(line("api.example.net")).spokenTexts()[1],
         )
+        nowhere(says("seen when the connection was set up"))
         val order = listOf("cdn.example.org", "example.com", "api.example.net").map { name ->
             list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey]("line:" + SessionExpansion.lineKey(CaptureSamples.CHAT, name))
         }
@@ -269,6 +332,15 @@ class SessionScreenTest {
             "192.0.2.10, port 80 (TCP)\n1 connection · 2.0 KB sent, 30 KB received\nToday at 10:03 AM",
         )
         for (endpoint in endpoints) scrollTo(hasTestTag(TestTags.SESSION_ENDPOINT) and says(endpoint, exact = true)).assertIsDisplayed()
+        // 第一个地址上面写明这些是技术信息: 只写一次，不并进地址那一句里。
+        val note = says("Technical details: the exact addresses behind this name", exact = true)
+        scrollTo(note).assertIsDisplayed()
+        composeRule.onAllNodes(note).assertCountEquals(1)
+        composeRule.onAllNodes(hasTestTag(TestTags.SESSION_ENDPOINT) and says("Technical details")).assertCountEquals(0)
+        val index = { key: String -> list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key) }
+        val lineKey = SessionExpansion.lineKey(CaptureSamples.CHAT, "example.com")
+        assertEquals(index("line:$lineKey") + 1, index("target:$lineKey|192.0.2.10|443|TCP"))
+        assertTrue(composeRule.onNode(note).fetchSemanticsNode().boundsInRoot.bottom <= composeRule.onNode(says(endpoints[0], exact = true)).fetchSemanticsNode().boundsInRoot.top)
         // 别的域名没有跟着展开。
         nowhere(says("203.0.113.20, port 443 (TCP)"))
 
@@ -293,6 +365,9 @@ class SessionScreenTest {
         scrollTo(line("198.51.100.8")).performClick()
         composeRule.waitForIdle()
         scrollTo(hasTestTag(TestTags.SESSION_ENDPOINT) and says("198.51.100.8, port 443 (TCP)")).assertIsDisplayed()
+        // 展开的是一个地址: 说的是端口，不说"这个域名背后"。
+        scrollTo(says("Technical details: the ports used at this address", exact = true)).assertIsDisplayed()
+        nowhere(says("behind this name"))
         // 说明排在有域名的行后面、只有地址的行前面。
         val index = { key: String -> list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key) }
         val note = index("addresses-note:" + CaptureSamples.CHAT)
@@ -319,7 +394,7 @@ class SessionScreenTest {
     }
 
     @Test
-    fun `应用列表里没有的应用 - 写包名，照样能展开、能去详情页`() {
+    fun `应用列表里没有的应用 - 照样能展开、能去详情页`() {
         show(initial = SessionExpansion(apps = setOf(CaptureSamples.OLD)))
         scrollTo(line("legacy.example.net")).assertIsDisplayed()
         scrollTo(says("See this app's details", exact = true) and hasClickAction()).performClick()
@@ -338,6 +413,57 @@ class SessionScreenTest {
         scrollTo(says("What a capture can and can't see", exact = true)).assertIsDisplayed()
     }
 
+    // ---------------------------------------------------------------- 从详情页进来
+
+    private fun topBarBottom(): Float = composeRule.onNodeWithTag(TestTags.TOP_BAR).fetchSemanticsNode().boundsInRoot.bottom
+
+    @Test
+    fun `打开时指定了一个应用 - 它展开着，那一行就在顶栏下面；它前面展开着的应用也算进去`() {
+        show(initial = SessionExpansion(apps = setOf(CaptureSamples.MAPS, CaptureSamples.CHAT), focus = CaptureSamples.CHAT))
+        composeRule.waitForIdle()
+        val row = composeRule.onNode(app("Example Chat"))
+        row.assertIsDisplayed()
+        assertEquals("Expanded", row.stateText())
+        // 这一行自己上面留了一点空，所以不是正好贴着顶栏。
+        val gap = row.fetchSemanticsNode().boundsInRoot.top - topBarBottom()
+        assertTrue("离顶栏 $gap 像素", gap >= 0f && gap <= with(composeRule.density) { 16.dp.toPx() })
+        // 它连过的域名不用再滚就看得到。
+        composeRule.onNode(line("cdn.example.org")).assertIsDisplayed()
+    }
+
+    @Test
+    fun `打开时指定的应用不在这次抓包里 - 不滚，从最上面看起`() {
+        show(initial = SessionExpansion(apps = setOf("com.example.absent"), focus = "com.example.absent"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(TestTags.SESSION_OVERVIEW).assertIsDisplayed()
+        composeRule.onNode(says("Started", exact = true)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `只在刚打开时滚一次 - 用户滚回最上面以后，页面重建也不再滚过去`() {
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) {
+                SessionScreen(
+                    state = CaptureSamples.session(),
+                    actions = actions,
+                    initial = SessionExpansion(apps = setOf(CaptureSamples.CHAT), focus = CaptureSamples.CHAT),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNode(app("Example Chat")).assertIsDisplayed()
+        list.performScrollToNode(hasTestTag(TestTags.SESSION_OVERVIEW))
+        composeRule.waitForIdle()
+        composeRule.onNode(says("Started", exact = true)).assertIsDisplayed()
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        composeRule.onNode(says("Started", exact = true)).assertIsDisplayed()
+        // 展开的还展开着。
+        assertEquals("Expanded", scrollTo(app("Example Chat")).stateText())
+    }
+
     // ---------------------------------------------------------------- 删除
 
     @Test
@@ -350,7 +476,13 @@ class SessionScreenTest {
         composeRule.onNode(
             says("This deletes every connection recorded in the capture that started today at 10:00 AM. It can't be undone.", exact = true) and inDialog,
         ).assertIsDisplayed()
-        composeRule.onNode(says("Your other captures aren't touched, and neither is the rest of Watchful's data.", exact = true) and inDialog).assertIsDisplayed()
+        composeRule.onNode(
+            says(
+                "Connections from this capture also disappear from each app's details page. " +
+                    "Your other captures and the rest of Watchful's data aren't affected.",
+                exact = true,
+            ) and inDialog,
+        ).assertIsDisplayed()
         composeRule.onNode(says("Cancel", exact = true) and hasClickAction() and inDialog).performClick()
         composeRule.waitForIdle()
         composeRule.onAllNodes(isDialog()).assertCountEquals(0)
@@ -390,7 +522,8 @@ class SessionScreenTest {
             "It can see which address and port each app connects to",
             "It can't see what is sent inside encrypted connections.",
             "When the phone uses encrypted DNS, such as Private DNS, many connections show only an address and no domain name.",
-            "Privileged system components can bypass a capture, so their connections don't appear here.",
+            "Some parts of the system can bypass a capture, so their connections don't appear here and their data isn't in the totals above. " +
+                "It is still counted under Data usage on each app's details page.",
         )
         for (sentence in sentences) scrollTo(says(sentence)).assertIsDisplayed()
     }
@@ -427,28 +560,35 @@ class SessionScreenTest {
         for (fact in facts) assertEquals(fact, composeRule.onNode(says(fact[0], exact = true) and inOverview).spokenTexts())
 
         composeRule.onNode(says("按应用看", exact = true) and isHeading()).assertIsDisplayed()
-        assertEquals(listOf("Example Chat", "3 个域名 · 2 个不知道域名的地址 · 8.9 MB"), scrollTo(app("Example Chat")).spokenTexts())
+        scrollTo(says("下面是抓包期间每个应用连过的服务器，流量多的在前。")).assert(says("一个应用连到好几个服务器是常事"))
+        assertEquals(listOf("Example Chat", "3 个域名 · 2 个不知道域名的地址\n流量：8.9 MB"), scrollTo(app("Example Chat")).spokenTexts())
         assertEquals("已展开", scrollTo(app("Example Chat")).stateText())
         scrollTo(says("查看这个应用的详情", exact = true) and hasClickAction()).assertIsDisplayed()
         assertEquals(
-            "20 次连接 · 发出 162 KB，收到 3.2 MB\n今天 10:01 到 10:25\n域名是从连接握手里看到的",
+            "20 次连接 · 发出 162 KB，收到 3.2 MB\n今天 10:01 到 10:25",
             scrollTo(line("example.com")).spokenTexts()[1],
         )
+        scrollTo(says("技术信息：这个域名背后具体连到的地址", exact = true)).assertIsDisplayed()
         scrollTo(hasTestTag(TestTags.SESSION_ENDPOINT) and says("192.0.2.10，端口 80（TCP）\n1 次连接 · 发出 2.0 KB，收到 30 KB\n今天 10:03", exact = true)).assertIsDisplayed()
         assertEquals(
-            "3 次连接 · 发出 300 KB，收到 150 KB\n今天 10:01 到 10:29\n域名是从抓包期间的域名查询推断的",
+            "3 次连接 · 发出 300 KB，收到 150 KB\n今天 10:01 到 10:29\n域名是根据抓包期间的域名查询推断的，可能不准",
             scrollTo(line("api.example.net")).spokenTexts()[1],
         )
         scrollTo(says("只有地址，不知道域名", exact = true)).assertIsDisplayed()
         scrollTo(says("抓包看得到什么，看不到什么", exact = true) and isHeading()).assertIsDisplayed()
         scrollTo(says("看不到加密连接里传的内容。", exact = true)).assertIsDisplayed()
+        scrollTo(says("建立加密连接时写明的域名")).assertIsDisplayed()
+        scrollTo(says("系统自己的一些部件可以绕过抓包：它们的连接这里看不到，流量也不在上面的数里。应用详情页的“流量”里仍然有。", exact = true)).assertIsDisplayed()
+        nowhere(says("握手"))
 
         composeRule.onNodeWithContentDescription("删除这次抓包的记录").performClick()
         composeRule.waitForIdle()
         val inDialog = hasAnyAncestor(isDialog())
         composeRule.onNode(says("删除这次抓包的记录？", exact = true) and inDialog).assertIsDisplayed()
-        composeRule.onNode(says("这会删掉 今天 10:00 开始的这次抓包记到的全部连接。删了就找不回来。", exact = true) and inDialog).assertIsDisplayed()
-        composeRule.onNode(says("不会动别的抓包记录，也不会动访问监控的其他数据。", exact = true) and inDialog).assertIsDisplayed()
+        composeRule.onNode(says("今天 10:00 开始的这次抓包，记到的连接会全部删掉。删了就找不回来。", exact = true) and inDialog).assertIsDisplayed()
+        composeRule.onNode(
+            says("各个应用详情页里来自这次抓包的连接记录也会一起消失。别的抓包记录和访问监控的其他数据不受影响。", exact = true) and inDialog,
+        ).assertIsDisplayed()
         composeRule.onNode(says("删除", exact = true) and hasClickAction() and inDialog).assertIsDisplayed()
     }
 }

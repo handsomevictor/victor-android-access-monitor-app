@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -91,6 +92,7 @@ val RowIconSize: Dp = 40.dp
  * @param shape 这一行的外形。默认按 [position] 来；放在卡片里时由卡片给（卡片的圆角和列表组的不一样）。
  * @param divider 下面画不画分隔线。默认按 [position] 来。
  * @param titleColor 标题的颜色。默认是正文的颜色；删除数据这类不能撤回的操作用错误色。
+ * @param titleStyle 标题的字。默认是正文的大号字；标题是包名时用等宽的。
  */
 @Composable
 fun ListRow(
@@ -106,6 +108,7 @@ fun ListRow(
     shape: Shape = position.shape(),
     divider: Boolean = position == GroupPosition.FIRST || position == GroupPosition.MIDDLE,
     titleColor: Color = Color.Unspecified,
+    titleStyle: TextStyle = MaterialTheme.typography.bodyLarge,
     onClick: (() -> Unit)? = null,
 ) {
     Column(
@@ -126,7 +129,7 @@ fun ListRow(
             if (leading != null) Box(modifier = Modifier.size(RowIconSize), contentAlignment = Alignment.Center) { leading() }
             Column(modifier = Modifier.weight(1f)) {
                 // 不限制行数: 字体放大到 200% 时宁可多占几行，也不截断。
-                Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
+                Text(title, style = titleStyle, color = titleColor)
                 if (summary != null) {
                     Text(
                         summary,

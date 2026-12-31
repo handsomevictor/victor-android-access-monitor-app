@@ -379,19 +379,20 @@ internal fun LazyListScope.connectionsSection(
 }
 
 /**
- * 连接记录里的一行: 域名（或地址），几次连接、收发多少，最近一次是什么时候，是哪次抓包里见到的。
+ * 连接记录里的一行: 域名（或地址），下面两行是几次连接、收发多少，和最近一次是什么时候、在几次抓包里见过。
  *
  * 点一下去看最近见到它的那次抓包的结果。那次抓包读不出来时没有地方可去，这一行就不能点。
  */
 @Composable
 private fun ConnectionRow(line: SeenLine, position: GroupPosition, today: Long, text: CaptureText, onOpenSession: (Long) -> Unit) {
     val summary = remember(line, today, text) { text.seenSummary(line, today) }
+    // 显示的名字里加了看不见的断行位置，读屏念原来的名字。
+    val spoken = remember(line, summary, text) { "${text.seenTitle(line)}\n$summary" }
     val canOpen = line.lastSessionStartedAt != null
     ListRow(
-        title = remember(line.name) { CaptureText.breakable(line.name) },
+        title = remember(line, text) { text.seenTitle(line, CaptureText.breakable(line.name)) },
         position = position,
-        // 显示的名字里加了看不见的断行位置，读屏念原来的名字。
-        modifier = Modifier.testTag(TestTags.DETAIL_CONNECTION).semantics { contentDescription = "${line.name}\n$summary" },
+        modifier = Modifier.testTag(TestTags.DETAIL_CONNECTION).semantics { contentDescription = spoken },
         summary = summary,
         trailing = if (canOpen) {
             { Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }

@@ -272,7 +272,7 @@ class DetailTextTest {
         assertEquals("最近 7 天里有 6 天在后台往外发数据，共 2.0\u00a0MB", text.evidence(Evidence.RegularUpload(6, 7, 2_000_000), today))
         assertEquals("你最近 30 天没有打开过它", text.evidence(Evidence.NotUsed(30, null), today))
         assertEquals("已授予 · 仅使用期间", text.permissionStatus(line(true, OpAccess(OpMode.FOREGROUND)), accessReadable = false, today = today))
-        assertEquals("相机权限是关着的（从 今天 12:00 起一直关着）", text.evidence(Evidence.DeniedPermission(p + "CAMERA", NOW), today).plain())
+        assertEquals("相机权限是关着的（今天 12:00 起一直关着）", text.evidence(Evidence.DeniedPermission(p + "CAMERA", NOW), today).plain())
         assertEquals("今天 12:00，它在后台用了位置", text.evidence(Evidence.Access(OpCatalog.FINE_LOCATION, NOW, background = true), today).plain())
         assertEquals("今天 12:00，它在后台读了剪贴板", text.evidence(Evidence.Access(OpCatalog.READ_CLIPBOARD, NOW, background = true), today).plain())
         assertEquals("从“示例商店”安装", text.evidence(Evidence.Installer("com.example.store"), today, installerLabel = "示例商店"))

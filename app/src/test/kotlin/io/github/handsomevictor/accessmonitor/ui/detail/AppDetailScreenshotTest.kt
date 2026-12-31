@@ -353,6 +353,24 @@ class AppDetailScreenshotTest {
     fun connections_all_dark_en() =
         section("detail_connections_all_dark_en", dark = true, heading = "Connections", state = connected, initial = DetailExpansion(connections = true))
 
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun connections_light_zh_font200() = section("detail_connections_light_zh_font200", dark = false, heading = "连接记录", state = connected)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun connections_dark_zh() = section("detail_connections_dark_zh", dark = true, heading = "连接记录", state = connected)
+
+    /** 很长的域名和写全的 IPv6 地址: 看它们放不下一行时在哪里断开。 */
+    @Test
+    @Config(fontScale = 2.0f)
+    fun connections_long_dark_en_font200() = section(
+        "detail_connections_long_dark_en_font200",
+        dark = true,
+        heading = "Connections",
+        state = DetailSamples.state().copy(connections = CaptureSamples.longConnections()),
+    )
+
     /** 没有列表的状态（没有记录）: 直接拍。 */
     private fun capture0(name: String, dark: Boolean, state: AppDetailUiState) {
         composeRule.setContent {

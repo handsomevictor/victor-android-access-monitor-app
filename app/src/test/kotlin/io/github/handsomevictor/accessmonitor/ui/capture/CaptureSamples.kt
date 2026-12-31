@@ -31,6 +31,12 @@ internal object CaptureSamples {
     /** 应用列表里没有它（比如已经卸载）: 查不到名称，页面上写包名。 */
     const val OLD: String = "com.example.old"
 
+    /** 71 个字符的域名: 一行放不下，要在点后面断开。 */
+    const val LONG_HOST: String = "edge-cache-frankfurt-de-07.video-streaming-platform.content.example.net"
+
+    /** 八组都写全的 IPv6 地址（保留给文档的网段里最长的写法）。 */
+    const val LONG_ADDRESS: String = "2001:db8:85a3:8d3a:1319:8a2e:8370:7348"
+
     /** 今天 10:00 开始，抓了 30 分钟，全部应用。 */
     const val RECENT: Long = 3
 
@@ -122,7 +128,7 @@ internal object CaptureSamples {
             session = result.session,
             apps = result.apps.map { group ->
                 val known = names[group.packageName]
-                SessionAppUi(name = group.packageName?.let { known?.first ?: it }, versionCode = known?.second ?: 0, group = group)
+                SessionAppUi(name = known?.first, versionCode = known?.second ?: 0, group = group)
             },
         )
     }
@@ -137,4 +143,20 @@ internal object CaptureSamples {
 
     /** 一个应用连了很多域名的一次抓包。 */
     fun manyHosts(hosts: Int): SessionUiState = session(flows = manyFlows(hosts))
+
+    /**
+     * 名字很长的记录: 聊天连了一个很长的域名（背后是一个写全的 IPv6 地址），又直接连了那个地址（不知道域名）。
+     * 用来看这些放不下一行的名字在哪里断开。
+     */
+    val longFlows: List<CaptureFlow> = listOf(
+        flow(RECENT, CHAT, LONG_HOST, LONG_ADDRESS, up = 64_000, down = 7_300_000, first = 2, last = 27, count = 12),
+        flow(RECENT, CHAT, null, LONG_ADDRESS, up = 4_000, down = 9_000, first = 3, last = 21, count = 2, port = 5228),
+        flow(UNFINISHED, CHAT, LONG_HOST, LONG_ADDRESS, up = 1_000, down = 80_000, first = 5),
+    )
+
+    /** 名字很长的那一次抓包的结果。 */
+    fun longNames(): SessionUiState = session(flows = longFlows)
+
+    /** 名字很长的记录在详情页"连接记录"里的样子。 */
+    fun longConnections(): AppConnections = CaptureViews.connectionsOf(CHAT, longFlows, sessions)
 }
