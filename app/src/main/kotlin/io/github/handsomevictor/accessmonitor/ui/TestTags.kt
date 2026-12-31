@@ -68,6 +68,8 @@ object TestTags {
     const val CAPTURE_SCOPE_SELECTED: String = "capture_scope_selected"
     const val CAPTURE_PICK: String = "capture_pick"
     const val CAPTURE_PROBLEM: String = "capture_problem"
+    const val CAPTURE_OPEN_APP_INFO: String = "capture_open_app_info"
+    const val CAPTURE_AFTER: String = "capture_after"
     const val CAPTURE_ENDED: String = "capture_ended"
     const val CAPTURE_VIEW_RESULT: String = "capture_view_result"
     const val CAPTURE_CONSENT: String = "capture_consent"

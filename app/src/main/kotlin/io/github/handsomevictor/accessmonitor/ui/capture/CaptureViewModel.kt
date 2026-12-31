@@ -63,9 +63,9 @@ sealed interface CapturePhase {
      * 正在抓。
      *
      * @param endsAt 到时间自动停止的时刻。不限时是 null。
-     * @param selectedApps 只抓选中的几个应用。null 是全部应用。
+     * @param selected 只抓选中的这些应用（包名）。null 是全部应用。
      */
-    data class Running(val sessionId: Long, val startedAt: Long, val endsAt: Long?, val selectedApps: Int?) : CapturePhase
+    data class Running(val sessionId: Long, val startedAt: Long, val endsAt: Long?, val selected: Set<String>?) : CapturePhase
 
     /** 正在收尾: 这一小段不能再点停止，也不能开始。 */
     data object Stopping : CapturePhase
@@ -159,6 +159,12 @@ data class CaptureUiState(
 
     /** 正在进行的那一次目前记到了什么。库里还没有它的记录时是 null。 */
     val live: SessionLine? = null,
+
+    /**
+     * 抓的范围是"选中的几个应用"的那些抓包里，选中的应用的名称（包名 → 名称）。
+     * 查不到名称的（已经卸载的、没有名称的）不在里面: 页面上写包名。
+     */
+    val names: Map<String, String> = emptyMap(),
 )
 
 /** 挑应用的页面上的一个应用。 */
@@ -239,6 +245,9 @@ data class SessionUiState(
 
     /** 这一次还在进行: 没有结束时间不是因为被打断了。 */
     val live: Boolean = false,
+
+    /** 这一次只抓了选中的几个应用时，它们的名称（包名 → 名称）。查不到名称的不在里面: 页面上写包名。 */
+    val names: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -352,6 +361,7 @@ class CaptureViewModel(
                     },
                     // 同一时间只有一次抓包在跑，所以正在抓的时候没有结束时间的就是正在抓的那一次。
                     live = !session.finished && state.busy,
+                    names = scopeNames(listOfNotNull(result.session.selected), apps),
                 )
             }
         }
@@ -473,6 +483,7 @@ class CaptureViewModel(
         val liveId = (state as? CaptureState.Running)?.sessionId ?: (state as? CaptureState.Stopping)?.sessionId
         val (live, past) = lines.orEmpty().partition { it.id == liveId || (state.busy && it.durationMs == null) }
         val seen = state == front.local.dismissed
+        val runningScope = ((state as? CaptureState.Running)?.scope as? CaptureScope.Selected)?.packages
         return CaptureUiState(
             loading = lines == null,
             today = today(),
@@ -483,7 +494,7 @@ class CaptureViewModel(
                     sessionId = state.sessionId,
                     startedAt = state.startedAt,
                     endsAt = state.endsAt,
-                    selectedApps = (state.scope as? CaptureScope.Selected)?.packages?.size,
+                    selected = runningScope,
                 )
                 is CaptureState.Stopping -> CapturePhase.Stopping
                 else -> if (front.local.awaitingConsent) CapturePhase.Consent else CapturePhase.Ready
@@ -494,6 +505,7 @@ class CaptureViewModel(
             ended = (state as? CaptureState.Stopped)?.takeUnless { seen }?.let { CaptureEnded(it.reason, it.sessionId) },
             notification = front.notification,
             live = live.firstOrNull(),
+            names = scopeNames(lines.orEmpty().mapNotNull { it.selected } + listOfNotNull(runningScope), installed),
         )
     }
 
@@ -552,6 +564,20 @@ class CaptureViewModel(
             if (installed == null) return selected
             val present = installed.mapTo(HashSet()) { it.app.packageName }
             return selected.filterTo(LinkedHashSet()) { it in present }
+        }
+
+        /**
+         * 这些范围里选中的应用的名称（包名 → 名称）。应用列表里查不到的、没有名称的不在里面。
+         * 只留用得上的那几个: 页面拿到的不是整张应用列表。
+         */
+        private fun scopeNames(scopes: Collection<Set<String>>, installed: List<InstalledApp>?): Map<String, String> {
+            if (scopes.isEmpty() || installed == null) return emptyMap()
+            val wanted = scopes.flatMapTo(HashSet()) { it }
+            val names = HashMap<String, String>()
+            for (app in installed) {
+                if (app.app.packageName in wanted && app.app.label.isNotBlank()) names[app.app.packageName] = app.app.label
+            }
+            return names
         }
 
         /** 通知栏里那条带"停止"按钮的通知显示得出来吗。不知道的都当成显示得出来。 */

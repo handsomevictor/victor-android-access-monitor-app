@@ -64,6 +64,11 @@ class SettingsViewModelTest {
     private var channelReads = 0
     private var clearGate = CompletableDeferred(Unit)
 
+    /** 本应用现在有没有联网权限。null 是问不出来。 */
+    private var networkAllowed: Boolean? = true
+    private var networkReads = 0
+    private var networkFails = false
+
     private object NoTarget : ExportTarget {
         override fun open(): OutputStream? = null
         override fun discard() = Unit
@@ -95,6 +100,11 @@ class SettingsViewModelTest {
             noticeChannel = {
                 channelReads++
                 channelOn
+            },
+            networkPermission = {
+                networkReads++
+                if (networkFails) throw SecurityException("system")
+                networkAllowed
             },
         )
         viewModel = created
@@ -193,6 +203,58 @@ class SettingsViewModelTest {
         idle()
         assertEquals(true, viewModel.state.value.noticeChannelOn)
         assertEquals(2, channelReads)
+    }
+
+    @Test
+    fun `联网权限 - 不主动去看，没看过是 null；页面出现时看一次，有和没有都照实写`() {
+        val viewModel = model()
+        assertNull("没人要求看过", viewModel.state.value.networkAllowed)
+        assertEquals(0, networkReads)
+
+        viewModel.refreshNetworkPermission()
+        idle()
+        assertEquals(true, viewModel.state.value.networkAllowed)
+        assertEquals(1, networkReads)
+
+        networkAllowed = false
+        idle()
+        assertEquals("没人要求就不重新看（没有轮询）", true, viewModel.state.value.networkAllowed)
+        assertEquals(1, networkReads)
+
+        // 用户去系统设置里把联网权限关了，回到设置页时再看一次。
+        viewModel.refreshNetworkPermission()
+        idle()
+        assertEquals(false, viewModel.state.value.networkAllowed)
+        assertEquals(2, networkReads)
+
+        // 又打开了。
+        networkAllowed = true
+        viewModel.refreshNetworkPermission()
+        idle()
+        assertEquals(true, viewModel.state.value.networkAllowed)
+        assertEquals(3, networkReads)
+        // 别的内容不受影响。
+        assertEquals(UserSettings(), viewModel.state.value.settings)
+        assertNull(viewModel.state.value.noticeChannelOn)
+    }
+
+    @Test
+    fun `联网权限 - 问不出来是 null，不当成有也不当成没有；问的时候出错不崩，保持上一次的值`() {
+        val viewModel = model()
+        networkAllowed = null
+        viewModel.refreshNetworkPermission()
+        idle()
+        assertNull(viewModel.state.value.networkAllowed)
+
+        networkAllowed = false
+        viewModel.refreshNetworkPermission()
+        idle()
+        assertEquals(false, viewModel.state.value.networkAllowed)
+
+        networkFails = true
+        withoutCrash { viewModel.refreshNetworkPermission() }
+        assertEquals(false, viewModel.state.value.networkAllowed)
+        assertEquals(3, networkReads)
     }
 
     @Test

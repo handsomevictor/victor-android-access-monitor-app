@@ -25,12 +25,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
 
 /** 横屏和大屏上，内容最宽这么多，居中。 */
@@ -182,6 +185,21 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
             .padding(start = Spacing.l, top = Spacing.xl, bottom = Spacing.s)
             .semantics { heading() },
     )
+}
+
+/** 一段说明里并列的一条: 前面一个圆点，文字换行以后和第一行对齐。 */
+@Composable
+fun BulletPoint(text: String, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        // 圆点只是版式: 读屏时不念。
+        Text(
+            stringResource(R.string.list_bullet),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** 小标签: 圆角 8dp（docs/DESIGN.md）。写一个事实（系统应用、已卸载），不带颜色的含义。 */

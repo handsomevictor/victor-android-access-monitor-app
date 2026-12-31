@@ -1,5 +1,6 @@
 package io.github.handsomevictor.accessmonitor
 
+import android.Manifest
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -72,6 +73,20 @@ class AppContainerTest {
         manager.createNotificationChannel(NotificationChannel(CaptureVpnService.CHANNEL_ID, "example", NotificationManager.IMPORTANCE_NONE))
         assertEquals(false, container.captureChannelOn())
         manager.deleteNotificationChannel(CaptureVpnService.CHANNEL_ID)
+    }
+
+    @Test
+    fun `联网权限 - 系统里有就是有；被单独关掉了就是没有`() = runBlocking {
+        val container = (app as MonitorApp).container
+        shadowOf(app).grantPermissions(Manifest.permission.INTERNET)
+        assertEquals(true, container.networkAllowed())
+
+        // 有的系统可以单独关掉一个应用的联网权限: 清单里声明着，问系统时却是没有。
+        shadowOf(app).denyPermissions(Manifest.permission.INTERNET)
+        assertEquals(false, container.networkAllowed())
+
+        shadowOf(app).grantPermissions(Manifest.permission.INTERNET)
+        assertEquals(true, container.networkAllowed())
     }
 
     @Test

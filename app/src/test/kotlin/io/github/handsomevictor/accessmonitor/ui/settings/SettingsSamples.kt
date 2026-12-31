@@ -12,7 +12,17 @@ internal object SettingsSamples {
     /** 一项有、两项没有: 两种样子都看得到。 */
     val grants = Grants(appOpsStats = false, usageAccess = true, notifications = false)
 
-    val loaded = SettingsUiState(settings = UserSettings(), grants = grants, storageBytes = 1_572_864, trustCount = 3, language = AppLanguage.SYSTEM)
+    val loaded = SettingsUiState(
+        settings = UserSettings(),
+        grants = grants,
+        storageBytes = 1_572_864,
+        trustCount = 3,
+        language = AppLanguage.SYSTEM,
+        networkAllowed = true,
+    )
+
+    /** 有应用内更新的版本（正式版）: 设置页多一行"更新"，"联网"那一组也多说一种时候。 */
+    val withUpdates = loaded.copy(update = UpdateRow(current = "0.1.0", available = null))
 
     /** 什么都还没读出来。 */
     val loading = SettingsUiState()

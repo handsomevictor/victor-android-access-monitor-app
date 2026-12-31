@@ -60,6 +60,7 @@ import io.github.handsomevictor.accessmonitor.ui.components.PageScaffold
 import io.github.handsomevictor.accessmonitor.ui.components.RowIconSize
 import io.github.handsomevictor.accessmonitor.ui.components.SectionTitle
 import io.github.handsomevictor.accessmonitor.ui.components.SkeletonList
+import io.github.handsomevictor.accessmonitor.ui.components.isLargeText
 import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIconImage
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
@@ -118,7 +119,8 @@ data class SessionExpansion(
  * - 点一个应用展开它连过的域名；点一个域名展开它具体连了哪些地址和端口。不知道域名的连接单独列在一起，写明为什么。
  * - 列表可能有几百行: 每个应用、每个域名、每个地址各是列表里的一项，只画屏幕上看得到的。
  * - 只显示和删除这一次的记录，别的什么都不改。
- * - 这一次还在进行时也能看: 内容跟着新记到的连接变，"持续多久"写"还在进行"，不能删除（先停止抓包）。
+ * - 这一次还在进行时也能看: 内容跟着新记到的连接变，标题写"目前记到的连接"（还不是最后的结果），
+ *   "持续多久"写"还在进行"，不能删除（先停止抓包）。
  *
  * @param initial 刚打开时哪些地方是展开的、停在哪。
  */
@@ -127,7 +129,7 @@ fun SessionScreen(state: SessionUiState, actions: SessionActions, initial: Sessi
     val session = state.session
     var deleting by rememberSaveable { mutableStateOf(initial.deleting) }
     PageScaffold(
-        title = stringResource(R.string.session_title),
+        title = stringResource(if (state.live) R.string.session_title_live else R.string.session_title),
         onBack = actions.onBack,
         actions = {
             // 没有这一次的记录时没有可删的。还在进行的不能删: 先停止抓包。
@@ -176,7 +178,8 @@ private fun MutableState<Set<String>>.toggle(key: String) {
 @Composable
 private fun SessionList(state: SessionUiState, session: SessionLine, actions: SessionActions, initial: SessionExpansion, padding: PaddingValues) {
     val resources = LocalResources.current
-    val text = remember(resources) { CaptureText(resources) }
+    val stacked = isLargeText()
+    val text = remember(resources, stacked) { CaptureText(resources, stacked = stacked) }
     val openApps = rememberOpenKeys(initial.apps)
     val openLines = rememberOpenKeys(initial.lines)
     val listState = rememberLazyListState()
@@ -190,7 +193,9 @@ private fun SessionList(state: SessionUiState, session: SessionLine, actions: Se
         }
     }
     LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.SESSION_LIST), state = listState, contentPadding = padding) {
-        item(key = "overview", contentType = "overview") { Overview(session = session, live = state.live, today = state.today, text = text) }
+        item(key = "overview", contentType = "overview") {
+            Overview(session = session, names = state.names, live = state.live, today = state.today, text = text)
+        }
 
         // 一条连接都没有记到时，概况里已经写明了，下面不再放"按应用看"。
         // 这里在应用前面放了几项，要和 ITEMS_ABOVE_APPS 对得上。
@@ -382,7 +387,7 @@ private fun LazyListScope.appPieces(
 
 /** 顶上的概况: 一项一项地写，每一项上面是它叫什么，下面是内容。读屏时每一项读成一句。 */
 @Composable
-private fun Overview(session: SessionLine, live: Boolean, today: Long, text: CaptureText) {
+private fun Overview(session: SessionLine, names: Map<String, String>, live: Boolean, today: Long, text: CaptureText) {
     GroupBox(position = GroupPosition.ONLY, modifier = Modifier.testTag(TestTags.SESSION_OVERVIEW)) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m),
@@ -395,7 +400,7 @@ private fun Overview(session: SessionLine, live: Boolean, today: Long, text: Cap
                 remember(session, text) { text.duration(session) }
                     ?: stringResource(if (live) R.string.session_duration_live else R.string.session_duration_unknown),
             )
-            Fact(stringResource(R.string.session_label_scope), remember(session, text) { text.scope(session) })
+            Fact(stringResource(R.string.session_label_scope), remember(session.selected, names, text) { text.scope(session.selected, names) })
             if (session.empty) {
                 // 没有记到连接: 流量那一项只会是三个零，不放；这一项写成完整的一句。
                 Fact(stringResource(R.string.session_label_found), stringResource(R.string.session_empty))
@@ -419,7 +424,8 @@ internal fun Fact(label: String, value: String) {
  * 一个应用: 图标、名称、连了几个域名和多少流量。点一下展开或收起。每个应用自己是一张卡片。
  *
  * 应用列表里查不到名称的（比如已经卸载）: 标题写包名，用等宽字，下面先写一行"查不到名称"。
- * 几个应用共用一个身份的一组: 标题写"几个应用共用一个身份"，下面先写是哪几个。
+ * 几个应用共用一个身份的一组: 标题写"分不清是其中哪一个应用"，下面先写是哪几个。
+ * "认不出是哪个应用"的那一组收着的时候: 下面先写一行为什么认不出（展开以后有完整的说明）。
  */
 @Composable
 private fun AppRow(app: SessionAppUi, open: Boolean, text: CaptureText, onToggle: () -> Unit) {
@@ -427,7 +433,8 @@ private fun AppRow(app: SessionAppUi, open: Boolean, text: CaptureText, onToggle
     val packageName = app.packageName
     val name = app.name
     val unnamed = packageName != null && name == null
-    val summary = remember(app.group, unnamed, app.sharedNames, text) { text.groupSummary(app.group, unnamed, app.sharedNames) }
+    val unknown = packageName == null && !app.shared && !open
+    val summary = remember(app.group, unnamed, app.sharedNames, unknown, text) { text.groupSummary(app.group, unnamed, app.sharedNames, unknown) }
     ListRow(
         title = when {
             app.shared -> stringResource(R.string.session_shared_title)

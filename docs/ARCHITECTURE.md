@@ -176,7 +176,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - `settings`（`DataStoreSettings`）和 `userSettings`（`StateFlow<UserSettings?>`，null 是还没从文件里读出来）。
   - `iconLoader`（Coil 的 `ImageLoader`）、`notifier`（`SnapshotNotifier`）、`snapshotWork`（定时任务要做的事）、`userData`（导出和清除）。
   - 更新用的一串: `UrlConnectionTransport` → `UpdateClient` → `UpdateDownloader` → `updates`（`UpdateController`）。
-  - 几个动作: `keepSnapshotScheduleInStep()`、`cleanHistoryIfDue()`、`storageBytes()`、`noticeChannelOn()`、`finishOnboarding()`、`ensureNotificationChannel()`、`runSelfCheck()`。
+  - 几个动作: `keepSnapshotScheduleInStep()`、`cleanHistoryIfDue()`、`storageBytes()`、`noticeChannelOn()`、`networkAllowed()`、`finishOnboarding()`、`ensureNotificationChannel()`、`runSelfCheck()`。
 - ViewModel 通过各自的 `factory(...)` 拿依赖，在 `MainActivity` 里用 `viewModels { factory }` 建。六个: `OverviewViewModel`、`AppsViewModel`、`FeedViewModel`、`AppDetailViewModel`、`SettingsViewModel`、`UpdateViewModel`。每种整个 App 只有一个，所以都标了 `@Stable`。
 - 测试: `AppContainerTest`。
 
@@ -745,7 +745,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - `:app` 的 `UpdateController`: 流程。整个 App 只有一个，页面关了下载照常进行。
 - 一步一步:
   1. 检查: `UpdateClient.latestRelease()` 向 GitHub 的接口发一个 GET。
-     - 最底下是 `HttpTransport` 接口（发一个 GET、不跟跳转）。真的实现是 `:data` 的 `UrlConnectionTransport`: **App 里唯一真的联网的地方**。用系统自带的 HTTPS 连接，没有引入网络库。发出去之前再查一遍白名单；连接 15 秒、读 30 秒超时；不用缓存；不写日志。
+     - 最底下是 `HttpTransport` 接口（发一个 GET、不跟跳转）。真的实现是 `:data` 的 `UrlConnectionTransport`: **本 App 自己发起连接的唯一出口**（抓包时替别的 App 转发的连接走 `:capture` 的本机代理，那些不是本 App 自己要发的，见“抓包”）。用系统自带的 HTTPS 连接，没有引入网络库。发出去之前再查一遍白名单；连接 15 秒、读 30 秒超时；不用缓存；不写日志。
      - 请求头只有 `Accept`、`User-Agent`，发给 `api.github.com` 的再加一个接口版本。不带任何凭证。
      - 跳转自己处理: `Redirects.next` 每一跳都重新查白名单，最多 5 跳。
      - 回来的 JSON 有大小上限。
@@ -810,8 +810,12 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - 读是一个 `Flow<UserSettings>`，改是 `update { 旧 -> 新 }`（在现有设置的基础上改，不会把别的项冲掉）。存的是名字；读不懂的名字当成没设过。
   - 这里只管存和取。设置改了以后要做的事由盯着设置的那一处做: 定时任务的登记和取消在 `AppContainer.keepSnapshotScheduleInStep()`，主题在 `MainActivity`，保留期在清理时现读。
 - 语言不在这个文件里: 用系统自带的"应用语言"功能（`SystemLanguageSwitch`，经过 `LocaleManager`）。选了什么由系统记着，和系统设置里"应用语言"是同一个开关。只改本 App 自己的语言。有哪几种语言写在 `app/src/main/res/xml/locales_config.xml`（英文和简体中文）。
-- `SettingsViewModel`: 把设置、授权状态、通知类别开没开、占用空间、信任列表的条数、语言、"更新"那一行合成一个 `SettingsUiState`。每一项的 null 都是"还没读出来"，界面写"正在查看"，不写成默认值。设置页和信任列表页共用它。
-- 不是一直盯着的东西，设置页每次出现时看一次（`Pages.kt` 的 `SettingsPage` 里的 `LifecycleResumeEffect`）: 数据库文件有多大（`MonitorDatabase.sizeBytes`，主文件加辅助文件）、系统里这一类通知开没开、现在选的语言。没有轮询。
+- `SettingsViewModel`: 把设置、授权状态、通知类别开没开、占用空间、信任列表的条数、语言、"更新"那一行、有没有联网权限合成一个 `SettingsUiState`。每一项的 null 都是"还没读出来"，界面写"正在查看"，不写成默认值。设置页和信任列表页共用它。
+- 不是一直盯着的东西，设置页每次出现时看一次（`Pages.kt` 的 `SettingsPage` 里的 `LifecycleResumeEffect`）: 数据库文件有多大（`MonitorDatabase.sizeBytes`，主文件加辅助文件）、系统里这一类通知开没开、现在选的语言、本 App 有没有联网权限（`AppContainer.networkAllowed()`，问系统一次）。没有轮询。
+- "联网"一组（`SettingsScreen` 的 `NetworkRows`）: 只是说明，没有开关。写明只在哪几种时候联网（检查和下载自己的更新；抓包时替被抓的应用转发连接）、记录的内容不发到任何地方、现在有没有联网权限、不想让它联网时怎么做。
+  - 没有应用内更新的版本（调试版、基准用的版本）只写抓包那一种，也不提更新页里的开关。
+  - 有没有联网权限还没读出来时写"正在查看"；没有时写明哪些功能用不了。
+  - 提到的开关和按钮的名字用格式参数取那几条字符串本身，改了名字这里跟着变。
 - "通知"一组: 总开关、通知哪些变化（六种各一个勾）。
   - 通知现在发不出来时（`NotifyBlock`: 系统里没允许通知、这一类通知在系统里被关了、自动检查关着；同时有几种时只说最先要处理的那一种），开关画成关着的灰色、点不动，下面一句原因和一个去处理的入口。
   - 存着的偏好不动，原因消除以后开关回到原来的选择。
@@ -1130,23 +1134,33 @@ UsageStatsManager ───┘           5. 在一个事务里写库
     - 上一次是怎么结束的（`CaptureEnded`）: 状态是 `Stopped` 时带着原因和会话编号。`CaptureController` 的状态不会自己回到 `Idle`，所以用户点"关闭"以后 ViewModel 记着"这个状态已经看过了"，不再显示；下一次开始时清掉。
     - 只抓选中的应用而一个都没选时，`start()` 什么都不做（页面上那时按钮是灰的，并写着原因）。选了以后又卸载掉的应用不算在内，也不交给抓包。
     - 正在进行的那一次也在库里、也没有结束时间。它不算"以前的抓包": 抓包正在进行时，库里没有结束时间的会话单独拿出来放在 `live` 里（同一时间只有一次抓包在跑；上一次被打断留下的会话在 App 启动时已经补上了结束时间）。
-    - 通知栏里那条带"停止"按钮的通知显示得出来吗（`StopNotification`）: 看通知权限（`GrantMonitor`）和"正在抓包"这一类通知有没有被关掉（页面回到前台时问一次系统）。发不出来不拦着开始，只在页面上写明要回到这一页来停。
+    - 通知栏里那条带"停止"按钮的通知显示得出来吗（`StopNotification`）: 看通知权限（`GrantMonitor`）和"正在抓包"这一类通知有没有被关掉（页面回到前台时问一次系统）。发不出来不拦着开始，只在页面上写明要回到这一页来停；页面上别处提到这条通知的句子这时换成不提通知的版本。
+    - 范围里的应用的名称（`CaptureUiState.names`、`SessionUiState.names`: 包名 → 名称）: 只抓选中的应用时，会话的一行（`SessionLine.selected`）和正在抓的阶段（`CapturePhase.Running.selected`）带着选中的包名，ViewModel 从应用列表里只取这些包名的名称。页面拿到的不是整张应用列表。查不到名称的（已经卸载、没有名称）不在里面，由界面写包名。
   - 系统的"允许建 VPN"确认框: `start` 返回"要先同意"时不直接弹，页面先原地说明接下来系统会问什么（`CapturePhase.Consent`）；用户点"继续"以后 `CapturePage` 才用 `CaptureController.consentIntent` 的 Intent 去弹（Activity Result）。同意了 ViewModel 接着再开始一次；没同意就在页面上写明。`VpnService.prepare` 只在这一步才调（见"入口和状态"）。
-  - `CaptureScreen`（抓包页）从上到下: 上一次是怎么结束的（有的话）→ 没有在抓时是说明、时长、范围、"开始抓包"，正在抓时是开始时间、自动停止的时刻、范围、目前记到了什么、"停止抓包" → 抓包做不到的事（收着）→ 以前的抓包。没能开始的原因写在开始按钮上面，不弹窗。"正在抓包"和上一次是怎么结束的刚出现时，列表自己回到最上面（只滚这一次，从别的页面回来不再滚）。开始区不等数据库。
-  - `CapturePickerScreen`（挑应用，`Route.CapturePicker`）: 应用列表来自 `MonitorRepository.apps`，桌面上有图标的在前，按名称排；可以搜索、多选。选了什么直接记在 ViewModel 里。
+  - `CaptureScreen`（抓包页）是一个能滚的列表，加上列表下面固定的一块。
+    - 列表从上到下: 最上面的一张说明（系统询问之前的说明、没能开始的原因、上一次是怎么结束的，同一时间最多一张）→ 没有在抓时是说明、时长、范围、"开始以后"（一直显示的四条: 屏幕顶上的 VPN 图标和通知、费电、别的 VPN、什么时候停；不限时和通知发不出来时各换一句），正在抓时是开始时间、什么时候停、范围、目前记到了什么、怎么提前停、"停止抓包" → 抓包做不到的事（收着）→ 以前的抓包。
+    - 固定在页面底部的一块（`StartBar`）: "开始抓包"按钮，一个都没选时按钮是灰的、上面写着原因。只有可以开始和正在开始这两个阶段有；系统询问之前的说明显示着、正在抓、正在停止时没有。它不在列表里，列表滚到哪里它都在，列表的高度是页面减去它。
+    - 按钮固定以后列表可能停在任何位置，所以点"开始抓包"时列表先回到最上面，接下来的那张说明出现在那里。不弹窗。"正在抓包"和上一次是怎么结束的刚出现时，列表也自己回到最上面（只滚这一次，从别的页面回来不再滚）。
+    - 没有联网权限的那一种原因下面有一个按钮，打开系统设置里本 App 的页面（只是打开）。
+    - 开始区不等数据库。
+  - `CapturePickerScreen`（挑应用，`Route.CapturePicker`）: 应用列表来自 `MonitorRepository.apps`，桌面上有图标的在前，按名称排；可以搜索、多选。选了什么直接记在 ViewModel 里。没有图标的那一组里没有名称的行，包名下面注明它是没有名称的系统部件。
 - 下面这些是显示结果的部分。
 - 整理: `CaptureViews`（`core/…/core/capture/CaptureViews.kt`），纯函数。界面和 ViewModel 不做判断，只画它算好的结果。
-  - 会话列表的一行: 什么时候开始、持续多久（没有结束时间的写"没有正常结束"）、范围、涉及几个应用、几个域名、几个不知道域名的地址、总流量。
+  - 会话列表的一行（`SessionLine`）: 什么时候开始、持续多久（没有结束时间的写"没有正常结束"）、范围（`selected`: 选中的包名，null 是全部应用）、涉及几个应用、几个域名、几个不知道域名的地址、总流量。
   - 一次会话的结果: 按应用分组，流量多的在前；认不出是哪个应用的归成一组，排在最后。记录里只有 UID、没有包名的连接（那个 UID 是几个应用共用的，见 `OwnerResolver`），拿应用列表去对: 这个 UID 下面有两个以上应用时，每个这样的 UID 自己成一组，带着共用它的应用的包名，排在认得出的应用后面；对不上的才归进"认不出"。只是显示时现算，库里的结构没有变。每个应用下面按域名合并，同一个域名的几个地址和端口合成一行，可以展开看每一个。只有地址、不知道域名的单独一段。
   - 一个应用的连接记录（给详情页）: 这个应用在所有会话里连过的域名和地址，合并去重，最近连过的在前，标出最近是在哪一次抓包里见到的。
   - 守着的性质: 记录不丢不多，每条恰好落在一个组里；每一层的合计等于输入的合计；输入的顺序不影响结果。
 - 界面（`app/…/ui/capture/`）: `CaptureViewModel`、`CaptureScreen`（抓包页）、`SessionScreen`（一次抓包的结果页）、`CaptureText`（文字）。
+  - `CaptureText` 把并排的几项（几个应用、几个域名、多少流量）用分隔点连成一行。字体放得很大时（`isLargeText()`）建它的地方传 `stacked = true`，这几项各占一行，没有分隔点；抓包页、结果页和详情页的"连接记录"都这样建。
+  - 范围写成文字（`CaptureText.scope`）: 全部应用；选中的应用写名称，按名称排，最多三个，后面写还有几个；查不到名称的写包名。抓包页的"正在抓"、"以前的抓包"的每一行、结果页的概况用的是同一个。
   - 抓包页下面的"以前的抓包": 有会话时才有这一段，新的在前，点一行进结果页。
-  - 结果页上"几个应用共用一个身份"的一组: 标题就是这句话，下面写是哪几个应用（收着时只写前三个）；展开以后先说明分不清是其中哪一个，再列名称（最多 20 个，后面写还有几个），没有去应用详情的入口。
-  - 还在进行的那一次也能打开结果页: "持续时间"写"还在进行"，没有删除按钮。
+  - 结果页上共用一个 UID 的那一组: 标题是"分不清是其中哪一个应用"，下面写是哪几个应用（收着时只写前三个）；展开以后先说明手机用一个内部编号区分应用、这几个共用一个，所以分不清是其中哪一个，再列名称（最多 20 个，后面写还有几个），没有去应用详情的入口。界面上不说"UID"，说"内部编号"。
+  - 认不出是哪个应用的那一组: 收着的时候卡片上多一行为什么认不出；展开以后下面有完整的说明，这一行不重复。
+  - 还在进行的那一次也能打开结果页: 标题是"目前记到的连接"（结束以后才是"抓包结果"），"持续时间"写"还在进行"，没有删除按钮。它观察的是数据库，记到新的连接页面自己跟着变。
+  - 系统导航栏: 结果页的列表铺到屏幕最下面，导航栏的高度加在列表内容的最后（`contentPadding`），最后一行能滚到导航键上面；挑应用的页面整个排在导航栏上面。
   - 结果页是一个新的目的地 `Route.CaptureSession(id)`: 概况（开始时间、持续时间、范围、流量、记到了什么）、按应用的卡片（能展开，展开后第一行是去这个应用的详情页）、最下面用白话写明抓包看得到什么、看不到什么。右上角可以删除这一次的记录，先弹确认框。
   - 详情页的"连接记录"（`ui/detail/`）: 有记录时列前 5 条，"查看全部"就地展开；点一行去它最近出现的那一次抓包。
-  - 域名是怎么知道的，界面上用白话写: 从连接握手里看到的、从抓包期间的域名查询推断的、从没加密的网页请求里看到的。
+  - 域名是怎么知道的，界面上只在不是最可靠的那一种时写: 从抓包期间的域名查询推断的（可能不准）、从没加密的网页请求里看到的。建立加密连接时看到的最常见，不另外注明；只有地址的也不写。
 - 读的接口: 除了"已经实现的存储"里列的，`CaptureRepository.allFlows`（全部连接记录）给会话列表算每一行的合计。合计在 Kotlin 里算，代价是全部连接记录要读进内存。
 - 测试: `CaptureViewsTest`（`:core`）；`CaptureViewModelTest`、`CaptureScreenTest`、`CapturePickerScreenTest`、`SessionScreenTest`、`CaptureTextTest`、`DetailConnectionsTest`、`CapturePagesTest`、`CaptureScreenshotTest`（`:app`）。
 
@@ -1517,7 +1531,8 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - `HostAllowlist.isAllowed` 只认 https、默认端口、不带账号的地址，主机必须正好是名单里的一个。
   - 查三次: `UpdateClient` 发请求之前、`Redirects` 处理每一跳跳转时、`UrlConnectionTransport` 真的连出去之前。
   - 被带到名单之外时中止，界面显示对应的原因（`UpdateFailure.HOST_NOT_ALLOWED`）。
-- 上面的主机名单管的是本 App 自己发起的连接。抓包时本机代理替别的 App 连出去的地址不在这张名单里: 那些是别的 App 自己要连的地方，本 App 只是照原样转发，不看也不留内容。
+- 上面的主机名单管的是本 App 自己发起的连接。抓包时本机代理替别的 App 连出去的地址不在这张名单里: 那些是别的 App 自己要连的地方，本 App 只是照原样转发，不解密，也不保存内容（只在每条连接刚开始时读出它写明的域名）。
+- 这两种联网在界面上也写着: 设置页的"联网"一组（见"设置、信任列表、关于"）、关于页的隐私声明、更新页和首次引导的第一页。几处说的是同一件事。
 - 只有正式版会自己发起连接。调试版和基准用的版本也有联网权限（抓包的转发要用），但应用内更新按包名关着，没有别的代码会发起连接（`DebugManifestTest` 守着）。
 - 关于页的"源码"、更新页的"发布页"是交给浏览器打开的，联网的是浏览器，不是本 App。
 

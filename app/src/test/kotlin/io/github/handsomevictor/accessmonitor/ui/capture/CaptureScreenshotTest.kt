@@ -141,7 +141,7 @@ class CaptureScreenshotTest {
     @Test
     fun picked_light_en() = page("capture_picked_light_en", dark = false, state = CaptureSamples.picked(2))
 
-    /** 只抓选中的应用，一个都没选: 开始按钮是灰的，上面写着为什么。 */
+    /** 只抓选中的应用，一个都没选: 页面底部的开始按钮是灰的，上面写着为什么。 */
     @Test
     @Config(qualifiers = "+zh-rCN")
     fun nothing_selected_dark_zh() = page("capture_nothing_selected_dark_zh", dark = true, state = CaptureSamples.picked(0))
@@ -155,17 +155,42 @@ class CaptureScreenshotTest {
         top = isHeading() and says("Which apps", exact = true),
     )
 
+    // ---------------------------------------------------------------- 开始以后会怎样
+
+    private val unlimited = CaptureSamples.ready().copy(setup = CaptureSetup(durationMinutes = 0))
+
+    /** 选了不限时: 最后一条写它不会自己停。下面是固定在页面底部的开始按钮。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun after_unlimited_light_zh() =
+        page("capture_after_unlimited_light_zh", dark = false, state = unlimited, top = isHeading() and says("开始以后", exact = true))
+
+    @Test
+    fun after_unlimited_dark_en() =
+        page("capture_after_unlimited_dark_en", dark = true, state = unlimited, top = isHeading() and says("After you start", exact = true))
+
+    /** 限时的，200% 字体: 四条说明，和固定在页面底部的开始按钮。 */
+    @Test
+    @Config(fontScale = 2.0f)
+    fun after_dark_en_font200() =
+        page("capture_after_dark_en_font200", dark = true, state = CaptureSamples.ready(), top = isHeading() and says("After you start", exact = true))
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun after_light_zh_font200() =
+        page("capture_after_light_zh_font200", dark = false, state = CaptureSamples.ready(), top = isHeading() and says("开始以后", exact = true))
+
     // ---------------------------------------------------------------- 系统询问之前的说明
 
     private val consent = CaptureSamples.ready().copy(phase = CapturePhase.Consent)
 
     @Test
     @Config(qualifiers = "+zh-rCN")
-    fun consent_light_zh() = page("capture_consent_light_zh", dark = false, state = consent, top = isHeading() and says("抓哪些应用", exact = true))
+    fun consent_light_zh() = page("capture_consent_light_zh", dark = false, state = consent)
 
     @Test
     @Config(fontScale = 2.0f)
-    fun consent_dark_en_font200() = page("capture_consent_dark_en_font200", dark = true, state = consent, top = tagged(TestTags.CAPTURE_CONSENT))
+    fun consent_dark_en_font200() = page("capture_consent_dark_en_font200", dark = true, state = consent)
 
     // ---------------------------------------------------------------- 没能开始
 
@@ -173,23 +198,38 @@ class CaptureScreenshotTest {
 
     @Test
     @Config(qualifiers = "+zh-rCN")
-    fun problem_vpn_light_zh() =
-        page("capture_problem_vpn_light_zh", dark = false, state = problem(StartProblem.OTHER_VPN_ACTIVE), top = isHeading() and says("抓哪些应用", exact = true))
+    fun problem_vpn_light_zh() = page("capture_problem_vpn_light_zh", dark = false, state = problem(StartProblem.OTHER_VPN_ACTIVE))
 
     @Test
-    fun problem_declined_dark_en() =
-        page("capture_problem_declined_dark_en", dark = true, state = problem(StartProblem.CONSENT_DECLINED), top = isHeading() and says("Which apps", exact = true))
+    fun problem_declined_dark_en() = page("capture_problem_declined_dark_en", dark = true, state = problem(StartProblem.CONSENT_DECLINED))
 
     @Test
     @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
     fun problem_network_light_zh_font200() =
-        page("capture_problem_network_light_zh_font200", dark = false, state = problem(StartProblem.NO_NETWORK), top = tagged(TestTags.CAPTURE_PROBLEM))
+        page("capture_problem_network_light_zh_font200", dark = false, state = problem(StartProblem.NO_NETWORK))
+
+    /** 没有联网权限: 说明下面有一个按钮，去系统里本应用的"应用信息"页。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun problem_permission_light_zh() =
+        page("capture_problem_permission_light_zh", dark = false, state = problem(StartProblem.NO_NETWORK_PERMISSION))
 
     /** 最长的那一句，200% 字体。 */
     @Test
     @Config(fontScale = 2.0f)
     fun problem_permission_dark_en_font200() =
-        page("capture_problem_permission_dark_en_font200", dark = true, state = problem(StartProblem.NO_NETWORK_PERMISSION), top = tagged(TestTags.CAPTURE_PROBLEM))
+        page("capture_problem_permission_dark_en_font200", dark = true, state = problem(StartProblem.NO_NETWORK_PERMISSION))
+
+    /** 这部手机打不开系统的那个确认框。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun problem_unavailable_dark_zh() =
+        page("capture_problem_unavailable_dark_zh", dark = true, state = problem(StartProblem.CONSENT_UNAVAILABLE))
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun problem_unavailable_light_en_font200() =
+        page("capture_problem_unavailable_light_en_font200", dark = false, state = problem(StartProblem.CONSENT_UNAVAILABLE))
 
     // ---------------------------------------------------------------- 通知发不出来
 
@@ -198,7 +238,7 @@ class CaptureScreenshotTest {
         "capture_notify_blocked_light_en",
         dark = false,
         state = CaptureSamples.ready().copy(notification = StopNotification.BLOCKED),
-        top = isHeading() and says("Which apps", exact = true),
+        top = isHeading() and says("After you start", exact = true),
     )
 
     @Test
@@ -207,7 +247,7 @@ class CaptureScreenshotTest {
         "capture_notify_channel_dark_zh",
         dark = true,
         state = CaptureSamples.ready().copy(notification = StopNotification.CHANNEL_OFF),
-        top = isHeading() and says("抓哪些应用", exact = true),
+        top = isHeading() and says("开始以后", exact = true),
     )
 
     // ---------------------------------------------------------------- 正在抓
@@ -219,16 +259,31 @@ class CaptureScreenshotTest {
     @Test
     fun running_dark_en() = page("capture_running_dark_en", dark = true, state = CaptureSamples.running())
 
-    /** 不限时，只抓选中的两个应用。 */
+    /** 不限时，只抓选中的五个应用: 范围写出前三个的名称（其中一个已经卸载，写的是包名），后面是"还有 2 个"。 */
     @Test
     @Config(fontScale = 2.0f)
-    fun running_unlimited_light_en_font200() =
-        page("capture_running_unlimited_light_en_font200", dark = false, state = CaptureSamples.running(endsAt = null, selectedApps = 2))
+    fun running_unlimited_light_en_font200() = page(
+        "capture_running_unlimited_light_en_font200",
+        dark = false,
+        state = CaptureSamples.running(endsAt = null, selected = CaptureSamples.FIVE_SELECTED),
+    )
 
     @Test
     @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
-    fun running_unlimited_dark_zh_font200() =
-        page("capture_running_unlimited_dark_zh_font200", dark = true, state = CaptureSamples.running(endsAt = null, selectedApps = 2))
+    fun running_unlimited_dark_zh_font200() = page(
+        "capture_running_unlimited_dark_zh_font200",
+        dark = true,
+        state = CaptureSamples.running(endsAt = null, selected = CaptureSamples.FIVE_SELECTED),
+    )
+
+    /** 同上，正常字体。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun running_selected_light_zh() = page(
+        "capture_running_selected_light_zh",
+        dark = false,
+        state = CaptureSamples.running(selected = CaptureSamples.FIVE_SELECTED),
+    )
 
     /** 刚开始，一条都还没记到；通知发不出来。 */
     @Test
@@ -345,24 +400,28 @@ class CaptureScreenshotTest {
     @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
     fun result_light_zh_font200() = session("session_result_light_zh_font200", dark = false)
 
-    /** 还在进行的那一次: 持续时间写还在进行，右上角没有删除。 */
+    /** 还在进行的那一次: 标题写"目前记到的连接"，持续时间写还在进行，右上角没有删除。 */
     @Test
     fun live_light_en() = session("session_live_light_en", dark = false, state = CaptureSamples.session(CaptureSamples.LIVE, live = true))
 
-    /** 几个应用共用一个身份的那一组展开着: 先说明分不清是哪一个，列出名称，下面是连接。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun live_dark_zh() = session("session_live_dark_zh", dark = true, state = CaptureSamples.session(CaptureSamples.LIVE, live = true))
+
+    /** 几个应用共用一个内部编号的那一组展开着: 先说明分不清是哪一个，列出名称，下面是连接。 */
     private val sharedOpen = SessionExpansion(apps = setOf(SessionExpansion.sharedKey(CaptureSamples.SUITE_UID)))
 
     @Test
     @Config(qualifiers = "+zh-rCN")
     fun shared_light_zh() =
-        session("session_shared_light_zh", dark = false, state = CaptureSamples.shared(), initial = sharedOpen, top = app("几个应用共用一个身份"))
+        session("session_shared_light_zh", dark = false, state = CaptureSamples.shared(), initial = sharedOpen, top = app("分不清是其中哪一个应用"))
 
     @Test
     @Config(fontScale = 2.0f)
     fun shared_dark_en_font200() =
-        session("session_shared_dark_en_font200", dark = true, state = CaptureSamples.shared(), initial = sharedOpen, top = app("Several apps sharing one identity"))
+        session("session_shared_dark_en_font200", dark = true, state = CaptureSamples.shared(), initial = sharedOpen, top = app("Can't tell which of these apps"))
 
-    /** 收着的时候: 共用身份的那一组排在认得出的应用后面、认不出的前面。 */
+    /** 收着的时候: 分不清是哪一个的那一组排在认得出的应用后面、认不出的前面；认不出的那一组下面有一行为什么认不出。 */
     @Test
     fun shared_collapsed_light_en() =
         session("session_shared_collapsed_light_en", dark = false, state = CaptureSamples.shared(), top = app("Example Chat"))

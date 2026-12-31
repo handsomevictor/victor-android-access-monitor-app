@@ -125,6 +125,38 @@ class SettingsScreenshotTest {
     fun settings_notifications_dark_en_font200() =
         capture("settings_notifications_dark_en_font200", dark = true, scrollTo = "What to notify about") { SettingsScreen(allowed, SettingsActions()) }
 
+    // ---------------------------------------------------------------- 联网
+
+    /** 有应用内更新的版本，有联网权限: 说两种时候。滚到这一组的最后一段，整组都在屏幕里。 */
+    @Test
+    fun settings_network_light_en() =
+        capture("settings_network_light_en", dark = false, scrollTo = "To keep Watchful off the network") {
+            SettingsScreen(SettingsSamples.withUpdates, SettingsActions())
+        }
+
+    /** 没有应用内更新的版本（调试版），联网权限被关掉了: 只说抓包这一种时候，不提更新。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun settings_network_denied_dark_zh() =
+        capture("settings_network_denied_dark_zh", dark = true, scrollTo = "不开抓包") {
+            SettingsScreen(SettingsSamples.loaded.copy(networkAllowed = false), SettingsActions())
+        }
+
+    /** 有应用内更新的版本，联网权限被关掉了，大字体: 最长的那几句都在。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun settings_network_denied_light_zh_font200() =
+        capture("settings_network_denied_light_zh_font200", dark = false, scrollTo = "不想让它联网") {
+            SettingsScreen(SettingsSamples.withUpdates.copy(networkAllowed = false), SettingsActions())
+        }
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun settings_network_denied_dark_en_font200() =
+        capture("settings_network_denied_dark_en_font200", dark = true, scrollTo = "To keep Watchful off the network") {
+            SettingsScreen(SettingsSamples.withUpdates.copy(networkAllowed = false), SettingsActions())
+        }
+
     @Test
     @Config(qualifiers = "+zh-rCN")
     fun settings_data_light_zh() =

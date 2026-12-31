@@ -1,9 +1,11 @@
 package io.github.handsomevictor.accessmonitor.ui.shell
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -36,6 +38,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.handsomevictor.accessmonitor.capture.CaptureRequest
 import io.github.handsomevictor.accessmonitor.capture.CaptureState
+import io.github.handsomevictor.accessmonitor.capture.StartRefusal
 import io.github.handsomevictor.accessmonitor.capture.StartResult
 import io.github.handsomevictor.accessmonitor.capture.StopReason
 import io.github.handsomevictor.accessmonitor.core.model.AppRecord
@@ -238,6 +241,9 @@ class CapturePagesTest {
         composeRule.waitForIdle()
     }
 
+    /** 开始按钮固定在抓包页的底部，不在列表里: 不用滚。 */
+    private fun startButton() = composeRule.onNodeWithTag(TestTags.CAPTURE_START)
+
     private fun button(text: String) = says(text, exact = true) and hasClickAction()
 
     /** 以前的抓包里的一行。 */
@@ -268,7 +274,7 @@ class CapturePagesTest {
         install()
         show()
         control.answer = StartResult.NeedsConsent
-        inList(hasTestTag(TestTags.CAPTURE_START)).assertIsEnabled().performClick()
+        startButton().assertIsEnabled().performClick()
         phase("先说明") { it == CapturePhase.Consent }
         assertEquals("说明还没看完，不弹系统的确认框", emptyList<Intent>(), consentAsked)
         inList(hasTestTag(TestTags.CAPTURE_CONSENT)).assertIsDisplayed()
@@ -279,12 +285,12 @@ class CapturePagesTest {
         assertEquals(listOf(control.consent), consentAsked)
         phase("正在开始") { it == CapturePhase.Starting }
         assertEquals(listOf(CaptureRequest(CaptureScope.All, 30), CaptureRequest(CaptureScope.All, 30)), control.requests)
-        inList(hasTestTag(TestTags.CAPTURE_START)).assertIsNotEnabled()
+        startButton().assertIsNotEnabled()
 
         val id = serviceStarts()
         phase("正在抓") { it is CapturePhase.Running }
         composeRule.onNode(says("Capture in progress", exact = true) and isHeading()).assertIsDisplayed()
-        composeRule.onNode(says("Stops by itself", exact = true) and says("Today at 10:30 AM", exact = true)).assertIsDisplayed()
+        composeRule.onNode(says("When it stops", exact = true) and says("By itself, today at 10:30 AM", exact = true)).assertIsDisplayed()
         composeRule.onNode(says("Recorded so far", exact = true) and says("Nothing yet", exact = true)).assertIsDisplayed()
         // 底部的抓包标签上有小点；正在进行的这一次不算以前的抓包。
         composeRule.onNodeWithTag(TestTags.TAB_CAPTURE_DOT, useUnmergedTree = true).assertIsDisplayed()
@@ -320,7 +326,7 @@ class CapturePagesTest {
         show()
         control.answer = StartResult.NeedsConsent
         consentAnswer = Activity.RESULT_CANCELED
-        inList(hasTestTag(TestTags.CAPTURE_START)).performClick()
+        startButton().performClick()
         phase("先说明") { it == CapturePhase.Consent }
         inList(button("Continue")).performClick()
         await("没同意") { viewModel.page.value.problem != null }
@@ -328,29 +334,48 @@ class CapturePagesTest {
         assertEquals("没同意就不再去开始", 1, control.requests.size)
         inList(hasTestTag(TestTags.CAPTURE_PROBLEM))
         composeRule.onNode(says("The capture didn't start", exact = true) and isHeading()).assertIsDisplayed()
-        composeRule.onNode(says("the answer wasn't yes. Nothing on the phone was changed.")).assertIsDisplayed()
+        composeRule.onNode(says("and it wasn't allowed. Nothing on the phone was changed.")).assertIsDisplayed()
 
-        inList(hasTestTag(TestTags.CAPTURE_START)).assertIsEnabled().performClick()
+        startButton().assertIsEnabled().performClick()
         phase("又到了说明") { it == CapturePhase.Consent }
         assertFalse(exists(hasTestTag(TestTags.CAPTURE_PROBLEM)))
+    }
+
+    @Test
+    fun `没有联网的权限 - 没开始，说明下面的按钮打开系统里本应用的应用信息页，只打开这一个页面`() {
+        show()
+        control.answer = StartResult.Refused(StartRefusal.NO_NETWORK_PERMISSION)
+        startButton().performClick()
+        await("没能开始") { exists(hasTestTag(TestTags.CAPTURE_PROBLEM)) }
+        composeRule.onNode(says("Tap the button below, allow the network permission for Watchful again on that page, then try again.")).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(TestTags.CAPTURE_OPEN_APP_INFO).performClick()
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        val started = shadowOf(application).nextStartedActivity
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started.action)
+        assertEquals("package:${application.packageName}", started.dataString)
+        assertEquals("只打开了一个页面", null, shadowOf(application).nextStartedActivity)
+        // 说明还在，回来以后可以再点开始。
+        composeRule.onNodeWithTag(TestTags.CAPTURE_PROBLEM).assertIsDisplayed()
+        startButton().assertIsEnabled()
     }
 
     @Test
     fun `看完说明点取消 - 不弹系统的确认框，回到可以开始`() {
         show()
         control.answer = StartResult.NeedsConsent
-        inList(hasTestTag(TestTags.CAPTURE_START)).performClick()
+        startButton().performClick()
         phase("先说明") { it == CapturePhase.Consent }
         inList(button("Cancel")).performClick()
         phase("可以开始") { it == CapturePhase.Ready }
         assertEquals(emptyList<Intent>(), consentAsked)
-        inList(hasTestTag(TestTags.CAPTURE_START)).assertIsEnabled()
+        startButton().assertIsEnabled()
     }
 
     @Test
     fun `系统已经允许过 - 点开始直接开始，没有说明，也不弹确认框`() {
         show()
-        inList(hasTestTag(TestTags.CAPTURE_START)).performClick()
+        startButton().performClick()
         phase("正在开始") { it == CapturePhase.Starting }
         assertEquals(emptyList<Intent>(), consentAsked)
         assertFalse(exists(hasTestTag(TestTags.CAPTURE_CONSENT)))
@@ -359,7 +384,7 @@ class CapturePagesTest {
     @Test
     fun `到时间自己停了 - 页面上说明是到时间了，可以去看结果`() {
         show()
-        inList(hasTestTag(TestTags.CAPTURE_START)).performClick()
+        startButton().performClick()
         val id = serviceStarts()
         phase("正在抓") { it is CapturePhase.Running }
         now += 30 * minute
@@ -376,7 +401,7 @@ class CapturePagesTest {
     fun `正在抓的时候看目前记到的连接 - 结果页写着还在进行，不能删除`() {
         install()
         show()
-        inList(hasTestTag(TestTags.CAPTURE_START)).performClick()
+        startButton().performClick()
         val id = serviceStarts(endsAt = null)
         runBlocking { check(captures.recordRows(id, listOf(row("example.com", "192.0.2.10", up = 1_000, down = 20_000)))) }
         phase("正在抓") { it is CapturePhase.Running }
@@ -398,8 +423,8 @@ class CapturePagesTest {
         show()
         composeRule.onNodeWithTag(TestTags.CAPTURE_SCOPE_SELECTED).performClick()
         await("只抓选中的") { viewModel.page.value.setup.selectedOnly }
-        inList(hasTestTag(TestTags.CAPTURE_START)).assertIsNotEnabled()
-        inList(says("You haven't chosen any apps, so the capture can't start.")).assertIsDisplayed()
+        startButton().assertIsNotEnabled()
+        composeRule.onNode(says("You haven't chosen any apps, so the capture can't start.")).assertIsDisplayed()
 
         inList(hasTestTag(TestTags.CAPTURE_PICK)).performClick()
         composeRule.waitForIdle()
@@ -419,7 +444,7 @@ class CapturePagesTest {
         await("选了聊天") { viewModel.page.value.setup.selectedNames == listOf("Chat") }
         inList(hasTestTag(TestTags.CAPTURE_PICK) and says("1 app chosen\nChat", exact = true)).assertIsDisplayed()
 
-        inList(hasTestTag(TestTags.CAPTURE_START)).assertIsEnabled().performClick()
+        startButton().assertIsEnabled().performClick()
         assertEquals(listOf(CaptureRequest(CaptureScope.Selected(setOf(chat)), 30)), control.requests)
     }
 
@@ -457,9 +482,9 @@ class CapturePagesTest {
         await("知道不能发通知") { exists(hasTestTag(TestTags.CAPTURE_NOTIFY)) || viewModel.page.value.notification.name == "BLOCKED" }
         inList(hasTestTag(TestTags.CAPTURE_NOTIFY))
         composeRule.onNode(says("To stop a capture, come back to this page.")).assertIsDisplayed()
-        inList(hasTestTag(TestTags.CAPTURE_START)).assertIsEnabled()
+        startButton().assertIsEnabled()
 
-        inList(button("Set up notifications")).performClick()
+        inList(button("Allow notifications")).performClick()
         composeRule.waitForIdle()
         assertEquals(Route.Onboarding(OnboardingStep.NOTIFICATIONS.ordinal), navigator.current)
         composeRule.onNodeWithText("onboarding at ${OnboardingStep.NOTIFICATIONS}").assertIsDisplayed()
@@ -472,7 +497,7 @@ class CapturePagesTest {
         show()
         await("读完了") { !viewModel.page.value.loading }
         composeRule.onNode(says("See where your apps connect", exact = true) and isHeading()).assertIsDisplayed()
-        inList(hasTestTag(TestTags.CAPTURE_START)).assertIsEnabled()
+        startButton().assertIsEnabled()
         assertFalse(exists(hasTestTag(TestTags.TAB_CAPTURE_DOT)))
         assertFalse(exists(says("Earlier captures")))
         assertEquals(listOf(Route.Overview, Route.Capture), navigator.backStack)
@@ -484,7 +509,9 @@ class CapturePagesTest {
         show()
         sessionsListed(2)
         // 现在没有在抓: 没有结束时间的那一次是没有正常结束。
-        inList(sessionRow("Today at 12:00 PM") and says("Didn't end normally · Scope: 1 selected app")).assertIsDisplayed()
+        // 只抓了选中的应用: 写出是谁。
+        inList(sessionRow("Today at 12:00 PM")).assertIsDisplayed()
+        await("范围写出了名称") { exists(sessionRow("Today at 12:00 PM") and says("Didn't end normally\nScope: Chat\n")) }
 
         inList(sessionRow("Today at 10:00 AM")).performClick()
         composeRule.waitForIdle()

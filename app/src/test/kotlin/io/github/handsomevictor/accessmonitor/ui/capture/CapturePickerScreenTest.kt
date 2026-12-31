@@ -1,5 +1,7 @@
 package io.github.handsomevictor.accessmonitor.ui.capture
 
+import android.view.View
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -60,7 +63,7 @@ class CapturePickerScreenTest {
     @Test
     fun `列表 - 每个应用一行，能勾选；选上的是勾着的；上面写着选了几个`() {
         show()
-        composeRule.onNode(says("Choose apps to capture", exact = true)).assertIsDisplayed()
+        composeRule.onNode(says("Choose apps", exact = true)).assertIsDisplayed()
         composeRule.onNode(says("2 apps chosen", exact = true)).assertIsDisplayed()
         composeRule.onNode(app("Example Chat")).assertIsDisplayed().assertIsOn().assertHeightIsAtLeast(48.dp)
         composeRule.onNode(app("Example Maps")).assertIsDisplayed().assertIsOff()
@@ -91,15 +94,54 @@ class CapturePickerScreenTest {
     }
 
     @Test
-    fun `桌面上没有图标的应用 - 单独一组放在后面，写明多半是系统自带的；没有名称的写包名`() {
+    fun `桌面上没有图标的应用 - 单独一组放在后面，写明多半是系统自带的、不认识的可以不选；没有名称的写包名和一句这是什么`() {
         show()
         scrollTo(says("Apps without a home screen icon", exact = true) and isHeading()).assertIsDisplayed()
-        scrollTo(says("These are mostly parts of the system.", exact = true)).assertIsDisplayed()
+        scrollTo(says("These are mostly parts of the system. You can leave the ones you don't recognize unchecked.", exact = true)).assertIsDisplayed()
         scrollTo(app("System WebView")).assertIsDisplayed()
-        scrollTo(app("com.example.system.provider.downloads")).assertIsDisplayed()
+        // 有名称的不带那句说明。
+        assertEquals(listOf("System WebView"), spoken(composeRule.onNode(app("System WebView")).fetchSemanticsNode().config))
+        val unnamed = scrollTo(app("com.example.system.provider.downloads")).assertIsDisplayed()
+        val note = "A system component with no name. The text above is its internal name."
+        composeRule.onNode(says(note, exact = true)).assertIsDisplayed()
+        // 读屏念原来的包名，再念这句说明。
+        assertTrue("com.example.system.provider.downloads\n$note" in spoken(unnamed.fetchSemanticsNode().config))
         val index = { key: String -> list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key) }
         assertTrue(index("app:${CaptureSamples.SUITE_MAIL}") < index("h-hidden"))
         assertTrue(index("h-hidden") < index("app:com.example.system.webview"))
+    }
+
+    @Test
+    fun `桌面上有图标而没有名称的应用 - 只写包名，不说它是系统部件`() {
+        val state = CaptureSamples.picker().let { it.copy(apps = it.apps + PickerApp("com.example.unnamed", "com.example.unnamed", 1, selected = false, showPackage = true)) }
+        show(state)
+        val row = scrollTo(app("com.example.unnamed")).assertIsDisplayed()
+        assertEquals(listOf("com.example.unnamed"), spoken(row.fetchSemanticsNode().config).distinct())
+        composeRule.onAllNodes(says("A system component with no name.")).assertCountEquals(1)
+    }
+
+    @Test
+    fun `系统导航栏 - 整个列表在导航键上面，最后一行滑得到导航键上面`() {
+        val inset = 96
+        lateinit var view: View
+        composeRule.setContent {
+            view = LocalView.current
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) {
+                CapturePickerScreen(state = CaptureSamples.picker(), query = "", actions = actions)
+            }
+        }
+        composeRule.waitForIdle()
+        val before = list.fetchSemanticsNode().boundsInRoot.bottom
+        composeRule.runOnIdle { showNavigationBar(view, inset) }
+        composeRule.waitForIdle()
+        assertEquals("列表让出了导航栏的高度", before - inset, list.fetchSemanticsNode().boundsInRoot.bottom)
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val last = app("System WebView")
+        val _ = list.performScrollToNode(last)
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNode(last).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("最后一行的下沿 ${bounds.bottom} 在导航栏 ${root.bottom - inset} 上面", bounds.bottom <= root.bottom - inset)
+        assertTrue(list.fetchSemanticsNode().boundsInRoot.bottom <= root.bottom - inset)
     }
 
     @Test
@@ -154,6 +196,9 @@ class CapturePickerScreenTest {
         composeRule.onNode(says("全部取消", exact = true) and hasClickAction()).assertIsDisplayed()
         composeRule.onNode(says("完成", exact = true) and hasClickAction()).assertIsDisplayed()
         scrollTo(says("桌面上没有图标的应用", exact = true) and isHeading()).assertIsDisplayed()
-        scrollTo(says("多半是系统自带的部件。", exact = true)).assertIsDisplayed()
+        scrollTo(says("多半是系统自带的部件。不认识的可以不选。", exact = true)).assertIsDisplayed()
+        val unnamed = scrollTo(app("com.example.system.provider.downloads")).assertIsDisplayed()
+        composeRule.onNode(says("没有名称的系统部件，上面是它在系统里的内部名字", exact = true)).assertIsDisplayed()
+        assertTrue("com.example.system.provider.downloads\n没有名称的系统部件，上面是它在系统里的内部名字" in spoken(unnamed.fetchSemanticsNode().config))
     }
 }

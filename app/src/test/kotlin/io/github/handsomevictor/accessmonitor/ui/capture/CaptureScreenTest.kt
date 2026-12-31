@@ -66,6 +66,7 @@ class CaptureScreenTest {
         onConsentCancel = { events += "cancel" },
         onDismiss = { events += "dismiss" },
         onSetUpNotifications = { events += "notify:$it" },
+        onOpenAppInfo = { events += "appInfo" },
     )
     private val zone = TimeZone.getDefault()
 
@@ -100,6 +101,11 @@ class CaptureScreenTest {
 
     private fun string(id: Int): String = InstrumentationRegistry.getInstrumentation().targetContext.getString(id).plain()
 
+    private fun start() = composeRule.onNodeWithTag(TestTags.CAPTURE_START)
+
+    /** 列表里某一项排第几。没有这一项时是 -1。 */
+    private fun index(key: String): Int = list().fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key)
+
     // ---------------------------------------------------------------- 开始之前
 
     @Test
@@ -107,10 +113,15 @@ class CaptureScreenTest {
         show(CaptureSamples.ready())
         composeRule.onNode(says("See where your apps connect", exact = true) and isHeading()).assertIsDisplayed()
         composeRule.onNode(says("While a capture is running, your apps' traffic passes through Watchful first.")).assertIsDisplayed()
-        // 它不做什么: 不发给服务器、不解密、不看内容。
+        // 它不做什么: 不发给服务器、不解密、不保存内容。它读的只有每条连接开头的域名，照实写。
         composeRule.onNode(
-            says("Everything happens on this phone. Nothing is sent to any server, nothing is decrypted, and Watchful never looks at the content.", exact = true),
+            says(
+                "Everything happens on this phone. Nothing is sent to any server, nothing is decrypted, and no content is saved. " +
+                    "Watchful only reads the domain name at the start of each connection.",
+                exact = true,
+            ),
         ).assertIsDisplayed()
+        nowhere(says("never looks at the content"))
         composeRule.onNode(says("How long", exact = true) and isHeading()).assertIsDisplayed()
         composeRule.onNode(says("Which apps", exact = true) and isHeading()).assertIsDisplayed()
         composeRule.onNodeWithTag(TestTags.CAPTURE_START).assertIsDisplayed().assertIsEnabled()
@@ -175,15 +186,18 @@ class CaptureScreenTest {
     }
 
     @Test
-    fun `只抓我选的、一个都没选 - 开始按钮点不了，旁边写明为什么、怎么办`() {
+    fun `只抓我选的、一个都没选 - 开始按钮点不了，它上面写明为什么、怎么办`() {
         show(CaptureSamples.picked(0))
         composeRule.onNodeWithTag(TestTags.CAPTURE_SCOPE_SELECTED).assertIsSelected()
         assertEquals(listOf("Choose apps", "No apps chosen yet"), spoken(composeRule.onNodeWithTag(TestTags.CAPTURE_PICK).fetchSemanticsNode().config))
-        composeRule.onNode(
+        val reason = composeRule.onNode(
             says("You haven't chosen any apps, so the capture can't start. Choose at least one, or switch to “All apps”.", exact = true),
         ).assertIsDisplayed()
-        scrollTo(hasTestTag(TestTags.CAPTURE_START)).assertIsNotEnabled()
-        composeRule.onNodeWithTag(TestTags.CAPTURE_START).performClick()
+        start().assertIsDisplayed().assertIsNotEnabled()
+        // 原因和按钮在一起，都在列表外面: 列表滚到哪里它们都在。
+        assertTrue(reason.fetchSemanticsNode().boundsInRoot.bottom <= start().fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(reason.fetchSemanticsNode().boundsInRoot.top >= list().fetchSemanticsNode().boundsInRoot.bottom)
+        start().performClick()
         assertEquals("点不了", emptyList<String>(), events)
 
         composeRule.onNodeWithTag(TestTags.CAPTURE_PICK).performClick()
@@ -198,7 +212,7 @@ class CaptureScreenTest {
             spoken(composeRule.onNodeWithTag(TestTags.CAPTURE_PICK).fetchSemanticsNode().config),
         )
         nowhere(says("You haven't chosen any apps"))
-        scrollTo(hasTestTag(TestTags.CAPTURE_START)).assertIsEnabled().performClick()
+        start().assertIsDisplayed().assertIsEnabled().performClick()
         assertEquals(listOf("start"), events)
     }
 
@@ -225,12 +239,20 @@ class CaptureScreenTest {
     @Test
     fun `系统还没允许建 VPN - 先说明接下来手机会问什么、这个 VPN 只在手机上；继续和取消各是各的`() {
         show(CaptureSamples.ready().copy(phase = CapturePhase.Consent))
-        scrollTo(hasTestTag(TestTags.CAPTURE_CONSENT))
+        // 在页面最上面: 点开始的按钮固定在底部，列表停在哪里都有可能，最上面一定看得到。
+        assertEquals(0, index("consent"))
         composeRule.onNode(says("The phone will ask you one question first", exact = true) and isHeading()).assertIsDisplayed()
         composeRule.onNode(says("the phone will ask whether to let Watchful set up a VPN connection")).assertIsDisplayed()
         composeRule.onNode(says("a VPN that stays on this phone")).assertIsDisplayed()
         composeRule.onNode(says("It is not sent to any server.")).assertIsDisplayed()
-        composeRule.onNode(says("Allow it there and the capture starts. If you don't, nothing changes.")).assertIsDisplayed()
+        // 系统的框上那两句让人犹豫的话事先说明；按钮叫的是系统框上的名字。
+        composeRule.onNode(
+            says(
+                "The phone's dialog tells you that this VPN can monitor network traffic, and to accept only if you trust it. " +
+                    "The phone says this about every VPN. Tap OK there and the capture starts. If you tap Cancel, nothing on the phone changes.",
+                exact = true,
+            ),
+        ).assertIsDisplayed()
         // 这时开始按钮让位给"继续"。
         composeRule.onAllNodesWithTag(TestTags.CAPTURE_START).assertCountEquals(0)
         nowhere(says("The capture didn't start"))
@@ -243,50 +265,145 @@ class CaptureScreenTest {
     // ---------------------------------------------------------------- 没能开始
 
     @Test
-    fun `没能开始 - 每一种原因各有一句大白话，写在开始按钮上面，开始按钮还在，可以重试`() {
+    fun `没能开始 - 每一种原因各有一句大白话，写在页面最上面，开始按钮还在，可以重试`() {
         val sentences = mapOf(
             StartProblem.ALREADY_RUNNING to "A capture is already running. To start a new one, stop it first.",
             StartProblem.NO_NETWORK_PERMISSION to
                 "Watchful doesn't have permission to use the network, so it can't pass apps' traffic along. Starting a capture now would cut every app off " +
-                "from the network. Turn network access back on for Watchful in the phone's settings, then try again.",
+                "from the network, so it didn't start. Tap the button below, allow the network permission for Watchful again on that page, then try again.",
             StartProblem.OTHER_VPN_ACTIVE to
-                "Another VPN is connected. A phone can only have one VPN at a time, and starting a capture would disconnect the other one. " +
-                "Disconnect that VPN first, then try again.",
+                "Another VPN is connected. A phone can only have one VPN at a time, and a capture would disconnect the other one, so it didn't start. " +
+                "To capture, disconnect that VPN in its own app, then tap Start again. Reconnect it yourself when the capture is over.",
             StartProblem.NO_NETWORK to
                 "The phone isn't connected to any network right now, so there is nothing to capture. Connect to Wi-Fi or mobile data, then try again.",
             StartProblem.NO_APP_TO_CAPTURE to "None of the apps you chose is installed on this phone anymore. Choose apps again, or switch to “All apps”.",
             StartProblem.NOT_IN_FOREGROUND to
                 "Watchful wasn't on screen at that moment, so the system didn't let the capture start. Stay on this page and tap Start again.",
             StartProblem.CONSENT_DECLINED to
-                "The phone asked whether to allow the VPN connection and the answer wasn't yes. Nothing on the phone was changed. " +
-                "To capture, tap Start again and allow it when the phone asks.",
-            StartProblem.CONSENT_UNAVAILABLE to "This phone didn't show its question about allowing a VPN connection, so a capture can't be started here.",
+                "The phone asked whether to allow the VPN connection, and it wasn't allowed. Nothing on the phone was changed. " +
+                "To capture, tap Start again and tap OK when the phone asks.",
+            StartProblem.CONSENT_UNAVAILABLE to
+                "This phone didn't show its question about allowing a VPN connection, so a capture can't start. This usually means the phone's system " +
+                "doesn't support apps setting up a VPN, or doesn't allow it. The rest of Watchful works as usual.",
         )
         assertEquals("每一种原因都要有一句话", StartProblem.entries.toSet(), sentences.keys)
         var state by mutableStateOf(CaptureSamples.ready())
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = false, dynamicColor = false) { CaptureScreen(state = state, actions = actions) }
         }
-        val index = { key: String -> list().fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key) }
         for ((problem, sentence) in sentences) {
+            // 先把列表滚到最下面: 说明一出现，列表自己回到最上面。
+            scrollTo(hasTestTag(TestTags.CAPTURE_LIMITS))
             state = CaptureSamples.ready().copy(problem = problem)
             composeRule.waitForIdle()
-            scrollTo(hasTestTag(TestTags.CAPTURE_PROBLEM))
             composeRule.onNode(says("The capture didn't start", exact = true) and isHeading()).assertIsDisplayed()
             composeRule.onNode(says(sentence, exact = true)).assertIsDisplayed()
-            assertTrue("写在开始按钮上面", index("problem") < index("start"))
-            scrollTo(hasTestTag(TestTags.CAPTURE_START)).assertIsEnabled()
+            assertEquals("写在页面最上面", 0, index("problem"))
+            start().assertIsDisplayed().assertIsEnabled()
+            // 只有"没有联网权限"带着去应用信息页的按钮。
+            composeRule.onAllNodesWithTag(TestTags.CAPTURE_OPEN_APP_INFO).assertCountEquals(if (problem == StartProblem.NO_NETWORK_PERMISSION) 1 else 0)
         }
+    }
+
+    @Test
+    fun `没有联网权限 - 说明下面有一个按钮，去系统里访问监控的应用信息页`() {
+        show(CaptureSamples.ready().copy(problem = StartProblem.NO_NETWORK_PERMISSION))
+        composeRule.onNodeWithTag(TestTags.CAPTURE_OPEN_APP_INFO).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        composeRule.onNode(button("Open Watchful's app info")).performClick()
+        composeRule.onNode(button("Dismiss")).performClick()
+        assertEquals(listOf("appInfo", "dismiss"), events)
+    }
+
+    @Test
+    fun `同一个原因连着出现两次 - 点开始的时候列表也回到最上面，说明看得到`() {
+        show(CaptureSamples.history().copy(problem = StartProblem.NO_NETWORK))
+        scrollTo("Earlier captures").assertIsDisplayed()
+        start().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(says("The capture didn't start", exact = true) and isHeading()).assertIsDisplayed()
+        assertEquals(listOf("start"), events)
     }
 
     @Test
     fun `没能开始的说明 - 出现时读屏会念；可以关掉`() {
         show(CaptureSamples.ready().copy(problem = StartProblem.OTHER_VPN_ACTIVE))
-        scrollTo(hasTestTag(TestTags.CAPTURE_PROBLEM))
         val announced = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion) and says("Another VPN is connected.")
         composeRule.onNode(announced, useUnmergedTree = false).assertIsDisplayed()
-        scrollTo(button("Dismiss")).performClick()
+        composeRule.onNode(button("Dismiss")).performClick()
         assertEquals(listOf("dismiss"), events)
+    }
+
+    // ---------------------------------------------------------------- 开始以后会怎样
+
+    private fun after() = spokenLines(TestTags.CAPTURE_AFTER)
+
+    /** 这一块里从上到下的每一段文字。 */
+    private fun spokenLines(tag: String): List<String> {
+        list().performScrollToNode(hasTestTag(tag))
+        return composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().children.flatMap { spoken(it.config) }
+    }
+
+    @Test
+    fun `开始以后 - 一直显示的四条 - 屏幕顶上的图标和通知、费电、别的 VPN、到时间自动停`() {
+        show(CaptureSamples.ready())
+        scrollTo(says("After you start", exact = true) and isHeading()).assertIsDisplayed()
+        assertEquals(
+            listOf(
+                "A small VPN icon (usually a key) appears at the top of the screen, and a “Capture in progress” notification is shown. " +
+                    "That is the phone telling you a VPN is on. It is expected.",
+                "The phone uses more battery than usual during this time.",
+                "If another VPN is connected, the capture can't start until you disconnect it.",
+                "When the time is up the capture stops, the VPN icon goes away, and the phone is back to normal.",
+            ),
+            after(),
+        )
+        // 通知的名字和抓包模块里通知的标题是同一个。
+        assertEquals("Capture in progress", string(io.github.handsomevictor.accessmonitor.capture.R.string.capture_notification_title))
+        // 排在两个选择的下面、"抓包要知道的几件事"的上面，不在折叠里。
+        assertTrue(index("scope") < index("after"))
+        assertTrue(index("after") < index("limits"))
+    }
+
+    @Test
+    fun `开始以后、选了不限时 - 最后一条写它不会自己停`() {
+        show(CaptureSamples.ready().copy(setup = CaptureSetup(durationMinutes = CaptureDefaults.UNLIMITED)))
+        assertEquals("A capture with no time limit doesn't stop by itself. You have to stop it.", after().last())
+        nowhere(says("When the time is up the capture stops"))
+    }
+
+    @Test
+    fun `开始以后、通知发不出来 - 不提通知`() {
+        show(CaptureSamples.ready().copy(notification = StopNotification.BLOCKED))
+        assertEquals(
+            "A small VPN icon (usually a key) appears at the top of the screen. That is the phone telling you a VPN is on. It is expected.",
+            after().first(),
+        )
+        assertEquals(4, after().size)
+    }
+
+    // ---------------------------------------------------------------- 固定在底部的开始按钮
+
+    @Test
+    fun `开始按钮固定在页面底部 - 不在列表里，列表滚到最下面它也在`() {
+        show(CaptureSamples.history())
+        assertEquals("不是列表里的一项", -1, index("start"))
+        val before = start().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        scrollTo(says("Captures are deleted automatically.")).assertIsDisplayed()
+        val after = start().assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().boundsInRoot
+        assertEquals("不跟着内容滚动", before, after)
+        // 内容在它上面滚动，不被它盖住。
+        assertTrue(list().fetchSemanticsNode().boundsInRoot.bottom <= after.top)
+        start().assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun `点了开始 - 列表回到最上面，下一步出现在那里`() {
+        show(CaptureSamples.history())
+        scrollTo("Earlier captures").assertIsDisplayed()
+        start().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(says("See where your apps connect", exact = true) and isHeading()).assertIsDisplayed()
+        assertEquals(listOf("start"), events)
     }
 
     // ---------------------------------------------------------------- 通知
@@ -301,9 +418,18 @@ class CaptureScreenTest {
                 exact = true,
             ),
         ).assertIsDisplayed()
-        scrollTo(button("Set up notifications")).performClick()
-        scrollTo(hasTestTag(TestTags.CAPTURE_START)).assertIsEnabled().performClick()
+        // 这张说明排在开始之前: 写明不处理也能开始。
+        scrollTo("The capture still starts, and still stops by itself when the time is up.").assertIsDisplayed()
+        scrollTo(button("Allow notifications")).performClick()
+        start().assertIsEnabled().performClick()
         assertEquals(listOf("notify:BLOCKED", "start"), events)
+    }
+
+    @Test
+    fun `不能发通知、选了不限时 - 只说照样能开始，不说到时间自动停止`() {
+        show(CaptureSamples.ready().copy(notification = StopNotification.BLOCKED, setup = CaptureSetup(durationMinutes = CaptureDefaults.UNLIMITED)))
+        scrollTo("The capture still starts.").assertIsDisplayed()
+        nowhere(says("still stops by itself when the time is up"))
     }
 
     @Test
@@ -313,7 +439,8 @@ class CaptureScreenTest {
         composeRule.onNode(says("The “Capture in progress” notification is turned off in the phone's settings")).assertIsDisplayed()
         // 通知的名字和抓包模块里那一类通知的名字是同一个。
         assertTrue(string(io.github.handsomevictor.accessmonitor.capture.R.string.capture_channel_name) in string(R.string.capture_notify_channel_off))
-        scrollTo(button("Set up notifications")).performClick()
+        scrollTo("The capture still starts, and still stops by itself when the time is up.").assertIsDisplayed()
+        scrollTo(button("Allow notifications")).performClick()
         assertEquals(listOf("notify:CHANNEL_OFF"), events)
     }
 
@@ -322,15 +449,25 @@ class CaptureScreenTest {
     private fun fact(label: String, value: String) = says(label, exact = true) and says(value, exact = true)
 
     @Test
-    fun `正在抓、限时 - 什么时候开始的、什么时候自己停、抓哪些应用、目前记到了什么；可以停止，没有开始按钮`() {
+    fun `正在抓、限时 - 什么时候开始的、什么时候停、抓哪些应用、目前记到了什么；可以停止，没有开始按钮`() {
         show(CaptureSamples.running())
         composeRule.onNode(says("Capture in progress", exact = true) and isHeading()).assertIsDisplayed()
         composeRule.onNode(fact("Started", "Today at 11:40 AM")).assertIsDisplayed()
-        composeRule.onNode(fact("Stops by itself", "Today at 12:10 PM")).assertIsDisplayed()
+        composeRule.onNode(fact("When it stops", "By itself, today at 12:10 PM")).assertIsDisplayed()
         composeRule.onNode(fact("Apps being captured", "All apps")).assertIsDisplayed()
         composeRule.onNode(fact("Recorded so far", "2 apps · 3 domain names · 1 address without a domain name")).assertIsDisplayed()
-        composeRule.onNode(says("You can leave this page now and use the apps you want to check. The capture keeps going in the background.", exact = true))
+        composeRule.onNode(says("You can leave this page now and use the apps you want to check. The capture keeps going after you leave.", exact = true))
             .assertIsDisplayed()
+        // 离开以后怎么停、这段时间别做什么。两个按钮的名字和按钮上写的一样。
+        composeRule.onNode(
+            says(
+                "To stop early, tap Stop capture here, or Stop on the notification. Don't connect another VPN during this time. If you do, this capture ends.",
+                exact = true,
+            ),
+        ).assertIsDisplayed()
+        assertEquals("Stop", string(io.github.handsomevictor.accessmonitor.capture.R.string.capture_notification_stop))
+        assertEquals("Stop capture", string(R.string.capture_stop))
+        nowhere(says("in the background"))
         composeRule.onAllNodesWithTag(TestTags.CAPTURE_START).assertCountEquals(0)
         nowhere(says("How long", exact = true))
 
@@ -353,10 +490,17 @@ class CaptureScreenTest {
     }
 
     @Test
-    fun `正在抓、不限时、只抓选中的 - 写明没有时限、一直耗电；范围写选中了几个`() {
-        show(CaptureSamples.running(endsAt = null, selectedApps = 2))
-        composeRule.onNode(fact("Stops by itself", "No time limit. It keeps running, and keeps using battery, until you stop it.")).assertIsDisplayed()
-        composeRule.onNode(fact("Apps being captured", "2 selected apps")).assertIsDisplayed()
+    fun `正在抓、不限时、只抓选中的 - 写明没有时限、一直耗电；范围写出选中的是谁`() {
+        show(CaptureSamples.running(endsAt = null, selected = setOf(CaptureSamples.MAPS, CaptureSamples.CHAT)))
+        // 标签不写"自动停止": 下面的回答是"不限时"，连起来读会以为它会自己停。
+        composeRule.onNode(fact("When it stops", "No time limit. It keeps running, and keeps using battery, until you stop it.")).assertIsDisplayed()
+        composeRule.onNode(fact("Apps being captured", "Example Chat, Example Maps")).assertIsDisplayed()
+    }
+
+    @Test
+    fun `正在抓、选中的应用很多 - 写前三个的名称，后面写还有几个；查不到名称的写包名`() {
+        show(CaptureSamples.running(selected = CaptureSamples.FIVE_SELECTED))
+        composeRule.onNode(fact("Apps being captured", "com.example.old, Example Chat, Example Maps and 2 more")).assertIsDisplayed()
     }
 
     @Test
@@ -384,8 +528,15 @@ class CaptureScreenTest {
     @Test
     fun `正在抓、不能发通知 - 也写着要回到这一页来停`() {
         show(CaptureSamples.running().copy(notification = StopNotification.BLOCKED))
+        // 没有那条通知: 不提"通知上的停止"。
+        composeRule.onNode(
+            says("To stop early, tap Stop capture here. Don't connect another VPN during this time. If you do, this capture ends.", exact = true),
+        ).assertIsDisplayed()
+        nowhere(says("on the notification"))
         scrollTo(hasTestTag(TestTags.CAPTURE_NOTIFY))
         composeRule.onNode(says("To stop a capture, come back to this page.")).assertIsDisplayed()
+        // 已经在抓了: 不再说"照样能开始"。
+        nowhere(says("The capture still starts"))
     }
 
     @Test
@@ -409,15 +560,21 @@ class CaptureScreenTest {
                 "The system disconnected it. That usually means another VPN connected, or the capture was turned off in the phone's VPN settings. " +
                 "A phone can only have one VPN at a time. Everything recorded before that was kept.",
             StopReason.START_FAILED to
-                "The system didn't let Watchful set up its VPN, so the capture never started. Nothing on the phone was changed. You can try again.",
+                "The system didn't let Watchful set up its VPN, so the capture never started. Nothing on the phone was changed. You can try again. " +
+                "If it keeps failing, another VPN may be set to always-on in the phone's VPN settings, so look there.",
             StopReason.TUNNEL_ERROR to
                 "Something went wrong partway through and the capture stopped by itself. The phone's network is back to normal. " +
                 "Everything recorded before that was kept.",
             StopReason.STORAGE_ERROR to
                 "The records couldn't be saved (the phone may be out of storage space), so the capture stopped. What was saved before that was kept.",
-            StopReason.RECORD_DELETED to "This capture's record was deleted while it was running, so the capture stopped.",
-            StopReason.SERVICE_DESTROYED to "The system ended the capture. Everything recorded before that was kept.",
+            StopReason.RECORD_DELETED to
+                "This capture's record was cleared while it was running, so the capture stopped. That happens when “Clear all data” is used in Settings.",
+            StopReason.SERVICE_DESTROYED to
+                "The system ended the capture. The phone may have been closing running apps to free up memory. " +
+                "Everything recorded before that was kept. You can start another one.",
         )
+        // 设置项的名字和设置页上的一样。
+        assertEquals("Clear all data", string(R.string.settings_clear))
         assertEquals("每一种结束的方式都要有一句话", StopReason.entries.toSet(), sentences.keys)
         var state by mutableStateOf(CaptureSamples.ready())
         composeRule.setContent {
@@ -426,13 +583,14 @@ class CaptureScreenTest {
         for ((reason, sentence) in sentences) {
             state = CaptureSamples.ended(reason)
             composeRule.waitForIdle()
-            // 上一轮把列表滚到了下面的开始按钮: 说明一出现，列表自己回到最上面。
             // 没建起来的那一次没开始过，标题不写"已经停止"。
             val title = if (reason == StopReason.START_FAILED) "The capture didn't start" else "The capture has stopped"
             composeRule.onNode(says(title, exact = true) and isHeading()).assertIsDisplayed()
             composeRule.onNode(says(sentence, exact = true)).assertIsDisplayed()
-            assertEquals(0, list().fetchSemanticsNode().config[SemanticsProperties.IndexForKey]("ended"))
-            scrollTo(hasTestTag(TestTags.CAPTURE_START)).assertIsEnabled()
+            assertEquals(0, index("ended"))
+            start().assertIsDisplayed().assertIsEnabled()
+            // 下一轮之前把列表滚到下面: 说明一出现，列表自己回到最上面。
+            scrollTo(hasTestTag(TestTags.CAPTURE_LIMITS))
         }
     }
 
@@ -482,12 +640,16 @@ class CaptureScreenTest {
             "Capture is the only feature in Watchful that uses a noticeable amount of battery. It only runs when you start it.",
             "If your network looks up names in encrypted form (encrypted DNS, such as Private DNS), some connections show only an address, or only the " +
                 "domain name seen when the encrypted connection was set up. Watchful doesn't interfere with that to see more.",
-            "When several apps share one identity on the phone, a capture can't tell which of them made a connection. The result lists them together.",
+            "Some apps share one internal ID on the phone (apps from the same maker, for example). A capture can't tell which of them made a connection, " +
+                "so the result lists them together.",
             "Some parts of the system have special privileges and can bypass a capture, so their connections may not show up.",
-            "A connection that closes almost as soon as it opens may be listed without the app that made it.",
+            "A connection that closes almost as soon as it opens may be recorded before Watchful can tell which app made it. " +
+                "The result lists it under “App not identified”.",
             "While a capture runs, “ping” (a connection test that some network tools use) doesn't get through. Ordinary browsing and apps work as usual.",
         )
         for (limit in limits) scrollTo(limit).assertIsDisplayed()
+        // 提到的那一组的名字和结果页上的一样。
+        assertTrue("“${string(R.string.capture_unknown_app)}”" in string(R.string.capture_limit_brief))
     }
 
     @Test
@@ -505,13 +667,12 @@ class CaptureScreenTest {
         scrollTo(says("Earlier captures", exact = true) and isHeading()).assertIsDisplayed()
 
         val titles = listOf("Today at 10:00 AM", "Yesterday at 9:00 AM", "Jun 6 at 12:00 PM")
-        val index = { key: String -> list().fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key) }
         for (title in titles) {
             list().performScrollToNode(says(title, exact = true))
             row(title).assertIsDisplayed()
         }
-        // 从上到下是新的在前，都在开始按钮下面。
-        val order = listOf("start", "session:${CaptureSamples.RECENT}", "session:${CaptureSamples.UNFINISHED}", "session:${CaptureSamples.EMPTY}").map(index)
+        // 从上到下是新的在前，都在开始区下面。
+        val order = listOf("after", "session:${CaptureSamples.RECENT}", "session:${CaptureSamples.UNFINISHED}", "session:${CaptureSamples.EMPTY}").map(::index)
         assertEquals(order.sorted(), order)
     }
 
@@ -526,7 +687,11 @@ class CaptureScreenTest {
         // 没有结束时间、现在又没有在抓的: 写没有正常结束，不写成正在进行。
         list().performScrollToNode(says("Yesterday at 9:00 AM", exact = true))
         assertEquals(
-            listOf("Yesterday at 9:00 AM", "Didn't end normally · Scope: 2 selected apps\n1 app made connections · 2 domain names · 1 address without a domain name\nData: 213 KB"),
+            listOf(
+                "Yesterday at 9:00 AM",
+                // 只抓了选中的应用: 写出是谁，单独一行。
+                "Didn't end normally\nScope: Example Chat, Example Maps\n1 app made connections · 2 domain names · 1 address without a domain name\nData: 213 KB",
+            ),
             spoken(row("Yesterday at 9:00 AM").fetchSemanticsNode().config),
         )
         // 一条连接都没有记到的: 不写 0 个应用、0 B。
@@ -540,10 +705,9 @@ class CaptureScreenTest {
     @Test
     fun `列表下面写明记录会按设置里的保留期自动删除 - 设置项的名字和设置页上的一样`() {
         show(CaptureSamples.history())
-        val note = "Capture records are deleted automatically. A whole capture is removed once it ended longer ago than the period chosen in Settings → Keep history for."
+        val note = "Captures are deleted automatically. Each one is removed in full once it is older than the period set in Settings → Keep history for."
         scrollTo(note).assertIsDisplayed()
         // 排在最后一次抓包的下面。
-        val index = { key: String -> list().fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key) }
         assertTrue(index("session:${CaptureSamples.EMPTY}") < index("retention"))
         assertTrue(string(R.string.settings_retention) in note)
     }
@@ -564,7 +728,7 @@ class CaptureScreenTest {
         composeRule.onNodeWithTag(TestTags.CAPTURE_SCOPE_ALL).assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag(TestTags.CAPTURE_SCOPE_SELECTED).assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag(TestTags.CAPTURE_PICK).assertHeightIsAtLeast(48.dp)
-        scrollTo(hasTestTag(TestTags.CAPTURE_START)).assertHeightIsAtLeast(48.dp)
+        start().assertHeightIsAtLeast(48.dp)
         scrollTo(hasTestTag(TestTags.CAPTURE_LIMITS)).assertHeightIsAtLeast(48.dp)
     }
 
@@ -581,28 +745,97 @@ class CaptureScreenTest {
     @Config(qualifiers = "+zh-rCN")
     fun `中文 - 开始之前`() {
         show(CaptureSamples.picked(0).copy(notification = StopNotification.BLOCKED, problem = StartProblem.OTHER_VPN_ACTIVE))
-        // 页面一出来就滚到了"没能开始"的说明那里，所以每一项都先滚到再看。
+        // 每一项都先滚到再看。
+        scrollTo(
+            "有别的 VPN 正连着。手机同一时间只能有一个 VPN，开始抓包会把那一个挤掉，所以没有开始。" +
+                "想抓包的话，先在那个 VPN 自己的应用里把它断开，再点一次开始。抓完以后要你自己把它重新连上。",
+        ).assertIsDisplayed()
         scrollTo(says("看看每个应用连到了哪里", exact = true) and isHeading()).assertIsDisplayed()
-        scrollTo("全程只在这部手机上完成，不发给任何服务器；不解密，也不看内容。").assertIsDisplayed()
+        scrollTo("全程只在这部手机上完成，不发给任何服务器。不解密，也不保存任何内容；只在每条连接刚开始时读出它要去的域名。").assertIsDisplayed()
         assertEquals(listOf("30 分钟"), spoken(scrollTo(hasTestTag(TestTags.CAPTURE_DURATION + 30)).fetchSemanticsNode().config))
         assertEquals(listOf("不限时"), spoken(chip(CaptureDefaults.UNLIMITED).fetchSemanticsNode().config))
         scrollTo("到时间自动停止。").assertIsDisplayed()
         assertEquals(listOf("选择应用", "还没有选"), spoken(scrollTo(hasTestTag(TestTags.CAPTURE_PICK)).fetchSemanticsNode().config))
-        scrollTo("还没有选应用，所以不能开始。先选至少一个，或者改成“全部应用”。").assertIsDisplayed()
+        composeRule.onNode(says("还没有选应用，所以不能开始。先选至少一个，或者改成“全部应用”。", exact = true)).assertIsDisplayed()
+        scrollTo(says("开始以后", exact = true) and isHeading()).assertIsDisplayed()
+        // 通知发不出来: 第一条不提通知。
+        assertEquals(
+            listOf(
+                "屏幕顶上会出现一个 VPN 的小图标（通常是一把钥匙）。这是手机在提示有 VPN 开着，是正常的。",
+                "这段时间比平时费电。",
+                "手机上有别的 VPN 连着时开始不了，要先断开它。",
+                "到时间自动停止，VPN 的小图标消失，手机恢复原样。",
+            ),
+            after(),
+        )
         scrollTo("访问监控现在不能发通知，所以抓包期间通知栏里不会有那条带“停止”按钮的通知。要停止抓包，得回到这一页。").assertIsDisplayed()
-        scrollTo("有别的 VPN 正连着。手机同一时间只能有一个 VPN，开始抓包会把那一个挤掉。先断开那个 VPN，再试一次。").assertIsDisplayed()
-        assertEquals(listOf("开始抓包"), spoken(scrollTo(hasTestTag(TestTags.CAPTURE_START)).fetchSemanticsNode().config))
+        scrollTo("抓包照样能开始，到时间也照样自动停止。").assertIsDisplayed()
+        scrollTo(button("去允许通知")).assertIsDisplayed()
+        assertEquals(listOf("开始抓包"), spoken(start().assertIsDisplayed().fetchSemanticsNode().config))
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 开始以后、不限时；通知发得出来时写出通知的名字`() {
+        show(CaptureSamples.ready().copy(setup = CaptureSetup(durationMinutes = CaptureDefaults.UNLIMITED)))
+        assertEquals(
+            listOf(
+                "屏幕顶上会出现一个 VPN 的小图标（通常是一把钥匙），通知里有一条“正在抓包”。这是手机在提示有 VPN 开着，是正常的。",
+                "这段时间比平时费电。",
+                "手机上有别的 VPN 连着时开始不了，要先断开它。",
+                "不限时的抓包不会自己停，要你手动停止。",
+            ),
+            after(),
+        )
+        assertEquals("正在抓包", string(io.github.handsomevictor.accessmonitor.capture.R.string.capture_notification_title))
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 系统询问之前的说明、没能开始的几种原因`() {
+        var state by mutableStateOf(CaptureSamples.ready().copy(phase = CapturePhase.Consent))
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { CaptureScreen(state = state, actions = actions) }
+        }
+        composeRule.onNode(
+            says(
+                "手机的那个框里会提醒你：这个 VPN 能监控网络流量，只有信任它才接受。这是手机对所有 VPN 的统一提醒。" +
+                    "在那里点“确定”，抓包就开始；点“取消”，手机上什么都不会变。",
+                exact = true,
+            ),
+        ).assertIsDisplayed()
+        val sentences = mapOf(
+            StartProblem.NO_NETWORK_PERMISSION to
+                "访问监控没有联网的权限，没法替各个应用把流量转发出去。这时开始抓包会让所有应用断网，所以没有开始。" +
+                "请点下面的按钮，在那里把联网（网络）权限重新允许，再试一次。",
+            StartProblem.CONSENT_DECLINED to
+                "手机询问是否允许建立 VPN 连接时，没有允许。手机上什么都没变。想抓包的话，再点一次开始，并在手机询问时点“确定”。",
+            StartProblem.CONSENT_UNAVAILABLE to
+                "这部手机没有弹出“是否允许建立 VPN 连接”的询问，所以开始不了抓包。这通常说明这部手机的系统不支持或者不允许应用建立 VPN。" +
+                "访问监控的其他功能不受影响。",
+        )
+        for ((problem, sentence) in sentences) {
+            state = CaptureSamples.ready().copy(problem = problem)
+            composeRule.waitForIdle()
+            composeRule.onNode(says(sentence, exact = true)).assertIsDisplayed()
+            composeRule.onAllNodes(button("打开访问监控的应用信息")).assertCountEquals(if (problem == StartProblem.NO_NETWORK_PERMISSION) 1 else 0)
+        }
     }
 
     @Test
     @Config(qualifiers = "+zh-rCN")
     fun `中文 - 正在抓和以前的抓包`() {
-        show(CaptureSamples.running(endsAt = null, selectedApps = 2))
+        show(CaptureSamples.running(endsAt = null, selected = CaptureSamples.FIVE_SELECTED))
         composeRule.onNode(says("正在抓包", exact = true) and isHeading()).assertIsDisplayed()
         composeRule.onNode(fact("开始时间", "今天 11:40")).assertIsDisplayed()
-        composeRule.onNode(fact("自动停止", "不限时。在你手动停止之前会一直运行、一直耗电。")).assertIsDisplayed()
-        composeRule.onNode(fact("正在抓哪些应用", "选中的 2 个应用")).assertIsDisplayed()
+        composeRule.onNode(fact("什么时候停", "不限时。在你手动停止之前会一直运行、一直耗电。")).assertIsDisplayed()
+        composeRule.onNode(fact("正在抓哪些应用", "com.example.old、Example Chat、Example Maps，还有 2 个")).assertIsDisplayed()
         composeRule.onNode(fact("目前记到", "2 个应用 · 3 个域名 · 1 个不知道域名的地址")).assertIsDisplayed()
+        composeRule.onNode(says("现在可以离开这一页，去用一用你想看的应用。离开以后抓包照常继续。", exact = true)).assertIsDisplayed()
+        composeRule.onNode(
+            says("想提前停，点这里的“停止抓包”，或者通知上的“停止”。这段时间别去连别的 VPN，一连上这次抓包就结束了。", exact = true),
+        ).assertIsDisplayed()
+        assertEquals("停止", string(io.github.handsomevictor.accessmonitor.capture.R.string.capture_notification_stop))
         composeRule.onNode(button("停止抓包")).assertIsDisplayed()
 
         scrollTo(says("以前的抓包", exact = true) and isHeading()).assertIsDisplayed()
@@ -613,7 +846,7 @@ class CaptureScreenTest {
         )
         list().performScrollToNode(says("昨天 09:00", exact = true))
         assertEquals(
-            listOf("昨天 09:00", "没有正常结束 · 范围：选中的 2 个应用\n1 个应用有连接 · 2 个域名 · 1 个不知道域名的地址\n流量：213 KB"),
+            listOf("昨天 09:00", "没有正常结束\n范围：Example Chat、Example Maps\n1 个应用有连接 · 2 个域名 · 1 个不知道域名的地址\n流量：213 KB"),
             spoken(row("昨天 09:00").fetchSemanticsNode().config),
         )
         val note = "抓包记录会自动删除：一次抓包结束以后，过了“设置 → 历史记录保留多久”里选的时间，整次的记录一起删掉。"
@@ -627,9 +860,67 @@ class CaptureScreenTest {
         show(CaptureSamples.ended(StopReason.REVOKED))
         composeRule.onNode(says("抓包已经停止", exact = true) and isHeading()).assertIsDisplayed()
         composeRule.onNode(
-            says("它被系统断开了。通常是因为另一个 VPN 连上了，或者有人在手机的 VPN 设置里把它断开了。手机同一时间只能有一个 VPN。断开之前记到的连接都还在。", exact = true),
+            says("它被系统断开了。通常是因为另一个 VPN 连上了，或者它在手机的 VPN 设置里被关掉了。手机同一时间只能有一个 VPN。断开之前记到的连接都还在。", exact = true),
         ).assertIsDisplayed()
+        // 不说"有人": 读起来像别人动过这部手机。
+        nowhere(says("有人"))
         composeRule.onNode(button("查看这次的结果")).assertIsDisplayed()
         assertFalse(events.contains("open:${CaptureSamples.LIVE}"))
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 没说清原因的三种结束方式 - 写了可能的原因和接下来能做什么`() {
+        val sentences = mapOf(
+            StopReason.START_FAILED to
+                "系统没有让访问监控把 VPN 建起来，所以抓包没能开始。手机上什么都没变，可以再试一次。" +
+                "再试还是不行的话，可能是手机的 VPN 设置里有别的 VPN 设成了“始终开启”，可以去看一下。",
+            StopReason.RECORD_DELETED to "这次抓包的记录在抓的时候被清除了，所以抓包也停了。在设置里点“清除所有数据”会这样。",
+            StopReason.SERVICE_DESTROYED to
+                "系统把抓包结束了，可能是手机为了腾出内存在关掉正在运行的应用。结束之前记到的连接都还在，可以再开始一次。",
+        )
+        assertEquals("清除所有数据", string(R.string.settings_clear))
+        var state by mutableStateOf(CaptureSamples.ready())
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { CaptureScreen(state = state, actions = actions) }
+        }
+        for ((reason, sentence) in sentences) {
+            state = CaptureSamples.ended(reason)
+            composeRule.waitForIdle()
+            composeRule.onNode(says(sentence, exact = true)).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 抓包要知道的几件事里 - 共用内部编号的说法`() {
+        show(CaptureSamples.ready(), initial = CaptureExpansion(limitsOpen = true))
+        scrollTo("有些应用在手机里共用一个内部编号（比如同一家出的一套应用）。抓包分不清一条连接是其中哪一个发起的，结果里会把它们列在一起。").assertIsDisplayed()
+        assertTrue("“${string(R.string.capture_unknown_app)}”" in string(R.string.capture_limit_brief))
+    }
+
+    // ---------------------------------------------------------------- 字体放得很大
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun `字体放到 200 - 并排的几项各占一行，不用分隔点`() {
+        show(CaptureSamples.running())
+        composeRule.onNode(fact("Recorded so far", "2 apps\n3 domain names\n1 address without a domain name")).assertIsDisplayed()
+        list().performScrollToNode(says("Today at 10:00 AM", exact = true))
+        assertEquals(
+            listOf("Today at 10:00 AM", "Lasted 30 min\nScope: all apps\n3 apps made connections\n7 domain names\n3 addresses without a domain name\nData: 18 MB"),
+            spoken(row("Today at 10:00 AM").fetchSemanticsNode().config),
+        )
+    }
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun `字体放到 200 - 开始按钮和不能开始的原因还在页面底部，上面的内容区比它们高`() {
+        show(CaptureSamples.picked(0))
+        val bar = start().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val reason = composeRule.onNode(says("You haven't chosen any apps, so the capture can't start.")).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val content = list().fetchSemanticsNode().boundsInRoot
+        assertTrue("原因在按钮上面", reason.bottom <= bar.top)
+        assertTrue("内容区 ${content.height} 比底部那一块 ${bar.bottom - reason.top} 高", content.height > bar.bottom - reason.top)
     }
 }

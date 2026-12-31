@@ -473,7 +473,8 @@ class AppShellTest {
     @Test
     fun `设置页 - 还没看过授权状态时写正在检查，不写成没有`() {
         show(Navigator(listOf(Route.Overview, Route.Settings)), grants = null)
-        assertEquals(3, composeRule.onAllNodes(hasText("Checking…")).fetchSemanticsNodes().size)
+        // 三项授权各一行。（页面上别的还没读出来的项也写"正在查看"，不算在这里。）
+        for (grant in listOf("Usage access", "Access records", "Notifications (optional)")) row(grant, "Checking…").assertIsDisplayed()
         composeRule.onNodeWithText("Not granted yet").assertDoesNotExist()
     }
 

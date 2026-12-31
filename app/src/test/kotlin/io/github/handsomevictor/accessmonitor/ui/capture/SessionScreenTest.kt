@@ -1,5 +1,7 @@
 package io.github.handsomevictor.accessmonitor.ui.capture
 
+import android.view.View
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -125,6 +127,7 @@ class SessionScreenTest {
     fun `概况 - 什么时候开始、多久、抓了谁、多少流量、记到了什么；每一项读成一句`() {
         show()
         composeRule.onNode(says("Capture result", exact = true)).assertIsDisplayed()
+        composeRule.onAllNodes(says("Recorded so far", exact = true)).assertCountEquals(0)
         val inOverview = hasAnyAncestor(hasTestTag(TestTags.SESSION_OVERVIEW))
         val facts = listOf(
             listOf("Started", "Today at 10:00 AM"),
@@ -141,14 +144,17 @@ class SessionScreenTest {
     }
 
     @Test
-    fun `没有正常结束的 - 写不知道持续了多久，不写成正在进行；只抓了选中的应用`() {
+    fun `没有正常结束的 - 写不知道持续了多久，不写成正在进行；只抓了选中的应用，写出是谁`() {
         show(CaptureSamples.session(CaptureSamples.UNFINISHED))
         val inOverview = hasAnyAncestor(hasTestTag(TestTags.SESSION_OVERVIEW))
         assertEquals(
             listOf("Duration", "Not known. This capture was cut off before it could finish, so the record may be incomplete."),
             composeRule.onNode(says("Duration", exact = true) and inOverview).spokenTexts(),
         )
-        assertEquals(listOf("Apps captured", "2 selected apps"), composeRule.onNode(says("Apps captured", exact = true) and inOverview).spokenTexts())
+        assertEquals(
+            listOf("Apps captured", "Example Chat, Example Maps"),
+            composeRule.onNode(says("Apps captured", exact = true) and inOverview).spokenTexts(),
+        )
         assertEquals(listOf("Started", "Yesterday at 9:00 AM"), composeRule.onNode(says("Started", exact = true) and inOverview).spokenTexts())
     }
 
@@ -172,8 +178,11 @@ class SessionScreenTest {
     }
 
     @Test
-    fun `还在进行的这一次 - 持续时间写还在进行，不写成被打断；不能删除`() {
+    fun `还在进行的这一次 - 标题写目前记到的连接，持续时间写还在进行，不写成被打断；不能删除`() {
         show(CaptureSamples.session(CaptureSamples.LIVE, live = true))
+        // 还没有结果: 标题不叫"抓包结果"。
+        composeRule.onNode(says("Recorded so far", exact = true)).assertIsDisplayed()
+        composeRule.onAllNodes(says("Capture result", exact = true)).assertCountEquals(0)
         composeRule.onNode(says("Duration", exact = true) and says("Still running. The duration is known once the capture stops.", exact = true)).assertIsDisplayed()
         nowhere(says("This capture was cut off"))
         composeRule.onAllNodesWithTag(TestTags.SESSION_DELETE).assertCountEquals(0)
@@ -188,12 +197,12 @@ class SessionScreenTest {
     }
 
     @Test
-    fun `几个应用共用一个身份 - 单独一组，写着是哪几个；排在认得出的应用后面、认不出的前面`() {
+    fun `分不清是哪一个应用的 - 单独一组，写着是哪几个；排在认得出的应用后面、认不出的前面`() {
         show(CaptureSamples.shared())
-        val shared = hasTestTag(TestTags.SESSION_APP) and says("Several apps sharing one identity", exact = true)
+        val shared = hasTestTag(TestTags.SESSION_APP) and says("Can't tell which of these apps", exact = true)
         val row = scrollTo(shared).assertIsDisplayed()
         assertEquals(
-            listOf("Several apps sharing one identity", "Suite Calendar, Suite Mail, Suite Tasks\n2 domain names · 1 address without a domain name\nData: 334 KB"),
+            listOf("Can't tell which of these apps", "Suite Calendar, Suite Mail, Suite Tasks\n2 domain names · 1 address without a domain name\nData: 334 KB"),
             spoken(row.fetchSemanticsNode().config),
         )
         val index = { key: String -> list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key) }
@@ -205,14 +214,14 @@ class SessionScreenTest {
     }
 
     @Test
-    fun `几个应用共用一个身份 - 展开以后先说明分不清是哪一个，列出名称；没有去详情页的入口；下面是连接`() {
+    fun `分不清是哪一个应用的 - 展开以后先说明为什么分不清，列出名称；没有去详情页的入口；下面是连接`() {
         val key = SessionExpansion.sharedKey(CaptureSamples.SUITE_UID)
         show(CaptureSamples.shared(), initial = SessionExpansion(apps = setOf(key), focus = key))
         val note = composeRule.onNodeWithTag(TestTags.SESSION_SHARED_NOTE).assertIsDisplayed()
         assertEquals(
             listOf(
-                "These apps share one identity on the phone. The phone only told Watchful that the connections came from that identity, " +
-                    "so there is no telling which of these apps made them:",
+                "The phone tells apps apart by an internal ID. Apps from the same maker, and some built-in parts of the system, sometimes share one ID. " +
+                    "The phone only told Watchful the connections came from that ID, so there is no telling which of these apps made them:",
                 "Suite Calendar, Suite Mail, Suite Tasks",
             ),
             spoken(note.fetchSemanticsNode().config),
@@ -226,14 +235,14 @@ class SessionScreenTest {
     }
 
     @Test
-    fun `共用一个身份的应用很多 - 收着时只写前三个，展开以后最多列二十个，后面写还有几个`() {
+    fun `分不清的那一组里应用很多 - 收着时只写前三个，展开以后最多列二十个，后面写还有几个`() {
         val names = (1..30).map { "Part %02d".format(it) }
         val state = CaptureSamples.shared().let { state ->
             state.copy(apps = state.apps.map { if (it.shared) it.copy(sharedNames = names) else it })
         }
         val key = SessionExpansion.sharedKey(CaptureSamples.SUITE_UID)
         show(state, initial = SessionExpansion(apps = setOf(key), focus = key))
-        val row = composeRule.onNode(hasTestTag(TestTags.SESSION_APP) and says("Several apps sharing one identity", exact = true))
+        val row = composeRule.onNode(hasTestTag(TestTags.SESSION_APP) and says("Can't tell which of these apps", exact = true))
         assertEquals("Part 01, Part 02, Part 03 and 27 more", spoken(row.fetchSemanticsNode().config)[1].substringBefore("\n"))
         val listed = spoken(composeRule.onNodeWithTag(TestTags.SESSION_SHARED_NOTE).fetchSemanticsNode().config)[1]
         assertEquals(names.take(20).joinToString(", ") + " and 10 more", listed)
@@ -243,19 +252,42 @@ class SessionScreenTest {
     @Config(qualifiers = "+zh-rCN")
     fun `中文 - 还在进行的那一次`() {
         show(CaptureSamples.session(CaptureSamples.LIVE, live = true))
+        composeRule.onNode(says("目前记到的连接", exact = true)).assertIsDisplayed()
+        composeRule.onAllNodes(says("抓包结果", exact = true)).assertCountEquals(0)
         composeRule.onNode(says("持续时间", exact = true) and says("还在进行。停止以后才知道持续了多久。", exact = true)).assertIsDisplayed()
     }
 
     @Test
     @Config(qualifiers = "+zh-rCN")
-    fun `中文 - 共用一个身份的那一组`() {
+    fun `中文 - 分不清是哪一个应用的那一组、认不出的那一组、只抓了选中的应用`() {
         val key = SessionExpansion.sharedKey(CaptureSamples.SUITE_UID)
         show(CaptureSamples.shared(), initial = SessionExpansion(apps = setOf(key)))
-        val row = scrollTo(hasTestTag(TestTags.SESSION_APP) and says("几个应用共用一个身份", exact = true))
+        val row = scrollTo(hasTestTag(TestTags.SESSION_APP) and says("分不清是其中哪一个应用", exact = true))
         assertEquals("Suite Calendar、Suite Mail、Suite Tasks", spoken(row.fetchSemanticsNode().config)[1].substringBefore("\n"))
         assertEquals(
-            listOf("这几个应用在手机上共用一个身份。手机只告诉访问监控连接来自这个身份，分不清是其中哪一个应用发起的：", "Suite Calendar、Suite Mail、Suite Tasks"),
+            listOf(
+                "手机用一个内部编号来区分应用。同一家出的一套应用，或者系统自带的一些部件，有时共用一个编号。" +
+                    "手机只告诉访问监控连接来自这个编号，分不清是下面哪一个发起的：",
+                "Suite Calendar、Suite Mail、Suite Tasks",
+            ),
             spoken(scrollTo(hasTestTag(TestTags.SESSION_SHARED_NOTE)).fetchSemanticsNode().config),
+        )
+        nowhere(says("身份"))
+        // 认不出的那一组收着: 多一行为什么认不出。
+        assertEquals(
+            "手机没说是哪个应用发起的，系统自己的连接常常这样",
+            scrollTo(app("认不出是哪个应用")).spokenTexts()[1].substringBefore("\n"),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 只抓了选中的应用 - 写出是谁`() {
+        show(CaptureSamples.session(CaptureSamples.UNFINISHED))
+        val inOverview = hasAnyAncestor(hasTestTag(TestTags.SESSION_OVERVIEW))
+        assertEquals(
+            listOf("抓了哪些应用", "Example Chat、Example Maps"),
+            composeRule.onNode(says("抓了哪些应用", exact = true) and inOverview).spokenTexts(),
         )
     }
 
@@ -294,7 +326,12 @@ class SessionScreenTest {
             listOf("Example Chat", "3 domain names · 2 addresses without a domain name\nData: 8.9 MB"),
             // 查不到名称的: 标题是包名，先写一行说明；读屏念不带断行位置的包名。
             listOf("com.example.old", unnamed, "com.example.old\n$unnamed"),
-            listOf("App not identified", "1 domain name · 1 address without a domain name\nData: 5.2 KB"),
+            // 认不出的那一组收着时多一行: 为什么认不出。不用点开才知道这不是出了问题。
+            listOf(
+                "App not identified",
+                "The phone didn't say which app made these. That is common for the system's own connections.\n" +
+                    "1 domain name · 1 address without a domain name\nData: 5.2 KB",
+            ),
         )
         val tops = expected.map { texts ->
             val node = scrollTo(app(texts[0]))
@@ -314,6 +351,8 @@ class SessionScreenTest {
         val note = scrollTo(says("These are the servers each app connected to during the capture, largest data use first."))
         note.assertIsDisplayed()
         note.assert(says("A domain name is a server's name (such as example.com) and often shows which company runs it."))
+        // 页面上到处是"地址": 这里说一次它长什么样。
+        note.assert(says("A server with no name shows only its address, a string of numbers (such as 192.0.2.10)."))
         note.assert(says("It is normal for one app to connect to several servers"))
         val index = { key: String -> list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key) }
         assertEquals(index("h-apps") + 1, index("apps-note"))
@@ -441,7 +480,9 @@ class SessionScreenTest {
     fun `不知道域名的连接 - 单独列在一起，写明为什么只有地址；行上不再写域名的来源`() {
         show(initial = SessionExpansion(apps = setOf(CaptureSamples.CHAT)))
         scrollTo(says("Address only, domain name unknown", exact = true) and isHeading()).assertIsDisplayed()
-        scrollTo(says("No domain name could be seen for these connections.")).assert(says("encrypted DNS (such as Private DNS)"))
+        scrollTo(says("No domain name could be seen for these connections."))
+            .assert(says("Usually the app looked the name up in encrypted form (the Private DNS setting does this), or connected straight to the address"))
+        nowhere(says("encrypted DNS"))
         assertEquals(
             listOf(
                 "198.51.100.7",
@@ -469,6 +510,11 @@ class SessionScreenTest {
         scrollTo(app("App not identified")).performClick()
         composeRule.waitForIdle()
         scrollTo(says("The phone didn't tell Watchful which app made these connections.")).assertIsDisplayed()
+        // 展开以后下面有完整的说明: 行上那句短的不重复。
+        assertEquals(
+            listOf("App not identified", "1 domain name · 1 address without a domain name\nData: 5.2 KB"),
+            scrollTo(app("App not identified")).spokenTexts(),
+        )
         scrollTo(line("time.example.net")).assertIsDisplayed()
         scrollTo(line("203.0.113.53")).assertIsDisplayed()
         nowhere(says("See this app's details"))
@@ -607,13 +653,44 @@ class SessionScreenTest {
         show()
         scrollTo(says("What a capture can and can't see", exact = true) and isHeading()).assertIsDisplayed()
         val sentences = listOf(
-            "It can see which address and port each app connects to",
-            "It can't see what is sent inside encrypted connections.",
-            "When the phone uses encrypted DNS, such as Private DNS, many connections show only an address and no domain name.",
+            "It can see which address each app connects to, the domain names apps look up",
+            "It doesn't keep what is sent in any connection, and it can't see inside encrypted connections at all.",
+            "When the phone looks up domain names in encrypted form (the Private DNS setting does this), many connections show only an address and no domain name.",
             "Some parts of the system can bypass a capture, so their connections don't appear here and their data isn't in the totals above. " +
                 "It is still counted under Data usage on each app's details page.",
         )
         for (sentence in sentences) scrollTo(says(sentence)).assertIsDisplayed()
+    }
+
+    // ---------------------------------------------------------------- 系统导航栏
+
+    @Test
+    fun `系统导航栏 - 列表画到导航键下面，但最后一行滑得到导航键上面`() {
+        val inset = 96
+        lateinit var view: View
+        composeRule.setContent {
+            view = LocalView.current
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { SessionScreen(state = CaptureSamples.session(), actions = actions) }
+        }
+        val last = says("Some parts of the system can bypass a capture")
+
+        /** 滚到最底以后，最后一段说明的下沿在哪。 */
+        fun bottomAtEnd(): Float {
+            val _ = list.performScrollToNode(last)
+            list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> val _ = scroll(0f, 100_000f) }
+            composeRule.waitForIdle()
+            return composeRule.onNode(last).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.bottom
+        }
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val before = bottomAtEnd()
+        composeRule.runOnIdle { showNavigationBar(view, inset) }
+        composeRule.waitForIdle()
+        val after = bottomAtEnd()
+        // 最后一段正好多让出导航栏那么高: 不被导航键盖住，也不多留。
+        assertEquals(before - inset, after)
+        assertTrue("最后一段的下沿 $after 在导航栏 ${root.bottom - inset} 上面", after <= root.bottom - inset)
+        // 列表本身还是铺到屏幕最下面，内容从导航键下面滚过去。
+        assertEquals(root.bottom, list.fetchSemanticsNode().boundsInRoot.bottom)
     }
 
     // ---------------------------------------------------------------- 无障碍
@@ -649,6 +726,7 @@ class SessionScreenTest {
 
         composeRule.onNode(says("按应用看", exact = true) and isHeading()).assertIsDisplayed()
         scrollTo(says("下面是抓包期间每个应用连过的服务器，流量多的在前。")).assert(says("一个应用连到好几个服务器是常事"))
+        scrollTo(says("没有名字的服务器只显示地址，是一串数字（比如 192.0.2.10）。")).assertIsDisplayed()
         assertEquals(listOf("Example Chat", "3 个域名 · 2 个不知道域名的地址\n流量：8.9 MB"), scrollTo(app("Example Chat")).spokenTexts())
         assertEquals("已展开", scrollTo(app("Example Chat")).stateText())
         scrollTo(says("查看这个应用的详情", exact = true) and hasClickAction()).assertIsDisplayed()
@@ -664,8 +742,9 @@ class SessionScreenTest {
         )
         scrollTo(says("只有地址，不知道域名", exact = true)).assertIsDisplayed()
         scrollTo(says("抓包看得到什么，看不到什么", exact = true) and isHeading()).assertIsDisplayed()
-        scrollTo(says("看不到加密连接里传的内容。", exact = true)).assertIsDisplayed()
-        scrollTo(says("建立加密连接时写明的域名")).assertIsDisplayed()
+        scrollTo(says("不保存任何连接里传的内容。加密连接里的内容本来也看不到。", exact = true)).assertIsDisplayed()
+        scrollTo(says("看得到：每个应用连到了哪个地址、查过哪些域名、建立加密连接时写明的域名")).assertIsDisplayed()
+        nowhere(says("地址和端口"))
         scrollTo(says("系统自己的一些部件可以绕过抓包：它们的连接这里看不到，流量也不在上面的数里。应用详情页的“流量”里仍然有。", exact = true)).assertIsDisplayed()
         nowhere(says("握手"))
 

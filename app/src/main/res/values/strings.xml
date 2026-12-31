@@ -178,7 +178,7 @@
     <string name="onboarding_intro_headline">What Watchful does</string>
     <string name="onboarding_intro_1">It shows what every app on this phone is allowed to do, whether it recently used the camera, microphone or location, and how much data it used.</string>
     <string name="onboarding_intro_2">It only looks. It can\'t uninstall or disable an app, and it never changes a system setting.</string>
-    <string name="onboarding_intro_3">Everything stays on this phone. Nothing is uploaded. It goes online for one thing only: checking for its own updates. If your phone lets you block an app\'s network access, you can block Watchful and everything else keeps working.</string>
+    <string name="onboarding_intro_3">Everything stays on this phone. Nothing is uploaded. It uses the network at only two times: to check for its own updates, and, while a capture you started is running, to pass the captured apps\' connections on to where they were already going. If your phone lets you block an app\'s network access, you can block Watchful and everything else keeps working.</string>
     <string name="onboarding_intro_4">When something can\'t be read, it says so instead of showing it as empty.</string>
     <string name="onboarding_intro_next">Next come three permissions for Watchful itself. Each page says what it lets the app see, what it still can\'t do, and what happens without it. You can say no to all three and still use the app, then add them later in Settings → Permissions &amp; setup.</string>
     <string name="onboarding_start">Get started</string>
@@ -679,6 +679,23 @@
     <string name="notify_kind_permission_granted">A sensitive permission was newly granted</string>
     <string name="notify_kind_background_access">Sensitive data was accessed in the background for the first time</string>
 
+    <!-- 设置页: 联网。有应用内更新的版本说两种时候，没有的（调试版）只说抓包那一种。 -->
+    <string name="settings_section_network">Network use</string>
+    <string name="settings_network_intro_two">Watchful uses the network at only two times:</string>
+    <string name="settings_network_intro_one">Watchful uses the network at only one time:</string>
+    <string name="settings_network_updates">To check for and download its own updates. It connects only to GitHub.</string>
+    <string name="settings_network_capture">While a capture is running, to pass the captured apps\' connections on to where they were already going. Watchful adds nothing to them.</string>
+    <string name="settings_network_records">What it records stays on this phone and is never sent anywhere.</string>
+    <string name="settings_network_permission">Network permission</string>
+    <string name="settings_network_allowed">Allowed</string>
+    <string name="settings_network_denied">Not allowed. Update checks and captures won\'t work; everything else works as usual.</string>
+    <string name="settings_network_denied_no_update">Not allowed. Captures won\'t work; everything else works as usual.</string>
+    <!-- %1$s 是更新页的标题，%2$s 是那一页上自动检查的开关，%3$s 是检查更新的按钮: 直接取它们自己的文字，那边改了名这里跟着改。 -->
+    <string name="settings_network_off_how">To keep Watchful off the network: turn off “%2$s” under %1$s, don\'t tap “%3$s”, and don\'t start a capture. Watchful then makes no connections at all.</string>
+    <string name="settings_network_off_how_no_update">If you don\'t start a capture, Watchful makes no connections at all.</string>
+    <!-- 说明里每一条前面的圆点。不是文字，不翻译。 -->
+    <string name="list_bullet" translatable="false">•</string>
+
     <!-- 通知本身 -->
     <string name="notify_channel_name">Changes worth knowing about</string>
     <string name="notify_channel_description">At most one summary after each automatic check, and only for the kinds of change chosen in Settings.</string>
@@ -738,7 +755,7 @@
     <string name="about_privacy_local">Everything the app records stays on this phone, in a place only Watchful can read. Uninstalling the app deletes all of it.</string>
     <string name="about_privacy_readonly">The app only reads. It never changes other apps or system settings.</string>
     <string name="about_privacy_no_tracking">No analytics, no crash reporting, no ads.</string>
-    <string name="about_privacy_network">The app goes online for one thing only: checking for and downloading its own updates from GitHub. Nothing it has recorded about your apps is sent anywhere. You can turn the automatic check off in Settings.</string>
+    <string name="about_privacy_network">Watchful uses the network at only two times: to check for and download its own updates from GitHub, and, while a capture is running, to pass the captured apps\' connections on to where they were already going. Nothing it has recorded about your apps is sent anywhere. You can turn the automatic check off in Settings.</string>
     <string name="about_libraries">Open-source libraries</string>
     <string name="about_libraries_license">Apache License 2.0</string>
     <string name="about_lib_androidx" translatable="false">AndroidX and Jetpack Compose (Google)</string>
@@ -766,8 +783,8 @@
     <string name="update_installing">Downloaded and verified. Confirm the update in the system dialog. The app closes while it is being replaced.</string>
     <string name="update_open_releases">Open the release page in a browser</string>
     <string name="update_auto">Check when the app is opened</string>
-    <string name="update_auto_summary">At most once every 24 hours. When this is off, the app only goes online when you tap \"Check for updates\".</string>
-    <string name="update_network_note">Watchful goes online only to check for and download its own updates, and only connects to GitHub. Nothing it has recorded is sent anywhere.</string>
+    <string name="update_auto_summary">At most once every 24 hours. When this is off, Watchful checks only when you tap \"Check for updates\".</string>
+    <string name="update_network_note">Watchful uses the network only to check for and download its own updates, and to pass other apps\' connections on while a capture is running. For updates it connects only to GitHub. Nothing it has recorded is sent anywhere.</string>
     <string name="update_banner">Version %1$s of Watchful is available.</string>
     <string name="update_banner_action">View</string>
     <string name="update_fail_no_network">Can\'t check right now. The phone is offline, or this app isn\'t allowed to use the network.</string>
@@ -856,7 +873,7 @@
     <!-- 抓包页: 开始之前 -->
     <string name="capture_intro_title">See where your apps connect</string>
     <string name="capture_intro">While a capture is running, your apps\' traffic passes through Watchful first. Watchful notes which app connected to which server and how much data it used, then lets the traffic through unchanged.</string>
-    <string name="capture_intro_private">Everything happens on this phone. Nothing is sent to any server, nothing is decrypted, and Watchful never looks at the content.</string>
+    <string name="capture_intro_private">Everything happens on this phone. Nothing is sent to any server, nothing is decrypted, and no content is saved. Watchful only reads the domain name at the start of each connection.</string>
     <string name="capture_duration_title">How long</string>
     <string name="capture_option_minutes">%1$d\u00A0min</string>
     <string name="capture_option_unlimited">No time limit</string>
@@ -875,6 +892,14 @@
         <item quantity="other">%2$s and %1$d\u00A0more</item>
     </plurals>
     <string name="capture_nothing_selected">You haven\'t chosen any apps, so the capture can\'t start. Choose at least one, or switch to “All apps”.</string>
+    <string name="capture_after_title">After you start</string>
+    <!-- %1$s 是通知的标题，直接取通知用的那一条文字。 -->
+    <string name="capture_after_icon_notified">A small VPN icon (usually a key) appears at the top of the screen, and a “%1$s” notification is shown. That is the phone telling you a VPN is on. It is expected.</string>
+    <string name="capture_after_icon">A small VPN icon (usually a key) appears at the top of the screen. That is the phone telling you a VPN is on. It is expected.</string>
+    <string name="capture_after_battery">The phone uses more battery than usual during this time.</string>
+    <string name="capture_after_other_vpn">If another VPN is connected, the capture can\'t start until you disconnect it.</string>
+    <string name="capture_after_timed">When the time is up the capture stops, the VPN icon goes away, and the phone is back to normal.</string>
+    <string name="capture_after_unlimited">A capture with no time limit doesn\'t stop by itself. You have to stop it.</string>
     <string name="capture_start">Start capture</string>
     <string name="capture_starting">Starting…</string>
     <string name="capture_stop">Stop capture</string>
@@ -882,27 +907,35 @@
     <string name="capture_stopping_note">Disconnecting and saving the last records. The phone\'s network goes back to normal right away.</string>
     <string name="capture_consent_title">The phone will ask you one question first</string>
     <string name="capture_consent_body">Next, the phone will ask whether to let Watchful set up a VPN connection. A capture works through a VPN that stays on this phone: traffic passes through Watchful and goes straight on to where it was headed. It is not sent to any server.</string>
-    <string name="capture_consent_after">Allow it there and the capture starts. If you don\'t, nothing changes.</string>
+    <string name="capture_consent_after">The phone\'s dialog tells you that this VPN can monitor network traffic, and to accept only if you trust it. The phone says this about every VPN. Tap OK there and the capture starts. If you tap Cancel, nothing on the phone changes.</string>
     <string name="capture_consent_continue">Continue</string>
     <string name="capture_notify_blocked">Watchful can\'t send notifications right now, so a running capture has no notification with a Stop button. To stop a capture, come back to this page.</string>
     <string name="capture_notify_channel_off">The “Capture in progress” notification is turned off in the phone\'s settings, so a running capture has no notification with a Stop button. To stop a capture, come back to this page.</string>
-    <string name="capture_notify_allow">Set up notifications</string>
+    <string name="capture_notify_still_starts">The capture still starts, and still stops by itself when the time is up.</string>
+    <string name="capture_notify_still_starts_unlimited">The capture still starts.</string>
+    <string name="capture_notify_allow">Allow notifications</string>
 
     <!-- 抓包页: 没能开始的原因 -->
     <string name="capture_problem_title">The capture didn\'t start</string>
     <string name="capture_problem_already_running">A capture is already running. To start a new one, stop it first.</string>
-    <string name="capture_problem_no_network_permission">Watchful doesn\'t have permission to use the network, so it can\'t pass apps\' traffic along. Starting a capture now would cut every app off from the network. Turn network access back on for Watchful in the phone\'s settings, then try again.</string>
-    <string name="capture_problem_other_vpn">Another VPN is connected. A phone can only have one VPN at a time, and starting a capture would disconnect the other one. Disconnect that VPN first, then try again.</string>
+    <string name="capture_problem_no_network_permission">Watchful doesn\'t have permission to use the network, so it can\'t pass apps\' traffic along. Starting a capture now would cut every app off from the network, so it didn\'t start. Tap the button below, allow the network permission for Watchful again on that page, then try again.</string>
+    <string name="capture_open_app_info">Open Watchful\'s app info</string>
+    <string name="capture_problem_other_vpn">Another VPN is connected. A phone can only have one VPN at a time, and a capture would disconnect the other one, so it didn\'t start. To capture, disconnect that VPN in its own app, then tap Start again. Reconnect it yourself when the capture is over.</string>
     <string name="capture_problem_no_network">The phone isn\'t connected to any network right now, so there is nothing to capture. Connect to Wi-Fi or mobile data, then try again.</string>
     <string name="capture_problem_no_app">None of the apps you chose is installed on this phone anymore. Choose apps again, or switch to “All apps”.</string>
     <string name="capture_problem_not_in_foreground">Watchful wasn\'t on screen at that moment, so the system didn\'t let the capture start. Stay on this page and tap Start again.</string>
-    <string name="capture_problem_consent_declined">The phone asked whether to allow the VPN connection and the answer wasn\'t yes. Nothing on the phone was changed. To capture, tap Start again and allow it when the phone asks.</string>
-    <string name="capture_problem_consent_unavailable">This phone didn\'t show its question about allowing a VPN connection, so a capture can\'t be started here.</string>
+    <string name="capture_problem_consent_declined">The phone asked whether to allow the VPN connection, and it wasn\'t allowed. Nothing on the phone was changed. To capture, tap Start again and tap OK when the phone asks.</string>
+    <string name="capture_problem_consent_unavailable">This phone didn\'t show its question about allowing a VPN connection, so a capture can\'t start. This usually means the phone\'s system doesn\'t support apps setting up a VPN, or doesn\'t allow it. The rest of Watchful works as usual.</string>
 
     <!-- 抓包页: 正在抓 -->
     <string name="capture_running_title">Capture in progress</string>
-    <string name="capture_running_hint">You can leave this page now and use the apps you want to check. The capture keeps going in the background.</string>
-    <string name="capture_label_stops">Stops by itself</string>
+    <string name="capture_running_hint">You can leave this page now and use the apps you want to check. The capture keeps going after you leave.</string>
+    <!-- %1$s 是这一页上停止按钮的字，%2$s 是通知上停止按钮的字。 -->
+    <string name="capture_running_stop_notified">To stop early, tap %1$s here, or %2$s on the notification. Don\'t connect another VPN during this time. If you do, this capture ends.</string>
+    <string name="capture_running_stop">To stop early, tap %1$s here. Don\'t connect another VPN during this time. If you do, this capture ends.</string>
+    <string name="capture_label_stops">When it stops</string>
+    <!-- %1$s 是时刻，写在句子中间的那种写法（today at 12:10 PM）。 -->
+    <string name="capture_stops_timed">By itself, %1$s</string>
     <string name="capture_stops_unlimited">No time limit. It keeps running, and keeps using battery, until you stop it.</string>
     <string name="capture_label_scope">Apps being captured</string>
     <string name="capture_label_recorded">Recorded so far</string>
@@ -914,11 +947,12 @@
     <string name="capture_ended_user">You stopped it.</string>
     <string name="capture_ended_time_up">It reached the time you set and stopped by itself.</string>
     <string name="capture_ended_revoked">The system disconnected it. That usually means another VPN connected, or the capture was turned off in the phone\'s VPN settings. A phone can only have one VPN at a time. Everything recorded before that was kept.</string>
-    <string name="capture_ended_start_failed">The system didn\'t let Watchful set up its VPN, so the capture never started. Nothing on the phone was changed. You can try again.</string>
+    <string name="capture_ended_start_failed">The system didn\'t let Watchful set up its VPN, so the capture never started. Nothing on the phone was changed. You can try again. If it keeps failing, another VPN may be set to always-on in the phone\'s VPN settings, so look there.</string>
     <string name="capture_ended_tunnel_error">Something went wrong partway through and the capture stopped by itself. The phone\'s network is back to normal. Everything recorded before that was kept.</string>
     <string name="capture_ended_storage_error">The records couldn\'t be saved (the phone may be out of storage space), so the capture stopped. What was saved before that was kept.</string>
-    <string name="capture_ended_record_deleted">This capture\'s record was deleted while it was running, so the capture stopped.</string>
-    <string name="capture_ended_service_destroyed">The system ended the capture. Everything recorded before that was kept.</string>
+    <!-- %1$s 是设置页里"清除所有数据"那一项的名字，直接取那一条文字。 -->
+    <string name="capture_ended_record_deleted">This capture\'s record was cleared while it was running, so the capture stopped. That happens when “%1$s” is used in Settings.</string>
+    <string name="capture_ended_service_destroyed">The system ended the capture. The phone may have been closing running apps to free up memory. Everything recorded before that was kept. You can start another one.</string>
     <string name="capture_view_result">See this capture\'s result</string>
 
     <!-- 抓包页: 要知道的限制 -->
@@ -926,16 +960,17 @@
     <string name="capture_limit_one_vpn">A phone can only have one VPN at a time. If you use another VPN, disconnect it first. If another VPN connects during a capture, the capture ends.</string>
     <string name="capture_limit_battery">Capture is the only feature in Watchful that uses a noticeable amount of battery. It only runs when you start it.</string>
     <string name="capture_limit_dns">If your network looks up names in encrypted form (encrypted DNS, such as Private DNS), some connections show only an address, or only the domain name seen when the encrypted connection was set up. Watchful doesn\'t interfere with that to see more.</string>
-    <string name="capture_limit_shared">When several apps share one identity on the phone, a capture can\'t tell which of them made a connection. The result lists them together.</string>
+    <string name="capture_limit_shared">Some apps share one internal ID on the phone (apps from the same maker, for example). A capture can\'t tell which of them made a connection, so the result lists them together.</string>
     <string name="capture_limit_bypass">Some parts of the system have special privileges and can bypass a capture, so their connections may not show up.</string>
-    <string name="capture_limit_brief">A connection that closes almost as soon as it opens may be listed without the app that made it.</string>
+    <string name="capture_limit_brief">A connection that closes almost as soon as it opens may be recorded before Watchful can tell which app made it. The result lists it under “App not identified”.</string>
     <string name="capture_limit_ping">While a capture runs, “ping” (a connection test that some network tools use) doesn\'t get through. Ordinary browsing and apps work as usual.</string>
 
     <!-- 挑应用的页面 -->
-    <string name="picker_title">Choose apps to capture</string>
+    <string name="picker_title">Choose apps</string>
     <string name="picker_clear">Clear all</string>
     <string name="picker_hidden_title">Apps without a home screen icon</string>
-    <string name="picker_hidden_note">These are mostly parts of the system.</string>
+    <string name="picker_hidden_note">These are mostly parts of the system. You can leave the ones you don\'t recognize unchecked.</string>
+    <string name="picker_unnamed_note">A system component with no name. The text above is its internal name.</string>
     <string name="picker_no_match">No app matches “%1$s”.</string>
     <string name="picker_empty_title">The app list hasn\'t been read yet</string>
     <string name="picker_empty">Open the Apps tab and refresh, then come back to choose.</string>
@@ -945,19 +980,13 @@
 
     <!-- 抓包页: 以前的抓包 -->
     <string name="capture_history_title">Earlier captures</string>
-    <string name="capture_history_retention">Capture records are deleted automatically. A whole capture is removed once it ended longer ago than the period chosen in Settings → %1$s.</string>
+    <string name="capture_history_retention">Captures are deleted automatically. Each one is removed in full once it is older than the period set in Settings → %1$s.</string>
     <string name="capture_duration">Lasted %1$s</string>
     <string name="capture_unfinished">Didn\'t end normally</string>
     <string name="capture_scope_all">All apps</string>
-    <plurals name="capture_scope_selected">
-        <item quantity="one">%1$d\u00A0selected app</item>
-        <item quantity="other">%1$d\u00A0selected apps</item>
-    </plurals>
     <string name="capture_row_scope_all">Scope: all apps</string>
-    <plurals name="capture_row_scope_selected">
-        <item quantity="one">Scope: %1$d\u00A0selected app</item>
-        <item quantity="other">Scope: %1$d\u00A0selected apps</item>
-    </plurals>
+    <!-- %1$s 是选中的应用的名称: "Example Chat, Example Mail and 1 more"。 -->
+    <string name="capture_row_scope_named">Scope: %1$s</string>
     <plurals name="capture_count_apps">
         <item quantity="one">%1$d\u00A0app</item>
         <item quantity="other">%1$d\u00A0apps</item>
@@ -988,6 +1017,7 @@
 
     <!-- 一次抓包的结果 -->
     <string name="session_title">Capture result</string>
+    <string name="session_title_live">Recorded so far</string>
     <string name="session_missing_title">This capture\'s record can\'t be found</string>
     <string name="session_missing">It may have been deleted.</string>
     <string name="session_label_started">Started</string>
@@ -1000,14 +1030,15 @@
     <string name="session_traffic_value">%1$s in total (%2$s sent, %3$s received)</string>
     <string name="session_empty">No connections were recorded in this capture. Either the captured apps didn\'t go online during this time, or their connections are ones a capture can\'t see (see below).</string>
     <string name="session_apps_title">By app</string>
-    <string name="session_apps_note">These are the servers each app connected to during the capture, largest data use first. A domain name is a server\'s name (such as example.com) and often shows which company runs it. It is normal for one app to connect to several servers: its own, and others that hold images and video, collect statistics, or deliver ads.</string>
+    <string name="session_apps_note">These are the servers each app connected to during the capture, largest data use first. A domain name is a server\'s name (such as example.com) and often shows which company runs it. A server with no name shows only its address, a string of numbers (such as 192.0.2.10). It is normal for one app to connect to several servers: its own, and others that hold images and video, collect statistics, or deliver ads.</string>
     <string name="session_unnamed_app">Name not found. The app may have been uninstalled.</string>
     <string name="session_open_app">See this app\'s details</string>
     <string name="session_unknown_note">The phone didn\'t tell Watchful which app made these connections. That is common for the system\'s own connections.</string>
-    <string name="session_shared_title">Several apps sharing one identity</string>
-    <string name="session_shared_note">These apps share one identity on the phone. The phone only told Watchful that the connections came from that identity, so there is no telling which of these apps made them:</string>
+    <string name="session_unknown_brief">The phone didn\'t say which app made these. That is common for the system\'s own connections.</string>
+    <string name="session_shared_title">Can\'t tell which of these apps</string>
+    <string name="session_shared_note">The phone tells apps apart by an internal ID. Apps from the same maker, and some built-in parts of the system, sometimes share one ID. The phone only told Watchful the connections came from that ID, so there is no telling which of these apps made them:</string>
     <string name="session_addresses_title">Address only, domain name unknown</string>
-    <string name="session_addresses_note">No domain name could be seen for these connections. Usually the app looked the name up through encrypted DNS (such as Private DNS), or connected straight to the address without looking up a name.</string>
+    <string name="session_addresses_note">No domain name could be seen for these connections. Usually the app looked the name up in encrypted form (the Private DNS setting does this), or connected straight to the address without looking up a name.</string>
     <string name="session_endpoint">%1$s, port %2$d (%3$s)</string>
     <string name="session_endpoints_note">Technical details: the exact addresses behind this name</string>
     <string name="session_endpoints_note_address">Technical details: the ports used at this address</string>
@@ -1017,9 +1048,9 @@
     <string name="session_delete_kept">Connections from this capture also disappear from each app\'s details page. Your other captures and the rest of Watchful\'s data aren\'t affected.</string>
     <string name="session_delete_confirm">Delete</string>
     <string name="session_limits_title">What a capture can and can\'t see</string>
-    <string name="session_limits_sees">It can see which address and port each app connects to, the domain names apps look up, the domain name stated when an encrypted connection is set up, the domain name in unencrypted web requests, and how much data each connection sends and receives.</string>
-    <string name="session_limits_content">It can\'t see what is sent inside encrypted connections.</string>
-    <string name="session_limits_dns">When the phone uses encrypted DNS, such as Private DNS, many connections show only an address and no domain name.</string>
+    <string name="session_limits_sees">It can see which address each app connects to, the domain names apps look up, the domain name stated when an encrypted connection is set up, the domain name in unencrypted web requests, and how much data each connection sends and receives.</string>
+    <string name="session_limits_content">It doesn\'t keep what is sent in any connection, and it can\'t see inside encrypted connections at all.</string>
+    <string name="session_limits_dns">When the phone looks up domain names in encrypted form (the Private DNS setting does this), many connections show only an address and no domain name.</string>
     <string name="session_limits_bypass">Some parts of the system can bypass a capture, so their connections don\'t appear here and their data isn\'t in the totals above. It is still counted under Data usage on each app\'s details page.</string>
 
     <!-- 详情页的连接记录 -->

@@ -46,8 +46,8 @@ data class SessionLine(
      */
     val durationMs: Long?,
 
-    /** 只抓了选中的几个应用。null 是抓了全部应用。 */
-    val selectedApps: Int?,
+    /** 只抓了选中的这些应用（包名，至少一个）。null 是抓了全部应用。 */
+    val selected: Set<String>?,
 
     /** 有连接的应用有几个。认不出是哪个应用的连接不算在里面，见 [unknownOwner]。 */
     val apps: Int,
@@ -191,7 +191,7 @@ object CaptureViews {
         startedAt = session.startedAt,
         // 手机的时钟被往回调过时结束可能早于开始: 当成 0，不显示成负数。
         durationMs = session.endedAt?.let { (it - session.startedAt).coerceAtLeast(0) },
-        selectedApps = (session.scope as? CaptureScope.Selected)?.packages?.size,
+        selected = (session.scope as? CaptureScope.Selected)?.packages,
         apps = flows.mapNotNullTo(HashSet()) { it.packageName }.size,
         unknownOwner = flows.any { it.packageName == null },
         hosts = flows.mapNotNullTo(HashSet()) { it.host }.size,

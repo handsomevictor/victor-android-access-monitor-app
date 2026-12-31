@@ -25,10 +25,12 @@ import java.time.ZoneId
  *
  * @param resources 当前语言的资源。
  * @param zone 时间按哪个时区写。
+ * @param stacked 并排写的几项（"3 个应用 · 12 个域名"）改成各占一行，不用分隔点。字体放得很大时用:
+ *   那时一行放不下，分隔点会跟着后一项掉到下一行的行首。
  */
 // 同一种语言、同一个时区下，同样的输入永远给出同样的文字；里面没有会变的状态。
 @Stable
-class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.systemDefault()) {
+class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.systemDefault(), private val stacked: Boolean = false) {
 
     private val whenText = WhenText(resources, zone)
     private val chartText = ChartText(resources, zone)
@@ -39,7 +41,7 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
     private fun plural(@PluralsRes id: Int, count: Long, vararg args: Any): String =
         resources.getQuantityString(id, count.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), count, *args)
 
-    private fun joined(vararg parts: String?): String = parts.filterNotNull().joinToString(SEPARATOR)
+    private fun joined(vararg parts: String?): String = parts.filterNotNull().joinToString(if (stacked) "\n" else SEPARATOR)
 
     private fun lines(vararg parts: String?): String = parts.filterNotNull().joinToString("\n")
 
@@ -75,9 +77,9 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
         return if (more > 0) plural(R.plurals.capture_pick_more, more.toLong(), listed) else listed
     }
 
-    /** 正在抓的这一次什么时候会自己停: "今天 10:30"。不限时的写明要手动停、在那之前一直耗电。 */
+    /** 正在抓的这一次什么时候停: "今天 10:30 自动停止"。不限时的写明要手动停、在那之前一直耗电。 */
     fun stops(endsAt: Long?, today: Long): String =
-        if (endsAt == null) text(R.string.capture_stops_unlimited) else whenText.moment(endsAt, today, sentenceStart = true)
+        if (endsAt == null) text(R.string.capture_stops_unlimited) else text(R.string.capture_stops_timed, whenText.moment(endsAt, today))
 
     /** 一个时刻单独成行: "今天 10:00"。 */
     fun moment(time: Long, today: Long): String = whenText.moment(time, today, sentenceStart = true)
@@ -99,13 +101,18 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
      */
     fun duration(line: SessionLine): String? = line.durationMs?.let { chartText.duration(it.coerceAtLeast(1)) }
 
-    /** 抓了哪些应用: "全部应用""选中的 3 个应用"。放在写着"抓了哪些应用"的小标题下面。 */
-    fun scope(line: SessionLine): String = scope(line.selectedApps)
-
-    /** 同上。[selectedApps] 是选中了几个应用，null 是全部应用。 */
-    fun scope(selectedApps: Int?): String {
-        val selected = selectedApps ?: return text(R.string.capture_scope_all)
-        return plural(R.plurals.capture_scope_selected, selected.toLong())
+    /**
+     * 抓了哪些应用: "全部应用"，或者选中的那几个的名称"甲、乙、丙，还有 2 个"。放在写着"抓了哪些应用"的小标题下面。
+     *
+     * 只写个数的话，过几天回来看已经不记得选的是谁。名称按字母排，最多写 [SCOPE_NAMES] 个。
+     *
+     * @param selected 选中的应用（包名）。null 是全部应用。
+     * @param names 包名对应的名称。里面查不到的（已经卸载的、没有名称的）写包名。
+     */
+    fun scope(selected: Set<String>?, names: Map<String, String> = emptyMap()): String {
+        if (selected == null) return text(R.string.capture_scope_all)
+        val shown = selected.map { names[it] ?: it }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+        return names(shown.take(SCOPE_NAMES), shown.size).orEmpty()
     }
 
     /** 记到了什么: "3 个应用 · 12 个域名 · 2 个不知道域名的地址"。放在写着"记到了什么"的小标题下面。一条连接都没有时是"没有记到连接"。 */
@@ -124,18 +131,20 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
     /**
      * 列表里一次抓包的摘要: 第一行是多久、抓的范围，第二行是记到了什么，第三行是多少流量。
      *
-     * 这里没有小标题，两处"几个应用"挨在一起: 一个是抓的范围，一个是有连接的应用数，各自写明是哪一个。
+     * 这里没有小标题，范围和有连接的应用数挨在一起，各自写明是哪一个。
+     * 范围是选中的几个应用时写出名称，单独一行: 名称接在时长后面一行放不下。
      * 流量单独一行: 接在第二行后面的话，字体大时它会被单独挤到下一行，前面留一个分隔点。
+     *
+     * @param names 包名对应的名称，见 [scope]。
      */
-    fun sessionSummary(line: SessionLine): String = lines(
-        joined(duration(line)?.let { text(R.string.capture_duration, it) } ?: text(R.string.capture_unfinished), rowScope(line)),
-        found(line, R.plurals.capture_row_apps),
-        if (line.empty) null else trafficLine(line.traffic),
-    )
-
-    private fun rowScope(line: SessionLine): String {
-        val selected = line.selectedApps ?: return text(R.string.capture_row_scope_all)
-        return plural(R.plurals.capture_row_scope_selected, selected.toLong())
+    fun sessionSummary(line: SessionLine, names: Map<String, String> = emptyMap()): String {
+        val lasted = duration(line)?.let { text(R.string.capture_duration, it) } ?: text(R.string.capture_unfinished)
+        return lines(
+            if (line.selected == null) joined(lasted, text(R.string.capture_row_scope_all)) else lasted,
+            if (line.selected == null) null else text(R.string.capture_row_scope_named, scope(line.selected, names)),
+            found(line, R.plurals.capture_row_apps),
+            if (line.empty) null else trafficLine(line.traffic),
+        )
     }
 
     /** 单独成行的流量: "流量：18 MB"。 */
@@ -155,9 +164,17 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
      *
      * @param unnamed 应用列表里查不到它的名称，标题写的是包名: 最前面加一行说明。
      * @param sharedNames 这一组是几个应用共用一个身份的: 最前面写它们的名称，多了只写前几个。
+     * @param unknown 这一组是"认不出是哪个应用"的，现在收着: 最前面加一行为什么认不出。
+     *   这一组常常流量最大，只有数字的话像是有不明的东西在用网；展开以后下面有完整的说明，不用再写。
      */
-    fun groupSummary(group: AppGroup, unnamed: Boolean = false, sharedNames: List<String> = emptyList()): String = lines(
+    fun groupSummary(
+        group: AppGroup,
+        unnamed: Boolean = false,
+        sharedNames: List<String> = emptyList(),
+        unknown: Boolean = false,
+    ): String = lines(
         if (unnamed) text(R.string.session_unnamed_app) else null,
+        if (unknown) text(R.string.session_unknown_brief) else null,
         names(sharedNames.take(SHARED_NAMES_IN_SUMMARY), sharedNames.size),
         joined(hosts(group.hosts.size), addresses(group.addresses.size)).ifEmpty { null },
         trafficLine(group.traffic),
@@ -242,6 +259,9 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
     fun sharedList(names: List<String>): String = names(names.take(SHARED_NAMES_LISTED), names.size).orEmpty()
 
     companion object {
+        /** 抓的范围是选中的几个应用时，最多写几个名称。 */
+        const val SCOPE_NAMES: Int = 3
+
         /** 共用一个身份的那一组，收着的时候摘要里写几个名称。 */
         const val SHARED_NAMES_IN_SUMMARY: Int = 3
 

@@ -206,14 +206,14 @@ class CaptureViewModelTest {
         val unfinished = state.sessions[0]
         // 没有结束时间: 不知道持续了多久，不当成正在进行。
         assertNull(unfinished.durationMs)
-        assertEquals(1, unfinished.selectedApps)
+        assertEquals(setOf(chat), unfinished.selected)
         assertEquals(1, unfinished.apps)
         assertEquals(1, unfinished.hosts)
         assertEquals(Traffic(connections = 1, bytesUp = 7, bytesDown = 70), unfinished.traffic)
 
         val finished = state.sessions[1]
         assertEquals(20 * minute, finished.durationMs)
-        assertNull("抓的是全部应用", finished.selectedApps)
+        assertNull("抓的是全部应用", finished.selected)
         assertEquals("认不出是谁的那一条不算一个应用", 3, finished.apps)
         assertTrue(finished.unknownOwner)
         assertEquals(3, finished.hosts)
@@ -317,7 +317,7 @@ class CaptureViewModelTest {
     fun `正在抓的时候打开页面 - 第一眼就是正在抓，不会先闪一下开始按钮`() {
         running(sessionId = 7, endsAt = null)
         val first = CaptureViewModel(captures, repository, control, grants, started = SharingStarted.Lazily).page.value
-        assertEquals(CapturePhase.Running(sessionId = 7, startedAt = now, endsAt = null, selectedApps = null), first.phase)
+        assertEquals(CapturePhase.Running(sessionId = 7, startedAt = now, endsAt = null, selected = null), first.phase)
     }
 
     @Test
@@ -342,7 +342,7 @@ class CaptureViewModelTest {
 
         running(sessionId = 5, endsAt = now + hour)
         val state = history("正在抓") { it.phase is CapturePhase.Running }
-        assertEquals(CapturePhase.Running(sessionId = 5, startedAt = now, endsAt = now + hour, selectedApps = null), state.phase)
+        assertEquals(CapturePhase.Running(sessionId = 5, startedAt = now, endsAt = now + hour, selected = null), state.phase)
         assertNull(state.problem)
         assertNull(state.ended)
     }
@@ -471,7 +471,7 @@ class CaptureViewModelTest {
     }
 
     @Test
-    fun `选了应用 - 页面上有几个、是谁；开始时只抓它们；正在抓时写着选中了几个`() {
+    fun `选了应用 - 页面上有几个、是谁；开始时只抓它们；正在抓时带着选中的是谁和它们的名称`() {
         install(app(chat, 10_002, "Chat", 201), app(maps, 10_001, "Maps", 420))
         viewModel.toggleApp(maps)
         viewModel.toggleApp(chat)
@@ -483,8 +483,35 @@ class CaptureViewModelTest {
         viewModel.start()
         assertEquals(listOf(CaptureRequest(CaptureScope.Selected(setOf(chat, maps)), 30)), control.requests)
         running(sessionId = 3, scope = CaptureScope.Selected(setOf(chat, maps)))
-        val phase = history("正在抓") { it.phase is CapturePhase.Running }.phase as CapturePhase.Running
-        assertEquals(2, phase.selectedApps)
+        val live = history("正在抓，名称也到了") { it.phase is CapturePhase.Running && it.names.size == 2 }
+        assertEquals(setOf(chat, maps), (live.phase as CapturePhase.Running).selected)
+        assertEquals(mapOf(chat to "Chat", maps to "Maps"), live.names)
+    }
+
+    @Test
+    fun `范围里的应用的名称 - 只带用得上的；已经卸载的和没有名称的不在里面，由界面写包名`() {
+        val (_, second) = seed()
+        // 第二次只抓了聊天。地图装着但没被选中；选中过的另一个已经卸载。
+        val state = history("两次抓包和名称") { it.sessions.size == 2 && it.names.isNotEmpty() }
+        assertEquals(mapOf(chat to "Chat"), state.names)
+
+        viewModel.showSession(second)
+        val result = session("第二次的结果") { it.sessionId == second && !it.loading && it.names.isNotEmpty() }
+        assertEquals(setOf(chat), result.session?.selected)
+        assertEquals(mapOf(chat to "Chat"), result.names)
+
+        // 没有名称的应用: 不放一个空名称进去。
+        install(app(chat, 10_002, "", 201))
+        assertEquals(emptyMap<String, String>(), history("聊天没有名称了") { it.names.isEmpty() }.names)
+    }
+
+    @Test
+    fun `抓的是全部应用 - 不带任何名称`() {
+        val (first, second) = seed()
+        viewModel.delete(second)
+        val state = history("只剩抓全部应用的那一次") { it.sessions.map { line -> line.id } == listOf(first) && it.names.isEmpty() }
+        assertNull(state.sessions.single().selected)
+        assertEquals(emptyMap<String, String>(), state.names)
     }
 
     @Test

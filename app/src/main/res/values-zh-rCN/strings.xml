@@ -172,7 +172,7 @@
     <string name="onboarding_intro_headline">访问监控做什么</string>
     <string name="onboarding_intro_1">帮你看清这台手机上每个应用能做什么、最近有没有用过相机、麦克风、位置，以及用了多少流量。</string>
     <string name="onboarding_intro_2">只看，不动：它卸载不了、也停用不了任何应用，不改任何系统设置。</string>
-    <string name="onboarding_intro_3">数据只存在这台手机上，不上传。它只在一种时候联网：检查自己有没有新版本。如果你的手机可以关掉某个应用的联网权限，可以把访问监控的关掉，其他功能照常能用。</string>
+    <string name="onboarding_intro_3">数据只存在这台手机上，不上传。它只在两种时候联网：检查自己有没有新版本；你开着抓包的时候，替被抓的应用把它们的连接原样接到本来要去的地方。如果你的手机可以关掉某个应用的联网权限，可以把访问监控的关掉，其他功能照常能用。</string>
     <string name="onboarding_intro_4">读不到的数据会明说，不会当成“没有”。</string>
     <string name="onboarding_intro_next">接下来有三项给访问监控自己的授权。每一页都会写明：给了以后它能看到什么、它做不到什么、不给会怎样。三项都不给也能用，以后可以在“设置 → 授权与引导”里补。</string>
     <string name="onboarding_start">开始</string>
@@ -654,6 +654,20 @@
     <string name="notify_kind_permission_granted">新授予了敏感权限</string>
     <string name="notify_kind_background_access">第一次在后台访问敏感数据</string>
 
+    <!-- 设置页: 联网 -->
+    <string name="settings_section_network">联网</string>
+    <string name="settings_network_intro_two">访问监控只在两种时候联网：</string>
+    <string name="settings_network_intro_one">访问监控只在一种时候联网：</string>
+    <string name="settings_network_updates">检查和下载自己的更新。只连 GitHub。</string>
+    <string name="settings_network_capture">抓包开着的时候，替被抓的应用把它们的连接原样接到本来要去的地方。访问监控不往里加任何东西。</string>
+    <string name="settings_network_records">它记录的内容只存在这台手机上，不会发到任何地方。</string>
+    <string name="settings_network_permission">联网权限</string>
+    <string name="settings_network_allowed">已有</string>
+    <string name="settings_network_denied">没有。检查更新和抓包用不了，其他功能照常。</string>
+    <string name="settings_network_denied_no_update">没有。抓包用不了，其他功能照常。</string>
+    <string name="settings_network_off_how">不想让它联网：在“%1$s”里关掉“%2$s”、不点“%3$s”，并且不开抓包。这样访问监控不会发起任何连接。</string>
+    <string name="settings_network_off_how_no_update">不开抓包，访问监控就不会发起任何连接。</string>
+
     <!-- 通知本身 -->
     <string name="notify_channel_name">值得知道的变化</string>
     <string name="notify_channel_description">每次自动检查后最多一条汇总，只通知在设置里选的那几种变化。</string>
@@ -709,7 +723,7 @@
     <string name="about_privacy_local">访问监控记下的所有数据只存在这台手机上、只有访问监控自己读得到的地方。卸载访问监控就全部删除。</string>
     <string name="about_privacy_readonly">访问监控只读取，不修改其他应用和系统设置。</string>
     <string name="about_privacy_no_tracking">没有统计，没有崩溃上报，没有广告。</string>
-    <string name="about_privacy_network">访问监控只为一件事联网：从 GitHub 检查和下载自己的更新。它记录的关于你的应用的内容不会发到任何地方。自动检查可以在设置里关掉。</string>
+    <string name="about_privacy_network">访问监控只在两种时候联网：从 GitHub 检查和下载自己的更新；抓包开着的时候，替被抓的应用把它们的连接原样接到本来要去的地方。它记录的关于你的应用的内容不会发到任何地方。自动检查可以在设置里关掉。</string>
     <string name="about_libraries">用到的开源库</string>
     <string name="about_libraries_license">Apache License 2.0</string>
     <!-- 更新 -->
@@ -729,8 +743,8 @@
     <string name="update_installing">已下载并校验通过。请在系统弹出的确认框里确认更新。替换期间应用会关闭。</string>
     <string name="update_open_releases">在浏览器中打开发布页</string>
     <string name="update_auto">打开应用时自动检查</string>
-    <string name="update_auto_summary">最多每 24 小时一次。关掉以后，只有你点“检查更新”时才联网。</string>
-    <string name="update_network_note">访问监控只在检查和下载自己的更新时联网，并且只连 GitHub。它记录的内容不会发到任何地方。</string>
+    <string name="update_auto_summary">最多每 24 小时一次。关掉以后，只有你点“检查更新”时才检查。</string>
+    <string name="update_network_note">访问监控只在检查和下载自己的更新、以及抓包时替别的应用转发连接时联网。更新只连 GitHub。它记录的内容不会发到任何地方。</string>
     <string name="update_banner">访问监控有新版本 %1$s。</string>
     <string name="update_banner_action">查看</string>
     <string name="update_fail_no_network">无法检查。手机没有联网，或者这个应用不被允许联网。</string>
@@ -817,7 +831,7 @@
     <!-- 抓包页: 开始之前 -->
     <string name="capture_intro_title">看看每个应用连到了哪里</string>
     <string name="capture_intro">抓包开着的时候，各个应用的流量会先经过访问监控。访问监控记一笔“哪个应用连了哪个服务器、用了多少流量”，再把流量原样放行。</string>
-    <string name="capture_intro_private">全程只在这部手机上完成，不发给任何服务器；不解密，也不看内容。</string>
+    <string name="capture_intro_private">全程只在这部手机上完成，不发给任何服务器。不解密，也不保存任何内容；只在每条连接刚开始时读出它要去的域名。</string>
     <string name="capture_duration_title">抓多久</string>
     <string name="capture_option_minutes">%1$d\u00A0分钟</string>
     <string name="capture_option_unlimited">不限时</string>
@@ -834,6 +848,14 @@
         <item quantity="other">%2$s，还有 %1$d\u00A0个</item>
     </plurals>
     <string name="capture_nothing_selected">还没有选应用，所以不能开始。先选至少一个，或者改成“全部应用”。</string>
+    <string name="capture_after_title">开始以后</string>
+    <!-- %1$s 是通知的标题，直接取通知用的那一条文字。 -->
+    <string name="capture_after_icon_notified">屏幕顶上会出现一个 VPN 的小图标（通常是一把钥匙），通知里有一条“%1$s”。这是手机在提示有 VPN 开着，是正常的。</string>
+    <string name="capture_after_icon">屏幕顶上会出现一个 VPN 的小图标（通常是一把钥匙）。这是手机在提示有 VPN 开着，是正常的。</string>
+    <string name="capture_after_battery">这段时间比平时费电。</string>
+    <string name="capture_after_other_vpn">手机上有别的 VPN 连着时开始不了，要先断开它。</string>
+    <string name="capture_after_timed">到时间自动停止，VPN 的小图标消失，手机恢复原样。</string>
+    <string name="capture_after_unlimited">不限时的抓包不会自己停，要你手动停止。</string>
     <string name="capture_start">开始抓包</string>
     <string name="capture_starting">正在开始…</string>
     <string name="capture_stop">停止抓包</string>
@@ -841,27 +863,35 @@
     <string name="capture_stopping_note">正在断开并保存最后一批记录。手机的网络马上恢复原样。</string>
     <string name="capture_consent_title">手机会先问你一次</string>
     <string name="capture_consent_body">接下来手机会问：是否允许访问监控建立 VPN 连接。抓包靠的是一个只在这部手机上的 VPN：流量从访问监控这里过一下，就照原样发往它本来要去的地方，不会发给任何服务器。</string>
-    <string name="capture_consent_after">在那里点同意，抓包就开始；不同意的话，手机上什么都不会变。</string>
+    <string name="capture_consent_after">手机的那个框里会提醒你：这个 VPN 能监控网络流量，只有信任它才接受。这是手机对所有 VPN 的统一提醒。在那里点“确定”，抓包就开始；点“取消”，手机上什么都不会变。</string>
     <string name="capture_consent_continue">继续</string>
     <string name="capture_notify_blocked">访问监控现在不能发通知，所以抓包期间通知栏里不会有那条带“停止”按钮的通知。要停止抓包，得回到这一页。</string>
     <string name="capture_notify_channel_off">“正在抓包”这一类通知在手机的设置里关着，所以抓包期间通知栏里不会有那条带“停止”按钮的通知。要停止抓包，得回到这一页。</string>
+    <string name="capture_notify_still_starts">抓包照样能开始，到时间也照样自动停止。</string>
+    <string name="capture_notify_still_starts_unlimited">抓包照样能开始。</string>
     <string name="capture_notify_allow">去允许通知</string>
 
     <!-- 抓包页: 没能开始的原因 -->
     <string name="capture_problem_title">抓包没有开始</string>
     <string name="capture_problem_already_running">已经有一次抓包在进行。想重新开始，先把它停掉。</string>
-    <string name="capture_problem_no_network_permission">访问监控没有联网的权限，没法替各个应用把流量转发出去。这时开始抓包会让所有应用断网。请在手机的设置里给访问监控重新打开联网权限，再试一次。</string>
-    <string name="capture_problem_other_vpn">有别的 VPN 正连着。手机同一时间只能有一个 VPN，开始抓包会把那一个挤掉。先断开那个 VPN，再试一次。</string>
+    <string name="capture_problem_no_network_permission">访问监控没有联网的权限，没法替各个应用把流量转发出去。这时开始抓包会让所有应用断网，所以没有开始。请点下面的按钮，在那里把联网（网络）权限重新允许，再试一次。</string>
+    <string name="capture_open_app_info">打开访问监控的应用信息</string>
+    <string name="capture_problem_other_vpn">有别的 VPN 正连着。手机同一时间只能有一个 VPN，开始抓包会把那一个挤掉，所以没有开始。想抓包的话，先在那个 VPN 自己的应用里把它断开，再点一次开始。抓完以后要你自己把它重新连上。</string>
     <string name="capture_problem_no_network">手机现在没有连上任何网络，没有东西可抓。连上 Wi-Fi 或移动数据以后再试一次。</string>
     <string name="capture_problem_no_app">选中的应用现在一个都没装在这部手机上。请重新选择应用，或者改成“全部应用”。</string>
     <string name="capture_problem_not_in_foreground">开始的那一刻访问监控不在屏幕上，系统没让抓包开始。请停在这一页，再点一次开始。</string>
-    <string name="capture_problem_consent_declined">手机询问是否允许建立 VPN 连接时，没有点同意。手机上什么都没变。想抓包的话，再点一次开始，并在手机询问时点同意。</string>
-    <string name="capture_problem_consent_unavailable">这部手机没有弹出“是否允许建立 VPN 连接”的询问，所以在这里开始不了抓包。</string>
+    <string name="capture_problem_consent_declined">手机询问是否允许建立 VPN 连接时，没有允许。手机上什么都没变。想抓包的话，再点一次开始，并在手机询问时点“确定”。</string>
+    <string name="capture_problem_consent_unavailable">这部手机没有弹出“是否允许建立 VPN 连接”的询问，所以开始不了抓包。这通常说明这部手机的系统不支持或者不允许应用建立 VPN。访问监控的其他功能不受影响。</string>
 
     <!-- 抓包页: 正在抓 -->
     <string name="capture_running_title">正在抓包</string>
-    <string name="capture_running_hint">现在可以离开这一页，去用一用你想看的应用。抓包会在后台继续。</string>
-    <string name="capture_label_stops">自动停止</string>
+    <string name="capture_running_hint">现在可以离开这一页，去用一用你想看的应用。离开以后抓包照常继续。</string>
+    <!-- %1$s 是这一页上停止按钮的字，%2$s 是通知上停止按钮的字。 -->
+    <string name="capture_running_stop_notified">想提前停，点这里的“%1$s”，或者通知上的“%2$s”。这段时间别去连别的 VPN，一连上这次抓包就结束了。</string>
+    <string name="capture_running_stop">想提前停，点这里的“%1$s”。这段时间别去连别的 VPN，一连上这次抓包就结束了。</string>
+    <string name="capture_label_stops">什么时候停</string>
+    <!-- %1$s 是时刻（今天 12:10）。 -->
+    <string name="capture_stops_timed">%1$s 自动停止</string>
     <string name="capture_stops_unlimited">不限时。在你手动停止之前会一直运行、一直耗电。</string>
     <string name="capture_label_scope">正在抓哪些应用</string>
     <string name="capture_label_recorded">目前记到</string>
@@ -872,12 +902,13 @@
     <string name="capture_ended_title">抓包已经停止</string>
     <string name="capture_ended_user">是你手动停止的。</string>
     <string name="capture_ended_time_up">到了设定的时长，自动停止了。</string>
-    <string name="capture_ended_revoked">它被系统断开了。通常是因为另一个 VPN 连上了，或者有人在手机的 VPN 设置里把它断开了。手机同一时间只能有一个 VPN。断开之前记到的连接都还在。</string>
-    <string name="capture_ended_start_failed">系统没有让访问监控把 VPN 建起来，所以抓包没能开始。手机上什么都没变，可以再试一次。</string>
+    <string name="capture_ended_revoked">它被系统断开了。通常是因为另一个 VPN 连上了，或者它在手机的 VPN 设置里被关掉了。手机同一时间只能有一个 VPN。断开之前记到的连接都还在。</string>
+    <string name="capture_ended_start_failed">系统没有让访问监控把 VPN 建起来，所以抓包没能开始。手机上什么都没变，可以再试一次。再试还是不行的话，可能是手机的 VPN 设置里有别的 VPN 设成了“始终开启”，可以去看一下。</string>
     <string name="capture_ended_tunnel_error">抓包中途出了问题，自己停了。手机的网络已经恢复原样，停下之前记到的连接都还在。</string>
     <string name="capture_ended_storage_error">记录写不进手机的存储（可能是空间满了），所以抓包停了。之前已经存下来的连接都还在。</string>
-    <string name="capture_ended_record_deleted">这次抓包的记录在抓的时候被删掉了，所以抓包也停了。</string>
-    <string name="capture_ended_service_destroyed">系统把抓包结束了。结束之前记到的连接都还在。</string>
+    <!-- %1$s 是设置页里"清除所有数据"那一项的名字，直接取那一条文字。 -->
+    <string name="capture_ended_record_deleted">这次抓包的记录在抓的时候被清除了，所以抓包也停了。在设置里点“%1$s”会这样。</string>
+    <string name="capture_ended_service_destroyed">系统把抓包结束了，可能是手机为了腾出内存在关掉正在运行的应用。结束之前记到的连接都还在，可以再开始一次。</string>
     <string name="capture_view_result">查看这次的结果</string>
 
     <!-- 抓包页: 要知道的限制 -->
@@ -885,7 +916,7 @@
     <string name="capture_limit_one_vpn">手机同一时间只能有一个 VPN。你在用别的 VPN 的话，要先断开它；抓包期间别的 VPN 连上，这次抓包就会结束。</string>
     <string name="capture_limit_battery">抓包是访问监控里唯一会明显耗电的功能。只有你自己开启时它才运行。</string>
     <string name="capture_limit_dns">你的网络用加密的方式查域名时（加密 DNS，比如“私人 DNS”），有的连接只显示地址，或者只显示建立加密连接时看到的域名。访问监控不会为了多看到几个域名去干扰它。</string>
-    <string name="capture_limit_shared">几个应用在手机上共用一个身份时，抓包分不清一条连接是其中哪一个发起的，结果里会把它们列在一起。</string>
+    <string name="capture_limit_shared">有些应用在手机里共用一个内部编号（比如同一家出的一套应用）。抓包分不清一条连接是其中哪一个发起的，结果里会把它们列在一起。</string>
     <string name="capture_limit_bypass">系统里有些有特权的部件可以绕过抓包，它们的连接可能看不到。</string>
     <string name="capture_limit_brief">刚连上就断开的连接，可能来不及查出是哪个应用的，结果里会归在“认不出是哪个应用”下面。</string>
     <string name="capture_limit_ping">抓包期间“ping”（一些网络工具用的连通性测试）不通。平常上网、用应用不受影响。</string>
@@ -894,7 +925,8 @@
     <string name="picker_title">选择要抓的应用</string>
     <string name="picker_clear">全部取消</string>
     <string name="picker_hidden_title">桌面上没有图标的应用</string>
-    <string name="picker_hidden_note">多半是系统自带的部件。</string>
+    <string name="picker_hidden_note">多半是系统自带的部件。不认识的可以不选。</string>
+    <string name="picker_unnamed_note">没有名称的系统部件，上面是它在系统里的内部名字</string>
     <string name="picker_no_match">没有搜到“%1$s”。</string>
     <string name="picker_empty_title">应用列表还没有读到</string>
     <string name="picker_empty">先去“应用”页刷新一下，再回来选。</string>
@@ -908,13 +940,9 @@
     <string name="capture_duration">持续 %1$s</string>
     <string name="capture_unfinished">没有正常结束</string>
     <string name="capture_scope_all">全部应用</string>
-    <plurals name="capture_scope_selected">
-        <item quantity="other">选中的 %1$d\u00A0个应用</item>
-    </plurals>
     <string name="capture_row_scope_all">范围：全部应用</string>
-    <plurals name="capture_row_scope_selected">
-        <item quantity="other">范围：选中的 %1$d\u00A0个应用</item>
-    </plurals>
+    <!-- %1$s 是选中的应用的名称: "Example Chat、Example Mail，还有 1 个"。 -->
+    <string name="capture_row_scope_named">范围：%1$s</string>
     <plurals name="capture_count_apps">
         <item quantity="other">%1$d\u00A0个应用</item>
     </plurals>
@@ -940,6 +968,7 @@
 
     <!-- 一次抓包的结果 -->
     <string name="session_title">抓包结果</string>
+    <string name="session_title_live">目前记到的连接</string>
     <string name="session_missing_title">找不到这次抓包的记录</string>
     <string name="session_missing">它可能已经被删除了。</string>
     <string name="session_label_started">开始时间</string>
@@ -952,12 +981,13 @@
     <string name="session_traffic_value">共 %1$s（发出 %2$s，收到 %3$s）</string>
     <string name="session_empty">这次抓包没有记到任何连接。可能是这段时间被抓的应用没有联网，也可能是它们的连接抓包看不到（见下面）。</string>
     <string name="session_apps_title">按应用看</string>
-    <string name="session_apps_note">下面是抓包期间每个应用连过的服务器，流量多的在前。域名是服务器的名字（比如 example.com），常常能看出它是哪家公司的。一个应用连到好几个服务器是常事：除了它自己的，还有放图片和视频的、做统计的、投广告的。</string>
+    <string name="session_apps_note">下面是抓包期间每个应用连过的服务器，流量多的在前。域名是服务器的名字（比如 example.com），常常能看出它是哪家公司的。没有名字的服务器只显示地址，是一串数字（比如 192.0.2.10）。一个应用连到好几个服务器是常事：除了它自己的，还有放图片和视频的、做统计的、投广告的。</string>
     <string name="session_unnamed_app">查不到这个应用的名称，可能已经卸载</string>
     <string name="session_open_app">查看这个应用的详情</string>
     <string name="session_unknown_note">手机没有告诉访问监控这些连接是哪个应用发起的。系统自己的连接常常是这样。</string>
-    <string name="session_shared_title">几个应用共用一个身份</string>
-    <string name="session_shared_note">这几个应用在手机上共用一个身份。手机只告诉访问监控连接来自这个身份，分不清是其中哪一个应用发起的：</string>
+    <string name="session_unknown_brief">手机没说是哪个应用发起的，系统自己的连接常常这样</string>
+    <string name="session_shared_title">分不清是其中哪一个应用</string>
+    <string name="session_shared_note">手机用一个内部编号来区分应用。同一家出的一套应用，或者系统自带的一些部件，有时共用一个编号。手机只告诉访问监控连接来自这个编号，分不清是下面哪一个发起的：</string>
     <string name="session_addresses_title">只有地址，不知道域名</string>
     <string name="session_addresses_note">这些连接里看不到域名。常见的原因是应用用了加密的域名查询（比如“私人 DNS”），或者它没查域名、直接连的地址。</string>
     <string name="session_endpoint">%1$s，端口 %2$d（%3$s）</string>
@@ -969,8 +999,8 @@
     <string name="session_delete_kept">各个应用详情页里来自这次抓包的连接记录也会一起消失。别的抓包记录和访问监控的其他数据不受影响。</string>
     <string name="session_delete_confirm">删除</string>
     <string name="session_limits_title">抓包看得到什么，看不到什么</string>
-    <string name="session_limits_sees">看得到：每个应用连到了哪个地址和端口、查过哪些域名、建立加密连接时写明的域名、没加密的网页请求里的域名，以及每条连接收发了多少数据。</string>
-    <string name="session_limits_content">看不到加密连接里传的内容。</string>
+    <string name="session_limits_sees">看得到：每个应用连到了哪个地址、查过哪些域名、建立加密连接时写明的域名、没加密的网页请求里的域名，以及每条连接收发了多少数据。</string>
+    <string name="session_limits_content">不保存任何连接里传的内容。加密连接里的内容本来也看不到。</string>
     <string name="session_limits_dns">手机开着“私人 DNS”这类加密的域名查询时，很多连接只有地址，没有域名。</string>
     <string name="session_limits_bypass">系统自己的一些部件可以绕过抓包：它们的连接这里看不到，流量也不在上面的数里。应用详情页的“流量”里仍然有。</string>
 

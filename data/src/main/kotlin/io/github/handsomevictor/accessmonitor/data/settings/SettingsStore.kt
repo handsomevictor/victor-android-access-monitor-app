@@ -40,7 +40,7 @@ data class UserSettings(
     /** 用不用系统的动态取色（跟着壁纸变）。 */
     val dynamicColor: Boolean = true,
 
-    /** 打开 App 时自动检查更新（最多每 24 小时一次）。关掉以后只在用户点"检查更新"时才联网。 */
+    /** 打开 App 时自动检查更新（最多每 24 小时一次）。关掉以后只在用户点"检查更新"时才检查。 */
     val autoUpdateCheck: Boolean = true,
 
     /** 定时快照发现值得马上知道的变化时发不发通知。系统里没允许通知时，开着也发不出去。 */

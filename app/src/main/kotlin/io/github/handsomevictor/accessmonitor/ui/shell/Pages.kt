@@ -205,6 +205,7 @@ fun FeedPage(viewModel: FeedViewModel, nav: ShellNav) {
  *
  * 确认框只在用户看完页面上的说明、点了"继续"以后才弹。它关掉以后把结果交给 ViewModel: 同意了接着开始，没同意就在页面上说明。
  * 通知发不出来时的入口: 整个通知权限没给的去引导里"允许通知"那一步；只是"正在抓包"这一类被关掉的去系统的通知设置。
+ * 没有联网权限时的入口: 系统里本应用的"应用信息"页。
  */
 @Composable
 fun CapturePage(viewModel: CaptureViewModel, nav: ShellNav) {
@@ -244,6 +245,7 @@ fun CapturePage(viewModel: CaptureViewModel, nav: ShellNav) {
             onSetUpNotifications = { why ->
                 if (why == StopNotification.CHANNEL_OFF) openNotificationSettings(context) else nav.openOnboarding(OnboardingStep.NOTIFICATIONS)
             },
+            onOpenAppInfo = { openAppSettings(context, context.packageName) },
         )
     }
     CaptureScreen(state = state, actions = actions)
@@ -423,7 +425,7 @@ private fun openAppSettings(context: Context, packageName: String) {
 /**
  * 设置页: 把状态接到界面上。
  *
- * 占用空间在页面出现时看一次（包括从别的页面返回、从后台回来），不是一直盯着。
+ * 占用空间、这一类通知开没开、有没有联网权限，都在页面出现时看一次（包括从别的页面返回、从后台回来），不是一直盯着。
  */
 @Composable
 fun SettingsPage(viewModel: SettingsViewModel, nav: ShellNav) {
@@ -432,6 +434,7 @@ fun SettingsPage(viewModel: SettingsViewModel, nav: ShellNav) {
         viewModel.refreshStorage()
         viewModel.refreshLanguage()
         viewModel.refreshNoticeChannel()
+        viewModel.refreshNetworkPermission()
         onPauseOrDispose { }
     }
     val context = LocalContext.current

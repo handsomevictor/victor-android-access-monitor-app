@@ -51,6 +51,7 @@ import io.github.handsomevictor.accessmonitor.core.notify.NoticeKind
 import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import io.github.handsomevictor.accessmonitor.data.settings.ThemeMode
 import io.github.handsomevictor.accessmonitor.export.ExportFailure
+import io.github.handsomevictor.accessmonitor.ui.components.BulletPoint
 import io.github.handsomevictor.accessmonitor.ui.components.GroupBox
 import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
 import io.github.handsomevictor.accessmonitor.ui.components.ListRow
@@ -179,6 +180,8 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, initialDial
             )
 
             NotificationRows(state, actions, loading, onKinds = { dialogName = SettingsDialog.NOTICE_KINDS.name })
+
+            NetworkRows(state, loading)
 
             SectionTitle(stringResource(R.string.settings_section_appearance))
             LinkRow(
@@ -383,6 +386,64 @@ private fun NotificationRows(state: SettingsUiState, actions: SettingsActions, l
         )
     } else {
         LinkRow(title = stringResource(R.string.settings_notify_kinds), summary = kinds, position = GroupPosition.LAST, onClick = onKinds)
+    }
+}
+
+/**
+ * "联网"那一组: 本应用什么时候联网、记录发不发出去、现在有没有联网权限、怎么让它完全不联网。只是说明，哪一段都点不了。
+ *
+ * 说的是这个版本实际会联网的每一种时候，所以跟着版本走: 有应用内更新的版本说两种（更新、抓包），没有的只说抓包。
+ * 联网权限那一行写的是系统现在给没给: 清单里一直声明着，但有的系统可以单独关掉一个应用的这项权限。
+ */
+@Composable
+private fun NetworkRows(state: SettingsUiState, loading: String) {
+    val updates = state.update != null
+    SectionTitle(stringResource(R.string.settings_section_network))
+    GroupBox(position = GroupPosition.FIRST) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+        ) {
+            Text(
+                stringResource(if (updates) R.string.settings_network_intro_two else R.string.settings_network_intro_one),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (updates) BulletPoint(stringResource(R.string.settings_network_updates))
+            BulletPoint(stringResource(R.string.settings_network_capture))
+            Text(
+                stringResource(R.string.settings_network_records),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    // 没有联网权限是用户自己在系统里选的，不算出错: 不用醒目的颜色。
+    ListRow(
+        title = stringResource(R.string.settings_network_permission),
+        summary = when (state.networkAllowed) {
+            null -> loading
+            true -> stringResource(R.string.settings_network_allowed)
+            false -> stringResource(if (updates) R.string.settings_network_denied else R.string.settings_network_denied_no_update)
+        },
+        position = GroupPosition.MIDDLE,
+    )
+    GroupBox(position = GroupPosition.LAST) {
+        Text(
+            // 更新页、开关和按钮的名字直接取它们自己的那几条文字: 那边改了名，这里跟着改。
+            if (updates) {
+                stringResource(
+                    R.string.settings_network_off_how,
+                    stringResource(R.string.update_title),
+                    stringResource(R.string.update_auto),
+                    stringResource(R.string.update_check),
+                )
+            } else {
+                stringResource(R.string.settings_network_off_how_no_update)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
+        )
     }
 }
 

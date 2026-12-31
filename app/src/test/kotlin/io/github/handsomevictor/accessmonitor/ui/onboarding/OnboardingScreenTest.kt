@@ -99,7 +99,11 @@ class OnboardingScreenTest {
         present("It only looks.")
         present("Everything stays on this phone.")
         present("it says so instead of showing it as empty")
-        present("checking for its own updates")
+        // 联网的两种时候都写着: 查更新，和抓包时替别的应用转发。
+        present("It uses the network at only two times")
+        present("to check for its own updates")
+        present("while a capture you started is running")
+        absent("one thing only")
         present("You can say no to all three and still use the app")
         button("Get started").performClick()
         assertEquals(listOf("next"), events)

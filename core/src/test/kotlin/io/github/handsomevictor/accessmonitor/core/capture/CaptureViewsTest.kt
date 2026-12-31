@@ -74,7 +74,7 @@ class CaptureViewsTest {
                 id = 7,
                 startedAt = 5_000,
                 durationMs = 1_800_000,
-                selectedApps = null,
+                selected = null,
                 apps = 2,
                 unknownOwner = false,
                 hosts = 2,
@@ -95,9 +95,9 @@ class CaptureViewsTest {
     }
 
     @Test
-    fun `范围 - 全部应用是 null，选中的写个数`() {
-        assertNull(CaptureViews.sessionLine(session(scope = CaptureScope.All), emptyList()).selectedApps)
-        assertEquals(2, CaptureViews.sessionLine(session(scope = CaptureScope.Selected(setOf(chat, maps))), emptyList()).selectedApps)
+    fun `范围 - 全部应用是 null，选中的写出是哪些`() {
+        assertNull(CaptureViews.sessionLine(session(scope = CaptureScope.All), emptyList()).selected)
+        assertEquals(setOf(chat, maps), CaptureViews.sessionLine(session(scope = CaptureScope.Selected(setOf(chat, maps))), emptyList()).selected)
     }
 
     @Test

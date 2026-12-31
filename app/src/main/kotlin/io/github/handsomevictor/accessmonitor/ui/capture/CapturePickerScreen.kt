@@ -128,7 +128,7 @@ private fun SelectedLine(count: Int, text: CaptureText, onClear: () -> Unit) {
 @Composable
 private fun AppList(state: PickerUiState, onToggle: (String) -> Unit) {
     LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.PICKER_LIST), contentPadding = PaddingValues(bottom = Spacing.xl)) {
-        appRows(state.apps, onToggle)
+        appRows(state.apps, hidden = false, onToggle = onToggle)
         if (state.hidden.isNotEmpty()) {
             item(key = "h-hidden", contentType = "heading") { SectionTitle(stringResource(R.string.picker_hidden_title)) }
             item(key = "hidden-note", contentType = "note") {
@@ -139,14 +139,15 @@ private fun AppList(state: PickerUiState, onToggle: (String) -> Unit) {
                     modifier = Modifier.pageWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.s),
                 )
             }
-            appRows(state.hidden, onToggle)
+            appRows(state.hidden, hidden = true, onToggle = onToggle)
         }
     }
 }
 
-private fun LazyListScope.appRows(apps: List<PickerApp>, onToggle: (String) -> Unit) {
+/** @param hidden 这一组是桌面上没有图标的应用。 */
+private fun LazyListScope.appRows(apps: List<PickerApp>, hidden: Boolean, onToggle: (String) -> Unit) {
     itemsIndexed(apps, key = { _, app -> "app:${app.packageName}" }, contentType = { _, _ -> "app" }) { index, app ->
-        PickerRow(app = app, position = GroupPosition.of(index, apps.size), onToggle = onToggle)
+        PickerRow(app = app, hidden = hidden, position = GroupPosition.of(index, apps.size), onToggle = onToggle)
     }
 }
 
@@ -154,11 +155,16 @@ private fun LazyListScope.appRows(apps: List<PickerApp>, onToggle: (String) -> U
  * 一个应用: 图标、名称，右边一个勾。整行可点，读屏时读成一个能勾选的项。
  *
  * 有同名的应用时，名称下面写包名，不然分不清点的是哪一个。没有名称的应用，标题就写包名（等宽字）。
+ * 桌面上没有图标、又没有名称的: 包名下面写一行它是什么。只有一串包名的话，不知道它是什么，也不知道该不该选。
+ *
+ * @param hidden 它在"桌面上没有图标的应用"那一组里。
  */
 @Composable
-private fun PickerRow(app: PickerApp, position: GroupPosition, onToggle: (String) -> Unit) {
+private fun PickerRow(app: PickerApp, hidden: Boolean, position: GroupPosition, onToggle: (String) -> Unit) {
     // 没有名称的应用: 标题写的就是包名。
     val unnamed = app.name == app.packageName
+    // 桌面上有图标而没有名称的应用不一定是系统的部件: 不替它下这个结论。
+    val note = if (unnamed && hidden) stringResource(R.string.picker_unnamed_note) else null
     GroupBox(position = position) {
         Row(
             modifier = Modifier
@@ -167,7 +173,13 @@ private fun PickerRow(app: PickerApp, position: GroupPosition, onToggle: (String
                 .testTag(TestTags.PICKER_APP)
                 // 显示的包名里加了看不见的断行位置，读屏念原来的。
                 .semantics {
-                    if (app.showPackage) contentDescription = if (unnamed) app.packageName else "${app.name}\n${app.packageName}"
+                    if (app.showPackage) {
+                        contentDescription = when {
+                            !unnamed -> "${app.name}\n${app.packageName}"
+                            note != null -> "${app.packageName}\n$note"
+                            else -> app.packageName
+                        }
+                    }
                 }
                 .heightIn(min = 64.dp)
                 .padding(horizontal = Spacing.l, vertical = Spacing.m),
@@ -188,6 +200,9 @@ private fun PickerRow(app: PickerApp, position: GroupPosition, onToggle: (String
                         style = MaterialTheme.typography.bodySmall.monospace(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (note != null) {
+                    Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             // 点击由整行处理，勾自己不接。

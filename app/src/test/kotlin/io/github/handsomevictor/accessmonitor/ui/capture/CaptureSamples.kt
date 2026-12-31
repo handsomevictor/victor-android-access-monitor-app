@@ -75,6 +75,9 @@ internal object CaptureSamples {
         SUITE_TASKS to ("Suite Tasks" to 5L),
     )
 
+    /** 应用列表里查得到的名称（包名 → 名称）。页面用它把"只抓选中的应用"写成名称。 */
+    val labels: Map<String, String> = names.mapValues { it.value.first }
+
     /** 应用列表里哪些应用共用一个 UID。 */
     private val sharers: Map<Int, List<String>> = mapOf(SUITE_UID to listOf(SUITE_MAIL, SUITE_CALENDAR, SUITE_TASKS))
 
@@ -141,7 +144,7 @@ internal object CaptureSamples {
 
     /** 抓包页: 没有在抓，下面是三次以前的抓包。 */
     fun history(sessions: List<CaptureSession> = this.sessions): CaptureUiState =
-        CaptureUiState(loading = false, today = TODAY, sessions = CaptureViews.sessionLines(sessions, flows))
+        CaptureUiState(loading = false, today = TODAY, sessions = CaptureViews.sessionLines(sessions, flows), names = labels)
 
     /** 抓包页: 没有在抓，一次都没抓过。 */
     fun ready(): CaptureUiState = CaptureUiState(loading = false, today = TODAY)
@@ -167,14 +170,17 @@ internal object CaptureSamples {
      * 抓包页: 正在抓，今天 11:40 开始的。下面是三次以前的抓包。
      *
      * @param endsAt 什么时候自己停。null 是不限时。
-     * @param selectedApps 只抓选中的几个应用。null 是全部应用。
+     * @param selected 只抓选中的这些应用（包名）。null 是全部应用。
      * @param recorded 已经记到了连接。false 是刚开始，一条都还没有。
      */
-    fun running(endsAt: Long? = LIVE_START + 30 * MINUTE, selectedApps: Int? = null, recorded: Boolean = true): CaptureUiState {
-        val scope = if (selectedApps == null) CaptureScope.All else CaptureScope.Selected((1..selectedApps).mapTo(LinkedHashSet()) { "com.example.app$it" })
+    fun running(endsAt: Long? = LIVE_START + 30 * MINUTE, selected: Set<String>? = null, recorded: Boolean = true): CaptureUiState {
+        val scope = if (selected == null) CaptureScope.All else CaptureScope.Selected(selected)
         val live = CaptureViews.sessionLines(listOf(CaptureSession(LIVE, LIVE_START, null, scope)), if (recorded) liveFlows else emptyList()).single()
-        return history().copy(phase = CapturePhase.Running(LIVE, LIVE_START, endsAt, selectedApps), live = live)
+        return history().copy(phase = CapturePhase.Running(LIVE, LIVE_START, endsAt, selected), live = live)
     }
+
+    /** 选中的五个应用: 四个查得到名称，一个已经卸载（[OLD]，写包名）。写出来是前三个加"还有 2 个"。 */
+    val FIVE_SELECTED: Set<String> = setOf(CHAT, MAPS, SUITE_MAIL, SUITE_CALENDAR, OLD)
 
     /** 抓包页: 刚停下来。今天 11:40 开始的那一次也已经在"以前的抓包"里了。 */
     fun ended(reason: StopReason, sessionId: Long? = LIVE): CaptureUiState {
@@ -184,6 +190,7 @@ internal object CaptureSamples {
             today = TODAY,
             sessions = CaptureViews.sessionLines(all, flows + liveFlows),
             ended = CaptureEnded(reason, sessionId),
+            names = labels,
         )
     }
 
@@ -229,6 +236,7 @@ internal object CaptureSamples {
                 )
             },
             live = live,
+            names = labels,
         )
     }
 

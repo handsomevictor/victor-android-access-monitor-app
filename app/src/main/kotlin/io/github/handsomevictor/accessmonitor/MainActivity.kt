@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
             exportData = container.userData::export,
             clearData = container.userData::clear,
             noticeChannel = container::noticeChannelOn,
+            networkPermission = container::networkAllowed,
         )
     }
     private val updateViewModel: UpdateViewModel by viewModels {

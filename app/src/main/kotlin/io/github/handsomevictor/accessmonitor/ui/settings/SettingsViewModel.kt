@@ -73,6 +73,9 @@ data class SettingsUiState(
     /** 系统设置里本 App 的那一类通知是不是开着。null 是还不知道。 */
     val noticeChannelOn: Boolean? = null,
 
+    /** 本 App 现在有没有联网权限（有的系统可以单独关掉一个应用的）。null 是还没读出来。 */
+    val networkAllowed: Boolean? = null,
+
     /** 数据库占多少字节。 */
     val storageBytes: Long? = null,
 
@@ -131,6 +134,7 @@ data class UpdateRow(val current: String?, val available: String?)
  * @param exportData 把全部数据导出到用户选的位置。自己负责放到后台线程。
  * @param clearData 清除全部监控数据，返回成没成功。自己负责放到后台线程。
  * @param noticeChannel 系统设置里本 App 的那一类通知是不是开着（null: 问不到）。自己负责放到后台线程。
+ * @param networkPermission 本 App 现在有没有联网权限（null: 问不到）。自己负责放到后台线程。
  */
 // 整个 App 只有一个，不会被换掉；对外只有不会变的 Flow 和方法。标成稳定，界面拿着它不会因此多重画。
 @Stable
@@ -145,6 +149,7 @@ class SettingsViewModel(
     private val exportData: suspend (ExportTarget) -> ExportResult,
     private val clearData: suspend () -> Boolean,
     private val noticeChannel: suspend () -> Boolean? = { null },
+    private val networkPermission: suspend () -> Boolean? = { null },
 ) : ViewModel() {
 
     private val storageBytes = MutableStateFlow<Long?>(null)
@@ -152,6 +157,7 @@ class SettingsViewModel(
     private val exportStatus = MutableStateFlow<ExportStatus>(ExportStatus.Idle)
     private val clearStatus = MutableStateFlow(ClearStatus.IDLE)
     private val channelOn = MutableStateFlow<Boolean?>(null)
+    private val networkAllowed = MutableStateFlow<Boolean?>(null)
 
     /** 信任列表。null 是还没读出来。 */
     val trusted: StateFlow<List<TrustedRule>?> =
@@ -164,6 +170,7 @@ class SettingsViewModel(
             .combine(exportStatus) { state, status -> state.copy(export = status) }
             .combine(clearStatus) { state, status -> state.copy(clear = status) }
             .combine(channelOn) { state, on -> state.copy(noticeChannelOn = on) }
+            .combine(networkAllowed) { state, allowed -> state.copy(networkAllowed = allowed) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), SettingsUiState())
 
     /** 设置页出现时调用: 看一次数据库现在有多大。 */
@@ -184,6 +191,19 @@ class SettingsViewModel(
         val _ = viewModelScope.launch {
             try {
                 channelOn.value = noticeChannel()
+            } catch (_: RuntimeException) {
+                // 系统调用失败: 保持原来的值，下次再看。
+            }
+        }
+    }
+
+    /**
+     * 设置页出现时调用: 看一次本 App 现在有没有联网权限（用户可能刚在系统设置里关掉或打开）。不是一直盯着的。
+     */
+    fun refreshNetworkPermission() {
+        val _ = viewModelScope.launch {
+            try {
+                networkAllowed.value = networkPermission()
             } catch (_: RuntimeException) {
                 // 系统调用失败: 保持原来的值，下次再看。
             }
@@ -275,8 +295,11 @@ class SettingsViewModel(
             exportData: suspend (ExportTarget) -> ExportResult,
             clearData: suspend () -> Boolean,
             noticeChannel: suspend () -> Boolean? = { null },
+            networkPermission: suspend () -> Boolean? = { null },
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { SettingsViewModel(store, grants, trusts, storage, setTrusted, language, update, exportData, clearData, noticeChannel) }
+            initializer {
+                SettingsViewModel(store, grants, trusts, storage, setTrusted, language, update, exportData, clearData, noticeChannel, networkPermission)
+            }
         }
     }
 }

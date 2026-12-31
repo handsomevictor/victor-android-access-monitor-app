@@ -169,7 +169,9 @@ class TrustAndAboutScreenTest {
             "Everything the app records stays on this phone, in a place only Watchful can read. Uninstalling the app deletes all of it.",
             "The app only reads. It never changes other apps or system settings.",
             "No analytics, no crash reporting, no ads.",
-            "The app goes online for one thing only: checking for and downloading its own updates from GitHub. Nothing it has recorded about your apps is sent anywhere. You can turn the automatic check off in Settings.",
+            "Watchful uses the network at only two times: to check for and download its own updates from GitHub, and, while a capture is running, " +
+                "to pass the captured apps' connections on to where they were already going. " +
+                "Nothing it has recorded about your apps is sent anywhere. You can turn the automatic check off in Settings.",
         )
         for (line in lines) composeRule.onNodeWithText(line).performScrollTo().assertIsDisplayed()
     }

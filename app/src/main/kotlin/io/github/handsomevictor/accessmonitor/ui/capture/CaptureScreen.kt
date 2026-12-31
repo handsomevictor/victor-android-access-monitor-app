@@ -15,12 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -33,6 +32,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,14 +55,18 @@ import io.github.handsomevictor.accessmonitor.capture.CaptureDefaults
 import io.github.handsomevictor.accessmonitor.capture.StopReason
 import io.github.handsomevictor.accessmonitor.core.capture.SessionLine
 import io.github.handsomevictor.accessmonitor.ui.TestTags
+import io.github.handsomevictor.accessmonitor.ui.components.BulletPoint
 import io.github.handsomevictor.accessmonitor.ui.components.GroupBox
 import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
 import io.github.handsomevictor.accessmonitor.ui.components.ListRow
 import io.github.handsomevictor.accessmonitor.ui.components.PageScaffold
 import io.github.handsomevictor.accessmonitor.ui.components.SectionTitle
+import io.github.handsomevictor.accessmonitor.ui.components.isLargeText
 import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
+import kotlinx.coroutines.launch
+import io.github.handsomevictor.accessmonitor.capture.R as CaptureR
 
 /** 抓包页上用户能做的事。 */
 @Stable
@@ -90,6 +94,9 @@ class CaptureActions(
 
     /** 去把通知打开。参数是现在为什么显示不出来。 */
     val onSetUpNotifications: (StopNotification) -> Unit = {},
+
+    /** 打开系统里本应用的"应用信息"页（联网权限在那里改）。 */
+    val onOpenAppInfo: () -> Unit = {},
 )
 
 /**
@@ -103,9 +110,10 @@ data class CaptureExpansion(val limitsOpen: Boolean = false)
 /**
  * 抓包页。从上到下:
  *
- * - 没有在抓时: 抓包是什么；选抓多久、抓哪些应用；"开始抓包"。点了以后系统还没允许建 VPN 的话，
- *   先在原地说明接下来系统会问什么，点了"继续"才弹系统的确认框。没能开始的原因写在按钮上面。
- * - 正在抓时: 什么时候开始的、什么时候自己停、抓哪些应用、目前记到了什么；"停止抓包"。
+ * - 没有在抓时: 抓包是什么；选抓多久、抓哪些应用；开始以后手机上会有什么变化。"开始抓包"固定在页面底部，
+ *   内容在它上面滚动。点了以后系统还没允许建 VPN 的话，先在页面最上面说明接下来系统会问什么，点了"继续"才弹系统的确认框。
+ *   没能开始的原因也写在最上面。
+ * - 正在抓时: 什么时候开始的、什么时候停、抓哪些应用、目前记到了什么；"停止抓包"。
  * - 上一次是怎么结束的（刚停下来时在最上面），可以直接去看结果。
  * - 抓包做不到的事（收着，点开看）。
  * - 以前的每一次抓包（新的在前），点一行看那一次的结果；下面写明这些记录会按保留期自动删除。
@@ -115,16 +123,24 @@ data class CaptureExpansion(val limitsOpen: Boolean = false)
 @Composable
 fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, initial: CaptureExpansion = CaptureExpansion()) {
     val resources = LocalResources.current
-    val text = remember(resources) { CaptureText(resources) }
+    val stacked = isLargeText()
+    val text = remember(resources, stacked) { CaptureText(resources, stacked = stacked) }
     var limitsOpen by rememberSaveable { mutableStateOf(initial.limitsOpen) }
     val listState = rememberLazyListState()
-    val ended = state.ended?.takeUnless { state.phase.busy }
-    // "正在抓包"和"抓包已经停止"都在最上面。它们出现时列表可能停在下面（开始按钮在说明和两个选择的下面；
-    // 到时间的那一刻用户可能正看着以前的抓包）: 滚回最上面，不然看不到。
+    val scope = rememberCoroutineScope()
+    val phase = state.phase
+    val live = phase is CapturePhase.Running || phase == CapturePhase.Stopping
+    val ended = state.ended?.takeUnless { phase.busy }
+    // 没在抓的时候才有"没能开始"的说明。
+    val problem = state.problem?.takeUnless { live }
+    // "正在抓包""抓包已经停止""手机会先问你一次""抓包没有开始"都在最上面。它们出现时列表可能停在下面
+    // （用户可能正看着以前的抓包）: 滚回最上面，不然看不到。
     // 只在刚出现时滚一次: 记着已经为哪一个滚过，从别的页面回来、转屏以后不再滚。
     val topKey = when {
+        live -> "live"
+        phase == CapturePhase.Consent -> "consent"
+        problem != null -> "problem:$problem"
         ended != null -> "ended:${ended.reason}:${ended.sessionId}"
-        state.phase is CapturePhase.Running || state.phase == CapturePhase.Stopping -> "live"
         else -> null
     }
     var scrolledFor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -133,22 +149,43 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, initial: Captu
         scrolledFor = topKey
     }
     PageScaffold(title = stringResource(R.string.tab_capture), pinned = true) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).testTag(TestTags.CAPTURE_LIST),
-            state = listState,
-            contentPadding = PaddingValues(top = Spacing.s, bottom = Spacing.xl),
-        ) {
-            // 刚停下来的那一次放在最上面: 停止按钮原来就在这个位置，点完不用找。
-            if (ended != null) {
-                item(key = "ended", contentType = "notice") { EndedNotice(ended = ended, actions = actions) }
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f).testTag(TestTags.CAPTURE_LIST),
+                state = listState,
+                contentPadding = PaddingValues(top = Spacing.s, bottom = Spacing.xl),
+            ) {
+                // 点了"开始抓包"以后的下一步放在最上面: 按钮固定在页面底部，列表停在哪里都有可能，最上面是唯一确定看得到的地方。
+                if (phase == CapturePhase.Consent) {
+                    item(key = "consent", contentType = "notice") { ConsentCard(actions = actions) }
+                }
+                if (problem != null) {
+                    item(key = "problem", contentType = "notice") { ProblemNotice(problem = problem, actions = actions) }
+                }
+                // 刚停下来的那一次也在最上面: 停止按钮原来就在这个位置，点完不用找。
+                if (ended != null) {
+                    item(key = "ended", contentType = "notice") { EndedNotice(ended = ended, actions = actions) }
+                }
+                when (phase) {
+                    is CapturePhase.Running -> running(phase = phase, state = state, text = text, actions = actions)
+                    CapturePhase.Stopping -> item(key = "stopping", contentType = "stopping") { StoppingCard() }
+                    else -> setup(state = state, text = text, actions = actions)
+                }
+                limits(open = limitsOpen, onToggle = { limitsOpen = !limitsOpen })
+                if (state.sessions.isNotEmpty()) history(state = state, text = text, actions = actions)
             }
-            when (val phase = state.phase) {
-                is CapturePhase.Running -> running(phase = phase, state = state, text = text, actions = actions)
-                CapturePhase.Stopping -> item(key = "stopping", contentType = "stopping") { StoppingCard() }
-                else -> setup(state = state, text = text, actions = actions)
+            // 正在问"允许建 VPN 吗"的时候，下一步是上面说明里的"继续"，这里不放按钮。
+            if (phase == CapturePhase.Ready || phase == CapturePhase.Starting) {
+                StartBar(
+                    starting = phase == CapturePhase.Starting,
+                    canStart = state.setup.canStart,
+                    onStart = {
+                        // 点完以后的结果都出现在列表的最上面。同一个原因连着出现两次时上面的 topKey 没变，不会再滚，所以这里也滚一次。
+                        scope.launch { listState.animateScrollToItem(0) }
+                        actions.onStart()
+                    },
+                )
             }
-            limits(open = limitsOpen, onToggle = { limitsOpen = !limitsOpen })
-            if (state.sessions.isNotEmpty()) history(state = state, text = text, actions = actions)
         }
     }
 }
@@ -169,19 +206,13 @@ private fun LazyListScope.setup(state: CaptureUiState, text: CaptureText, action
     item(key = "h-scope", contentType = "heading") { SectionTitle(stringResource(R.string.capture_scope_title)) }
     item(key = "scope", contentType = "scope") { ScopeChoice(setup = setup, text = text, actions = actions) }
 
-    if (state.notification != StopNotification.SHOWN) {
-        item(key = "notify", contentType = "notice") { NotificationNote(state.notification, actions.onSetUpNotifications) }
-    }
-    val problem = state.problem
-    if (problem != null) {
-        item(key = "problem", contentType = "notice") { ProblemNotice(problem = problem, onDismiss = actions.onDismiss) }
-    }
-    if (state.phase == CapturePhase.Consent) {
-        // 说明放在开始按钮原来的位置上，"继续"就是它的下一步。
-        item(key = "consent", contentType = "notice") { ConsentCard(actions = actions) }
-    } else {
-        item(key = "start", contentType = "start") {
-            StartButton(starting = state.phase == CapturePhase.Starting, enabled = setup.canStart, onStart = actions.onStart)
+    val notified = state.notification == StopNotification.SHOWN
+    item(key = "h-after", contentType = "heading") { SectionTitle(stringResource(R.string.capture_after_title)) }
+    item(key = "after", contentType = "after") { AfterStart(notified = notified, unlimited = setup.unlimited) }
+    if (!notified) {
+        item(key = "notify", contentType = "notice") {
+            // 这张说明排在开始之前，颜色又醒目，像是"必须先处理才能开始": 写明不处理也能开始。
+            NotificationNote(state.notification, actions.onSetUpNotifications, stillStarts = if (setup.unlimited) StillStarts.UNLIMITED else StillStarts.TIMED)
         }
     }
 }
@@ -234,7 +265,7 @@ private fun DurationChoice(setup: CaptureSetup, text: CaptureText, onDuration: (
 
 /**
  * 抓哪些应用: 全部，还是只抓选中的。选了"只抓我选的应用"以后下面多一行去挑应用，写着选了几个、是哪几个。
- * 一个都没选时在下面写明为什么不能开始。
+ * 一个都没选时为什么不能开始，写在页面底部的开始按钮上面（见 [StartBar]）。
  */
 @Composable
 private fun ScopeChoice(setup: CaptureSetup, text: CaptureText, actions: CaptureActions) {
@@ -264,14 +295,6 @@ private fun ScopeChoice(setup: CaptureSetup, text: CaptureText, actions: Capture
                 trailing = { Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 onClick = actions.onPickApps,
             )
-            if (!setup.canStart) {
-                Text(
-                    stringResource(R.string.capture_nothing_selected),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.pageWidth().padding(horizontal = Spacing.l).padding(top = Spacing.s),
-                )
-            }
         }
     }
 }
@@ -298,23 +321,65 @@ private fun ChoiceRow(title: String, selected: Boolean, position: GroupPosition,
 }
 
 /**
- * "开始抓包"。占满一行，是这一页上最显眼的东西。
+ * 开始以后手机上会有什么变化: 屏幕顶上多一个图标、更费电、有别的 VPN 时开始不了、什么时候停。
  *
- * @param starting 已经点过了，VPN 还没建好: 这一小段不能再点。
- * @param enabled 现在能不能开始（只抓选中的应用时至少要选一个；原因写在上面）。
+ * 一直显示，不收进"抓包要知道的几件事": 不事先知道的话，开始以后看到屏幕顶上多了一个图标会以为手机出了问题。
+ *
+ * @param notified 抓包期间通知栏里有那条通知。没有时不提它。
+ * @param unlimited 选的是不限时: 最后一条写它不会自己停。
  */
 @Composable
-private fun StartButton(starting: Boolean, enabled: Boolean, onStart: () -> Unit) {
-    val haptics = LocalHapticFeedback.current
-    Button(
-        onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            onStart()
-        },
-        enabled = enabled && !starting,
-        modifier = Modifier.pageWidth().padding(top = Spacing.l).heightIn(min = Spacing.touch).testTag(TestTags.CAPTURE_START),
+private fun AfterStart(notified: Boolean, unlimited: Boolean) {
+    Column(
+        modifier = Modifier.pageWidth().padding(horizontal = Spacing.l).testTag(TestTags.CAPTURE_AFTER),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        Text(stringResource(if (starting) R.string.capture_starting else R.string.capture_start))
+        BulletPoint(
+            if (notified) {
+                // 通知的名字直接取通知用的那一条文字: 那边改了名，这里跟着改。
+                stringResource(R.string.capture_after_icon_notified, stringResource(CaptureR.string.capture_notification_title))
+            } else {
+                stringResource(R.string.capture_after_icon)
+            },
+        )
+        BulletPoint(stringResource(R.string.capture_after_battery))
+        BulletPoint(stringResource(R.string.capture_after_other_vpn))
+        BulletPoint(stringResource(if (unlimited) R.string.capture_after_unlimited else R.string.capture_after_timed))
+    }
+}
+
+/**
+ * "开始抓包"，固定在页面底部: 内容在它上面滚动，它一直看得到。占满一行，是这一页上最显眼的东西。
+ *
+ * 放在列表里的话，它在说明和两个选择的下面，字体大或者上面有别的说明时第一屏看不到，不知道从哪里开始。
+ *
+ * @param starting 已经点过了，VPN 还没建好: 这一小段不能再点。
+ * @param canStart 现在能不能开始（只抓选中的应用时至少要选一个）。不能时按钮是灰的，原因写在它上面。
+ */
+@Composable
+private fun StartBar(starting: Boolean, canStart: Boolean, onStart: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // 一条细线: 看得出下面这一块不跟着内容滚动。
+        HorizontalDivider()
+        if (!canStart) {
+            Text(
+                stringResource(R.string.capture_nothing_selected),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.pageWidth().padding(horizontal = Spacing.l).padding(top = Spacing.s),
+            )
+        }
+        Button(
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                onStart()
+            },
+            enabled = canStart && !starting,
+            modifier = Modifier.pageWidth().padding(vertical = Spacing.s).heightIn(min = Spacing.touch).testTag(TestTags.CAPTURE_START),
+        ) {
+            Text(stringResource(if (starting) R.string.capture_starting else R.string.capture_start))
+        }
     }
 }
 
@@ -383,14 +448,6 @@ private fun NoticeButtons(buttons: @Composable () -> Unit) {
     ) { buttons() }
 }
 
-/** 出现的时候把自己滚进屏幕里: 它是点了按钮以后才出来的，可能有一半在屏幕下面。 */
-@Composable
-private fun rememberShownOnAppear(): BringIntoViewRequester {
-    val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(requester) { requester.bringIntoView() }
-    return requester
-}
-
 /** 系统的确认框弹出来之前的说明: 接下来手机会问什么，这个 VPN 是什么，同意和不同意各会怎样。 */
 @Composable
 private fun ConsentCard(actions: CaptureActions) {
@@ -398,7 +455,8 @@ private fun ConsentCard(actions: CaptureActions) {
         title = stringResource(R.string.capture_consent_title),
         paragraphs = listOf(stringResource(R.string.capture_consent_body), stringResource(R.string.capture_consent_after)),
         tag = TestTags.CAPTURE_CONSENT,
-        modifier = Modifier.bringIntoViewRequester(rememberShownOnAppear()),
+        // 下面紧接着是页面的说明: 留出空，不让两段话的标题贴在一起。
+        modifier = Modifier.padding(bottom = Spacing.m),
         announce = true,
     ) {
         NoticeButton(stringResource(R.string.action_cancel), onClick = actions.onConsentCancel)
@@ -409,17 +467,24 @@ private fun ConsentCard(actions: CaptureActions) {
     }
 }
 
-/** 没能开始: 为什么，下一步怎么办。就写在开始按钮上面，不弹窗。 */
+/** 没能开始: 为什么，下一步怎么办。写在页面最上面，不弹窗。 */
 @Composable
-private fun ProblemNotice(problem: StartProblem, onDismiss: () -> Unit) {
+private fun ProblemNotice(problem: StartProblem, actions: CaptureActions) {
     Notice(
         title = stringResource(R.string.capture_problem_title),
         paragraphs = listOf(stringResource(problem.text)),
         tag = TestTags.CAPTURE_PROBLEM,
-        modifier = Modifier.bringIntoViewRequester(rememberShownOnAppear()),
+        modifier = Modifier.padding(bottom = Spacing.m),
         announce = true,
     ) {
-        NoticeButton(stringResource(R.string.action_dismiss), onClick = onDismiss)
+        NoticeButton(stringResource(R.string.action_dismiss), onClick = actions.onDismiss)
+        // 没有联网权限: 直接带到能改的那一页。只说"去手机的设置里改"的话，不知道是设置里的哪一页。
+        if (problem == StartProblem.NO_NETWORK_PERMISSION) {
+            Button(
+                onClick = actions.onOpenAppInfo,
+                modifier = Modifier.heightIn(min = Spacing.touch).testTag(TestTags.CAPTURE_OPEN_APP_INFO),
+            ) { Text(stringResource(R.string.capture_open_app_info)) }
+        }
     }
 }
 
@@ -431,7 +496,14 @@ private fun EndedNotice(ended: CaptureEnded, actions: CaptureActions) {
     val neverStarted = ended.reason == StopReason.START_FAILED
     Notice(
         title = stringResource(if (neverStarted) R.string.capture_problem_title else R.string.capture_ended_title),
-        paragraphs = listOf(stringResource(ended.reason.text)),
+        paragraphs = listOf(
+            if (ended.reason == StopReason.RECORD_DELETED) {
+                // 设置项的名字直接取设置页用的那一条文字: 那边改了名，这里跟着改。
+                stringResource(R.string.capture_ended_record_deleted, stringResource(R.string.settings_clear))
+            } else {
+                stringResource(ended.reason.text)
+            },
+        ),
         tag = TestTags.CAPTURE_ENDED,
         // 下面紧接着是页面的说明: 留出空，不让两段话的标题贴在一起。
         modifier = Modifier.padding(bottom = Spacing.m),
@@ -448,15 +520,32 @@ private fun EndedNotice(ended: CaptureEnded, actions: CaptureActions) {
     }
 }
 
+/** 通知发不出来的说明里，要不要接着写"抓包照样能开始"，写哪一种。 */
+private enum class StillStarts {
+    /** 已经在抓了: 不写。 */
+    NO,
+
+    /** 还没开始，选的是限时的。 */
+    TIMED,
+
+    /** 还没开始，选的是不限时: 不提"到时间自动停止"。 */
+    UNLIMITED,
+}
+
 /** 通知栏里不会有带"停止"按钮的那条通知: 写明后果（要回到这一页来停），给一个去打开通知的入口。不拦着开始。 */
 @Composable
-private fun NotificationNote(notification: StopNotification, onSetUp: (StopNotification) -> Unit) {
+private fun NotificationNote(notification: StopNotification, onSetUp: (StopNotification) -> Unit, stillStarts: StillStarts = StillStarts.NO) {
     Notice(
         title = null,
-        paragraphs = listOf(
+        paragraphs = listOfNotNull(
             stringResource(
                 if (notification == StopNotification.CHANNEL_OFF) R.string.capture_notify_channel_off else R.string.capture_notify_blocked,
             ),
+            when (stillStarts) {
+                StillStarts.NO -> null
+                StillStarts.TIMED -> stringResource(R.string.capture_notify_still_starts)
+                StillStarts.UNLIMITED -> stringResource(R.string.capture_notify_still_starts_unlimited)
+            },
         ),
         tag = TestTags.CAPTURE_NOTIFY,
     ) {
@@ -492,7 +581,15 @@ private val StopReason.text: Int
 
 private fun LazyListScope.running(phase: CapturePhase.Running, state: CaptureUiState, text: CaptureText, actions: CaptureActions) {
     item(key = "running", contentType = "running") {
-        RunningCard(phase = phase, live = state.live, today = state.today, text = text, onStop = actions.onStop)
+        RunningCard(
+            phase = phase,
+            live = state.live,
+            names = state.names,
+            notified = state.notification == StopNotification.SHOWN,
+            today = state.today,
+            text = text,
+            onStop = actions.onStop,
+        )
     }
     item(key = "view-live", contentType = "link") {
         ListRow(
@@ -509,12 +606,23 @@ private fun LazyListScope.running(phase: CapturePhase.Running, state: CaptureUiS
 }
 
 /**
- * 正在抓的这一次: 什么时候开始的、什么时候自己停（不限时的写明要手动停）、抓哪些应用、目前记到了什么；下面是"停止抓包"。
+ * 正在抓的这一次: 什么时候开始的、什么时候停（不限时的写明要手动停）、抓哪些应用、目前记到了什么；下面是"停止抓包"。
  *
  * "目前记到"跟着数据库里新写进来的记录变，不是定时去查的。
+ *
+ * @param names 选中的应用的名称（包名 → 名称），见 [CaptureUiState.names]。
+ * @param notified 通知栏里有那条带"停止"按钮的通知。没有时不提"通知上的停止"。
  */
 @Composable
-private fun RunningCard(phase: CapturePhase.Running, live: SessionLine?, today: Long, text: CaptureText, onStop: () -> Unit) {
+private fun RunningCard(
+    phase: CapturePhase.Running,
+    live: SessionLine?,
+    names: Map<String, String>,
+    notified: Boolean,
+    today: Long,
+    text: CaptureText,
+    onStop: () -> Unit,
+) {
     val haptics = LocalHapticFeedback.current
     GroupBox(position = GroupPosition.ONLY, modifier = Modifier.testTag(TestTags.CAPTURE_RUNNING)) {
         Column(
@@ -528,10 +636,21 @@ private fun RunningCard(phase: CapturePhase.Running, live: SessionLine?, today: 
             )
             Fact(stringResource(R.string.session_label_started), remember(phase.startedAt, today, text) { text.moment(phase.startedAt, today) })
             Fact(stringResource(R.string.capture_label_stops), remember(phase.endsAt, today, text) { text.stops(phase.endsAt, today) })
-            Fact(stringResource(R.string.capture_label_scope), remember(phase.selectedApps, text) { text.scope(phase.selectedApps) })
+            Fact(stringResource(R.string.capture_label_scope), remember(phase.selected, names, text) { text.scope(phase.selected, names) })
             Fact(stringResource(R.string.capture_label_recorded), remember(live, text) { text.recorded(live) })
             Text(
                 stringResource(R.string.capture_running_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // 离开这一页以后还有哪些办法停，和这段时间不要做的事。按钮的名字直接取按钮上的那两条文字。
+            val stop = stringResource(R.string.capture_stop)
+            Text(
+                if (notified) {
+                    stringResource(R.string.capture_running_stop_notified, stop, stringResource(CaptureR.string.capture_notification_stop))
+                } else {
+                    stringResource(R.string.capture_running_stop, stop)
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -627,6 +746,7 @@ private fun LazyListScope.history(state: CaptureUiState, text: CaptureText, acti
     itemsIndexed(state.sessions, key = { _, line -> "session:${line.id}" }, contentType = { _, _ -> "session" }) { index, line ->
         SessionRow(
             line = line,
+            names = state.names,
             position = GroupPosition.of(index, state.sessions.size),
             today = state.today,
             text = text,
@@ -650,12 +770,19 @@ private fun LazyListScope.history(state: CaptureUiState, text: CaptureText, acti
  * 没有结束时间的写"没有正常结束"（正在进行的那一次不在这个列表里）。整行是一个可点的整体，读屏时读成一句话。
  */
 @Composable
-private fun SessionRow(line: SessionLine, position: GroupPosition, today: Long, text: CaptureText, onOpen: (Long) -> Unit) {
+private fun SessionRow(
+    line: SessionLine,
+    names: Map<String, String>,
+    position: GroupPosition,
+    today: Long,
+    text: CaptureText,
+    onOpen: (Long) -> Unit,
+) {
     ListRow(
         title = remember(line.startedAt, today, text) { text.started(line, today) },
         position = position,
         modifier = Modifier.testTag(TestTags.CAPTURE_SESSION),
-        summary = remember(line, text) { text.sessionSummary(line) },
+        summary = remember(line, names, text) { text.sessionSummary(line, names) },
         trailing = { Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         onClick = { onOpen(line.id) },
     )

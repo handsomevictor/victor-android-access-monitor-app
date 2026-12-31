@@ -210,9 +210,22 @@ class UpdateScreenTest {
     }
 
     @Test
-    fun `页面上写明了只连 GitHub`() {
+    fun `页面上写明了什么时候联网 - 更新和抓包两种；更新只连 GitHub；记录不外发`() {
         show(UpdateStatus.Idle)
-        composeRule.onNodeWithText("only connects to GitHub", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Watchful uses the network only to check for and download its own updates, and to pass other apps' connections on while a capture is running. " +
+                "For updates it connects only to GitHub. Nothing it has recorded is sent anywhere.",
+        ).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `自动检查的说明 - 关掉以后只在点了检查更新时才检查；不说只在这时联网（抓包也联网）`() {
+        show(UpdateStatus.Idle)
+        composeRule.onNode(
+            hasText("Check when the app is opened") and
+                hasText("At most once every 24 hours. When this is off, Watchful checks only when you tap \"Check for updates\"."),
+        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("only goes online", substring = true).assertDoesNotExist()
     }
 
     @Test

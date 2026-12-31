@@ -1,5 +1,6 @@
 package io.github.handsomevictor.accessmonitor
 
+import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
 import android.app.job.JobScheduler
@@ -267,6 +268,23 @@ class MainActivityTest {
         launchIntoSettings().use {
             await { shows("used by Watchful's records") }
         }
+    }
+
+    @Test
+    fun `联网权限 - 打开设置页时看一次；在系统设置里关掉以后回到设置页，跟着变`() {
+        fun status(text: String): Boolean =
+            composeRule.onAllNodes(hasText("Network permission") and hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        shadowOf(app).grantPermissions(Manifest.permission.INTERNET)
+        launchIntoSettings().use { scenario ->
+            await { status("Allowed") }
+            // 用户去系统设置里把访问监控的联网权限关了，然后回来。
+            scenario.moveToState(Lifecycle.State.CREATED)
+            shadowOf(app).denyPermissions(Manifest.permission.INTERNET)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            // 测试里装的是没有应用内更新的版本: 只说抓包用不了。
+            await { status("Not allowed. Captures won't work; everything else works as usual.") }
+        }
+        shadowOf(app).grantPermissions(Manifest.permission.INTERNET)
     }
 
     @Test

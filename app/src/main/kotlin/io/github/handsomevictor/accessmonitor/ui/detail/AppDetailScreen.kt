@@ -181,7 +181,8 @@ private fun DetailList(
     var restOpen by rememberSaveable { mutableStateOf(initial.rest) }
     var technicalOpen by rememberSaveable { mutableStateOf(initial.technical) }
     var connectionsOpen by rememberSaveable { mutableStateOf(initial.connections) }
-    val captureText = remember(resources) { CaptureText(resources) }
+    val stackedText = isLargeText()
+    val captureText = remember(resources, stackedText) { CaptureText(resources, stacked = stackedText) }
     val charts = DetailChartStates(
         timeline = rememberChartState(initial.timeline),
         share = rememberChartState(initial.share),

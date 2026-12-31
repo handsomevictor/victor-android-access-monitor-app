@@ -9,7 +9,8 @@ import java.io.InputStream
 import javax.net.ssl.HttpsURLConnection
 
 /**
- * App 里唯一真的联网的地方: 用系统自带的 HTTPS 连接发一个 GET。只给应用内更新用（docs/RELEASE.md）。
+ * 本 App 自己发起连接的唯一出口: 用系统自带的 HTTPS 连接发一个 GET。只给应用内更新用（docs/RELEASE.md）。
+ * 抓包时替别的 App 转发的连接不走这里: 那些连接是别的 App 自己要发的，由抓包模块的本机代理接出去。
  *
  * - 发出去之前先过白名单（`UpdateClient` 已经查过一遍，这里再查一遍: 以后有别的代码直接用这个类，也绕不过去）。
  * - 不自动跟跳转: 每一跳都交回 `UpdateClient`，由它重新查白名单。

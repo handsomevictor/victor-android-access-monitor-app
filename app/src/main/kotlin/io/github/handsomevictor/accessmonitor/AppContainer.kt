@@ -1,5 +1,6 @@
 package io.github.handsomevictor.accessmonitor
 
+import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -181,6 +182,14 @@ class AppContainer(context: Context) {
 
     /** 系统设置里本 App 的那一类通知是不是开着（null: 问不到）。要问系统服务，在后台线程做。 */
     suspend fun noticeChannelOn(): Boolean? = withContext(Dispatchers.IO) { notifier.channelOn() }
+
+    /**
+     * 本 App 现在有没有联网权限。清单里一直声明着，但有的系统可以单独关掉一个应用的这项权限，所以要现问。
+     * 要问系统服务，在后台线程做。
+     */
+    suspend fun networkAllowed(): Boolean = withContext(Dispatchers.IO) {
+        appContext.checkSelfPermission(Manifest.permission.INTERNET) == PackageManager.PERMISSION_GRANTED
+    }
 
     /** 引导走完或跳过了: 记下来，下次打开不再出现。写不进去（比如空间满了）就下次再出现一次，不当成错误。 */
     fun finishOnboarding() {

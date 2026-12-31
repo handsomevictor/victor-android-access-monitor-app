@@ -129,7 +129,7 @@ class StringResourcesTest {
         val moments = mapOf(
             "overview_traffic_since" to 1, "overview_traffic_since_partial" to 1, "overview_traffic_day_note" to 1,
             "detail_timeline_since" to 1, "detail_usage_since" to 1, "detail_denied_since" to 1, "detail_finding_since" to 1,
-            "evidence_denied" to 2, "session_delete_deleted" to 1, "detail_connections_last" to 1,
+            "evidence_denied" to 2, "session_delete_deleted" to 1, "detail_connections_last" to 1, "capture_stops_timed" to 1,
         )
         val offenders = moments.mapNotNull { (name, index) ->
             val text = chinese.getValue(name).texts.values.single()
@@ -143,7 +143,7 @@ class StringResourcesTest {
     fun `抓包记录里的数字和它后面的词之间是不断行的空格`() {
         // 一行放不下时，数字不会单独留在行尾、量词掉到下一行。
         val counted = listOf(
-            "capture_scope_selected", "capture_row_scope_selected", "capture_count_apps", "capture_row_apps", "capture_count_hosts",
+            "capture_pick_count", "capture_pick_more", "capture_count_apps", "capture_row_apps", "capture_count_hosts",
             "capture_count_addresses", "capture_count_connections", "detail_connections_intro", "detail_connections_seen_count",
             "detail_connections_show_all",
         )

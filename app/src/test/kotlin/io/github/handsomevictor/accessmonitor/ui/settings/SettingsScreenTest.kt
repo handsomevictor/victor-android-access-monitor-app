@@ -22,6 +22,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.core.notify.NoticeKind
 import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import io.github.handsomevictor.accessmonitor.data.settings.ThemeMode
@@ -165,8 +167,8 @@ class SettingsScreenTest {
     @Test
     fun `还没读出来 - 写正在查看，不拿默认值冒充；开关不显示也点不了`() {
         show(SettingsSamples.loading)
-        // 三项授权、定时快照、保留期、已信任的提示、占用空间、通知的开关、通知哪些变化、语言、主题。
-        assertEquals(11, composeRule.onAllNodes(hasText("Checking…")).fetchSemanticsNodes().size)
+        // 三项授权、定时快照、保留期、已信任的提示、占用空间、通知的开关、通知哪些变化、联网权限、语言、主题。
+        assertEquals(12, composeRule.onAllNodes(hasText("Checking…")).fetchSemanticsNodes().size)
         assertEquals("开关", 0, composeRule.onAllNodes(isToggleable()).fetchSemanticsNodes().size)
         composeRule.onNodeWithText("90 days").assertDoesNotExist()
         composeRule.onNodeWithText("Follow system").assertDoesNotExist()
@@ -479,6 +481,156 @@ class SettingsScreenTest {
 
         composeRule.onNode(hasText("Done") and hasClickAction()).performClick()
         noDialog()
+    }
+
+    // ---------------------------------------------------------------- 联网
+
+    /** 页面上正好写着 [text] 的那一段。页面比一屏长，先滚到它。 */
+    private fun line(text: String): SemanticsNodeInteraction = composeRule.onNodeWithText(text).performScrollTo()
+
+    /** 写着 [text] 的那一段离页面内容的顶上有多远。不滚动（滚了以后各段的位置就不能互相比了），也不管它现在在不在屏幕里。 */
+    private fun top(text: String): Float = composeRule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+
+    private val english = object {
+        val two = "Watchful uses the network at only two times:"
+        val one = "Watchful uses the network at only one time:"
+        val updates = "To check for and download its own updates. It connects only to GitHub."
+        val capture = "While a capture is running, to pass the captured apps' connections on to where they were already going. Watchful adds nothing to them."
+        val records = "What it records stays on this phone and is never sent anywhere."
+        val offWithUpdates = "To keep Watchful off the network: turn off “Check when the app is opened” under Updates, don't tap “Check for updates”, " +
+            "and don't start a capture. Watchful then makes no connections at all."
+        val offWithoutUpdates = "If you don't start a capture, Watchful makes no connections at all."
+    }
+
+    @Test
+    fun `联网 - 有应用内更新的版本 - 写明只在两种时候联网、记录不外发、怎么让它完全不联网`() {
+        show(SettingsSamples.withUpdates)
+        composeRule.onNode(hasText("Network use") and isHeading()).performScrollTo().assertIsDisplayed()
+        line(english.two).assertIsDisplayed()
+        line(english.updates).assertIsDisplayed()
+        line(english.capture).assertIsDisplayed()
+        line(english.records).assertIsDisplayed()
+        row("Network permission", "Allowed").assertIsDisplayed()
+        line(english.offWithUpdates).assertIsDisplayed()
+        // 另一种版本的说法不出现。
+        composeRule.onNodeWithText(english.one).assertDoesNotExist()
+        composeRule.onNodeWithText(english.offWithoutUpdates).assertDoesNotExist()
+    }
+
+    @Test
+    fun `联网 - 说明里提到的开关和按钮，名字和更新页上的一字不差`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val page = context.getString(R.string.update_title)
+        val switch = context.getString(R.string.update_auto)
+        val button = context.getString(R.string.update_check)
+        assertEquals("Check when the app is opened", switch)
+        assertEquals(
+            english.offWithUpdates,
+            "To keep Watchful off the network: turn off “$switch” under $page, don't tap “$button”, and don't start a capture. " +
+                "Watchful then makes no connections at all.",
+        )
+    }
+
+    @Test
+    fun `联网 - 没有应用内更新的版本（调试版）- 只写抓包这一种时候，不提更新`() {
+        show(SettingsSamples.loaded)
+        composeRule.onNode(hasText("Network use") and isHeading()).performScrollTo().assertIsDisplayed()
+        line(english.one).assertIsDisplayed()
+        line(english.capture).assertIsDisplayed()
+        line(english.records).assertIsDisplayed()
+        row("Network permission", "Allowed").assertIsDisplayed()
+        line(english.offWithoutUpdates).assertIsDisplayed()
+        composeRule.onNodeWithText(english.two).assertDoesNotExist()
+        composeRule.onNodeWithText(english.updates).assertDoesNotExist()
+        composeRule.onNodeWithText(english.offWithUpdates).assertDoesNotExist()
+        composeRule.onNodeWithText("update", substring = true, ignoreCase = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `联网 - 排在通知那一组后面、外观前面；里面的顺序是说明、联网权限、怎么让它不联网`() {
+        show(SettingsSamples.withUpdates)
+        val order = listOf(
+            "What to notify about", "Network use", english.two, english.updates, english.capture, english.records,
+            "Network permission", english.offWithUpdates, "Appearance",
+        )
+        val tops = order.map { top(it) }
+        assertEquals("从上到下的顺序不对: $order", tops.sorted(), tops)
+        assertEquals("有两段叠在同一个位置", tops.size, tops.toSet().size)
+    }
+
+    @Test
+    fun `联网权限 - 没有 - 写明哪些用不了、别的照常；没有应用内更新的版本不提更新`() {
+        var state by mutableStateOf(SettingsSamples.withUpdates.copy(networkAllowed = false))
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { SettingsScreen(state, actions) }
+        }
+        row("Network permission", "Not allowed. Update checks and captures won't work; everything else works as usual.").assertIsDisplayed()
+        composeRule.onNode(hasText("Network permission") and hasText("Allowed")).assertDoesNotExist()
+
+        state = SettingsSamples.loaded.copy(networkAllowed = false)
+        row("Network permission", "Not allowed. Captures won't work; everything else works as usual.").assertIsDisplayed()
+        composeRule.onNodeWithText("Update checks", substring = true).assertDoesNotExist()
+
+        // 权限回来了（用户在系统设置里重新打开）: 跟着变。
+        state = SettingsSamples.loaded
+        row("Network permission", "Allowed").assertIsDisplayed()
+        composeRule.onNodeWithText("Not allowed.", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `联网权限 - 还没读出来 - 写正在查看，不先说有也不先说没有`() {
+        show(SettingsSamples.withUpdates.copy(networkAllowed = null))
+        row("Network permission", "Checking…").assertIsDisplayed()
+        composeRule.onNode(hasText("Network permission") and hasText("Allowed")).assertDoesNotExist()
+        composeRule.onNodeWithText("Not allowed.", substring = true).assertDoesNotExist()
+        // 说明文字不看权限读没读出来，照常写着。
+        line(english.two).assertIsDisplayed()
+    }
+
+    @Test
+    fun `联网这一组只是说明 - 哪一段都点不了`() {
+        show(SettingsSamples.withUpdates.copy(networkAllowed = false))
+        val texts = listOf(english.two, english.updates, english.capture, english.records, "Network permission", english.offWithUpdates)
+        for (text in texts) {
+            line(text).assertIsDisplayed()
+            composeRule.onNode(hasText(text) and hasClickAction()).assertDoesNotExist()
+        }
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `联网 - 中文 - 有应用内更新的版本`() {
+        show(SettingsSamples.withUpdates)
+        composeRule.onNode(hasText("联网") and isHeading()).performScrollTo().assertIsDisplayed()
+        line("访问监控只在两种时候联网：").assertIsDisplayed()
+        line("检查和下载自己的更新。只连 GitHub。").assertIsDisplayed()
+        line("抓包开着的时候，替被抓的应用把它们的连接原样接到本来要去的地方。访问监控不往里加任何东西。").assertIsDisplayed()
+        line("它记录的内容只存在这台手机上，不会发到任何地方。").assertIsDisplayed()
+        row("联网权限", "已有").assertIsDisplayed()
+        line("不想让它联网：在“更新”里关掉“打开应用时自动检查”、不点“检查更新”，并且不开抓包。这样访问监控不会发起任何连接。").assertIsDisplayed()
+        composeRule.onNodeWithText("访问监控只在一种时候联网：").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `联网 - 中文 - 没有应用内更新的版本，和没有联网权限、还没读出来时的说法`() {
+        var state by mutableStateOf(SettingsSamples.loaded)
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { SettingsScreen(state, actions) }
+        }
+        line("访问监控只在一种时候联网：").assertIsDisplayed()
+        line("抓包开着的时候，替被抓的应用把它们的连接原样接到本来要去的地方。访问监控不往里加任何东西。").assertIsDisplayed()
+        line("它记录的内容只存在这台手机上，不会发到任何地方。").assertIsDisplayed()
+        line("不开抓包，访问监控就不会发起任何连接。").assertIsDisplayed()
+        composeRule.onNodeWithText("更新", substring = true).assertDoesNotExist()
+
+        state = SettingsSamples.loaded.copy(networkAllowed = false)
+        row("联网权限", "没有。抓包用不了，其他功能照常。").assertIsDisplayed()
+        state = SettingsSamples.withUpdates.copy(networkAllowed = false)
+        row("联网权限", "没有。检查更新和抓包用不了，其他功能照常。").assertIsDisplayed()
+        state = SettingsSamples.withUpdates.copy(networkAllowed = null)
+        row("联网权限", "正在查看…").assertIsDisplayed()
     }
 
     // ---------------------------------------------------------------- 导出
