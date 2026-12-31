@@ -19,7 +19,11 @@ package io.github.handsomevictor.accessmonitor.core.net
  * （TCP 是 SYN 置位、ACK 没有的，见 [PacketHeader.isTcpOpening]）。同一条连接后面的出方向的包用 [lookupOutbound]:
  * 查不到就丢掉，不让一个零散的包凭空建出一条会话。
  *
- * **关闭。** 代理关掉一条连接的 socket 时调 [close]，不调 [remove]。socket 关了以后连接并没有走完:
+ * **关闭。** 代理关掉一条连接时调 [close]（带远端端口的那个），不调 [remove]，并且**先关会话、再关 socket**:
+ * socket 一关，这个键就可能被一条新连接用上（App 用同一个源端口再连同一个远端，新连接记成"重新打开"）。
+ * 这时才去关会话，关掉的是新连接的。先关会话的话，新连接来的时候看到的是一条关闭中的会话，照下面的规则重新打开或者顶掉它。
+ *
+ * socket 关了以后连接并没有走完:
  * 内核还要把排着队的数据、FIN 和对它们的确认经过 VPN 网卡发出去，对端的回应也还会来。
  * 这些包照样要查表改写，这时就把会话删掉的话它们全都会被丢掉，两头的连接都收不了尾。
  * 一直不删也不行: 会话要等 [idleTimeoutMs] 才过期，连接开得勤的话表很快就满。
@@ -37,6 +41,14 @@ package io.github.handsomevictor.accessmonitor.core.net
  * - 同一个键、**同一个** dp 再记一次，它就重新打开（[Recorded.REFRESHED]，不再是关闭中）: App 可以用同一个源端口
  *   再连同一个远端的同一个端口（端口复用），键和 dp 都一样，就是这同一条记录。新连接要按 [idleTimeoutMs] 算，
  *   不能留在关闭中、过了停留时间就被掐断。
+ *
+ * **没人应的连接。** 一条会话记下以后，要等代理接受了这条连接，才有人负责关它。SYN 被丢掉的
+ * （代理的等待队列满了、代理没在听这种地址）、App 发了 SYN 就不管了的，代理从头到尾不知道有这条连接，
+ * 按 [idleTimeoutMs] 算的话它要白占两个小时的位置。所以"还没见过任何入方向的包"（[lookupInbound] 一次都没查到过它）的会话
+ * 按短得多的 [unansweredTimeoutMs] 过期，从最后一次活动算起；重发的 SYN 是再记一次，会重新计时。
+ * 见过一个入方向的包以后（代理那一头的内核应了 SYN），它就按 [idleTimeoutMs] 算，直到关闭。
+ * 新记的、顶掉旧的、从关闭中重新打开的，都是一条新连接，都从"没见过"算起。
+ * （重新打开以后，旧连接晚到的回包也会被当成新连接的回包。和上面"入方向分不出来"是同一件事，不处理。）
  *
  * **协议。** 键里没有协议号: TCP 和 UDP 的端口互不相干，各用一张表（现在只有 TCP 走这张表）。
  *
@@ -59,6 +71,12 @@ class NatTable(
 
     /** 一条关闭中的会话，从关闭和最后一次活动里晚的那个时刻算起，再留多久。见类说明的"关闭"。 */
     val closeLingerMs: Long = DEFAULT_CLOSE_LINGER_MS,
+
+    /**
+     * 一条还没见过任何入方向的包的会话多久没有活动算过期。见类说明的"没人应的连接"。
+     * 比 [idleTimeoutMs] 长时不起作用（按 [idleTimeoutMs] 算）。
+     */
+    val unansweredTimeoutMs: Long = DEFAULT_UNANSWERED_TIMEOUT_MS,
 ) {
 
     /** [record] 的结果。 */
@@ -88,10 +106,14 @@ class NatTable(
         }
     }
 
-    /** [closing] 为 true 时 [closedAt] 才有意义: 关闭的时刻（不早于那时的 [lastActive]）。 */
+    /**
+     * [closing] 为 true 时 [closedAt] 才有意义: 关闭的时刻（不早于那时的 [lastActive]）。
+     * [answered]: 这条连接见过入方向的包没有。
+     */
     private class Session(var remotePort: Int, var lastActive: Long) {
         var closing: Boolean = false
         var closedAt: Long = 0
+        var answered: Boolean = false
     }
 
     private val lock = Any()
@@ -104,7 +126,11 @@ class NatTable(
         require(capacity > 0) { "容量必须大于 0" }
         require(idleTimeoutMs > 0) { "过期时间必须大于 0" }
         require(closeLingerMs > 0) { "停留时间必须大于 0" }
+        require(unansweredTimeoutMs > 0) { "没人应的连接的过期时间必须大于 0" }
     }
+
+    /** 没见过入方向的包的会话实际按这么久过期: 两个过期时间里短的那个。 */
+    private val unansweredLimitMs: Long = minOf(unansweredTimeoutMs, idleTimeoutMs)
 
     /**
      * 一条关闭中的会话从关闭算起最多留这么久，中间有多少活动都一样:
@@ -163,20 +189,38 @@ class NatTable(
 
     /**
      * 查一个入方向的包（代理回给 App 的，改写**之前**解析的）: R 是它的目的地址，sp 是它的目的端口。
-     * 查到时刷新活动时间。[header] 不是 [PacketVerdict.OK] 时返回 [NOT_FOUND]。
+     * 查到时刷新活动时间，并且记下这条会话见过入方向的包了（见类说明的"没人应的连接"）。
+     * [header] 不是 [PacketVerdict.OK] 时返回 [NOT_FOUND]。
      */
     fun lookupInbound(buf: ByteArray, header: PacketHeader, nowMs: Long): Int {
         if (!usable(buf, header)) return NOT_FOUND
-        return lookup(buf, header.destinationAddressOffset, header.addressLength, header.destinationPort, ANY_PORT, nowMs, refresh = true)
+        return lookup(
+            buf, header.destinationAddressOffset, header.addressLength, header.destinationPort, ANY_PORT, nowMs,
+            refresh = true, answered = true,
+        )
     }
 
     /**
-     * 把一条会话标成关闭中（代理关掉这条连接的 socket 时）。参数同 [lookup]。
-     * 之后它照样查得到，过了停留时间才过期；规则和原因见类说明的"关闭"。
+     * 把一条会话标成关闭中（代理关掉这条连接时，在关 socket **之前**）: 远端地址 [remote]、源端口 [sourcePort]，
+     * 并且记着的远端端口必须是 [remotePort]。之后它照样查得到，过了停留时间才过期；规则和原因见类说明的"关闭"。
+     *
+     * 为什么要核对远端端口: 代理手里的连接和表里的会话各过各的期。会话过期以后，同一个键可以被另一条连接占上
+     * （同一个源端口、同一个远端地址、另一个远端端口）；原来那条连接的代理这时才来关，不核对的话关掉的是别人的会话。
+     * 代理接受连接时查到的远端端口就是它自己那条连接的，关的时候带上它。
      *
      * 返回有没有这样一条还没过期的会话。已经在关闭中的再关一次也返回 true，但什么都不变:
      * 停留时间和上限还是从第一次关闭算起，不然反复调用就能让它一直留着。
      * 关闭本身不算活动；[nowMs] 比最后一次活动还早时，按最后一次活动的时刻算。
+     * 地址的长度不对、端口不在 0 到 65535 之间时返回 false。
+     */
+    fun close(remote: ByteArray, sourcePort: Int, remotePort: Int, nowMs: Long): Boolean {
+        if (!isAddress(remote.size) || remotePort !in PORTS) return false
+        return close(remote, 0, remote.size, sourcePort, remotePort, nowMs)
+    }
+
+    /**
+     * 同上，但**不核对远端端口**: 这个键上记着哪条连接就关哪条。
+     * 只在调用方确定这个键上还是它自己那条连接时才能用；转发用的代理不用这个，用带远端端口的那个。
      */
     fun close(remote: ByteArray, sourcePort: Int, nowMs: Long): Boolean {
         if (!isAddress(remote.size)) return false
@@ -221,9 +265,12 @@ class NatTable(
             if (existing != null) {
                 if (!expired(existing, nowMs)) {
                     if (existing.remotePort == remotePort) {
-                        // 关闭中的在这里重新打开。
                         existing.lastActive = maxOf(existing.lastActive, nowMs)
-                        existing.closing = false
+                        if (existing.closing) {
+                            // 关闭中的在这里重新打开。它是一条新连接，还没见过回包。
+                            existing.closing = false
+                            existing.answered = false
+                        }
                         return Recorded.REFRESHED
                     }
                     if (!existing.closing) return Recorded.CONFLICT
@@ -232,6 +279,7 @@ class NatTable(
                 existing.remotePort = remotePort
                 existing.lastActive = nowMs
                 existing.closing = false
+                existing.answered = false
                 return Recorded.NEW
             }
             if (sessions.size >= capacity) {
@@ -243,13 +291,23 @@ class NatTable(
         }
     }
 
-    /** [remotePort] 不是 [ANY_PORT] 时，记着的远端端口还必须等于它。 */
-    private fun lookup(address: ByteArray, at: Int, size: Int, sourcePort: Int, remotePort: Int, nowMs: Long, refresh: Boolean): Int {
+    /** [remotePort] 不是 [ANY_PORT] 时，记着的远端端口还必须等于它。[answered]: 查的是一个入方向的包。 */
+    private fun lookup(
+        address: ByteArray,
+        at: Int,
+        size: Int,
+        sourcePort: Int,
+        remotePort: Int,
+        nowMs: Long,
+        refresh: Boolean,
+        answered: Boolean = false,
+    ): Int {
         synchronized(lock) {
             val session = sessions[probe(address, at, size, sourcePort)]
             if (session == null || expired(session, nowMs)) return NOT_FOUND
             if (remotePort != ANY_PORT && session.remotePort != remotePort) return NOT_FOUND
             if (refresh) session.lastActive = maxOf(session.lastActive, nowMs)
+            if (answered) session.answered = true
             return session.remotePort
         }
     }
@@ -288,7 +346,9 @@ class NatTable(
     }
 
     private fun expired(session: Session, nowMs: Long): Boolean {
-        if (!session.closing) return longerThan(session.lastActive, nowMs, idleTimeoutMs)
+        if (!session.closing) {
+            return longerThan(session.lastActive, nowMs, if (session.answered) idleTimeoutMs else unansweredLimitMs)
+        }
         return longerThan(maxOf(session.closedAt, session.lastActive), nowMs, closeLingerMs) ||
             longerThan(session.closedAt, nowMs, closeLingerCapMs)
     }
@@ -330,6 +390,17 @@ class NatTable(
          * 30 秒够连着丢好几次；再长的话，关掉的连接白占位置的时间也跟着变长。
          */
         const val DEFAULT_CLOSE_LINGER_MS: Long = 30L * 1000
+
+        /**
+         * 默认的"没人应的连接"的过期时间: 75 秒，从最后一次活动算起。
+         *
+         * 正常情况下回包是本机代理那一头的内核应的 SYN，几毫秒就到，用不上这段时间。用得上的是 SYN 没人应的连接:
+         * 系统会重发 SYN，间隔每次加倍（1、2、4、8、16、32 秒），最后一次重发以后再等 64 秒才放弃。
+         * 每次重发都重新计时，所以要盖住的是其中最长的一段等待（64 秒），再留一点余量:
+         * 这样只要 App 那一头还在等，晚到的回包就还查得到、改得回去。
+         * 再长没有用处（App 那一头已经放弃了），只会让没人管的会话多占一会儿位置。
+         */
+        const val DEFAULT_UNANSWERED_TIMEOUT_MS: Long = 75L * 1000
 
         /**
          * 关闭中的会话最多留停留时间的这么多倍（从关闭算起）。默认是 2 分钟:

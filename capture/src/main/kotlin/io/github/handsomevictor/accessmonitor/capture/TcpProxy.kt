@@ -1,0 +1,432 @@
+package io.github.handsomevictor.accessmonitor.capture
+
+import io.github.handsomevictor.accessmonitor.core.net.FlowProtocol
+import io.github.handsomevictor.accessmonitor.core.net.HostSniffer
+import io.github.handsomevictor.accessmonitor.core.net.NatTable
+import io.github.handsomevictor.accessmonitor.core.net.Sniffed
+import java.io.Closeable
+import java.io.IOException
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.StandardSocketOptions
+import java.nio.ByteBuffer
+import java.nio.channels.CancelledKeyException
+import java.nio.channels.ClosedSelectorException
+import java.nio.channels.SelectionKey
+import java.nio.channels.Selector
+import java.nio.channels.ServerSocketChannel
+import java.nio.channels.SocketChannel
+import java.nio.channels.UnresolvedAddressException
+import java.nio.channels.UnsupportedAddressTypeException
+
+/**
+ * 代理要用的会话表的两个操作。代理只拿得到这两个，所以它关会话时只能用核对远端端口的那一种。
+ */
+internal interface ProxySessions {
+    /** 对端是 [remote]:[sourcePort] 的连接原来要去的远端端口。没有记录返回 [NatTable.NOT_FOUND]。 */
+    fun lookup(remote: ByteArray, sourcePort: Int, nowMs: Long): Int
+
+    /** 把会话标成关闭中。只有记着的远端端口是 [remotePort] 时才关（见 [NatTable.close]）。 */
+    fun close(remote: ByteArray, sourcePort: Int, remotePort: Int, nowMs: Long): Boolean
+}
+
+/** [ProxySessions] 的正式实现: 就是 [NatTable]。 */
+internal class NatSessions(private val table: NatTable) : ProxySessions {
+    override fun lookup(remote: ByteArray, sourcePort: Int, nowMs: Long): Int = table.lookup(remote, sourcePort, nowMs)
+
+    override fun close(remote: ByteArray, sourcePort: Int, remotePort: Int, nowMs: Long): Boolean =
+        table.close(remote, sourcePort, remotePort, nowMs)
+}
+
+/**
+ * 让一个套接字不走 VPN。本应用自己留在 VPN 里，所以往外的每个套接字都要先过这一关，
+ * 不然它发出去的包会再进 VPN 网卡，再绕回代理，转成死循环。返回 false 就不能用这个套接字往外连。
+ */
+internal interface SocketProtector {
+    fun protect(socket: Socket): Boolean
+    fun protect(socket: DatagramSocket): Boolean
+}
+
+/**
+ * 本机的 TCP 代理: 接住被改写过来的连接，替应用连到它原来要去的地方，两个方向搬字节。
+ *
+ * 记号同 `NatRewriter`: 应用的包 `A:sp → R:dp` 被改写成 `R:sp → A:P`，P 就是这里监听的端口。
+ * 所以每条接进来的连接，对端的地址和端口正好是 `R:sp`，拿它查会话表得到 `dp`，再往外连 `R:dp`。
+ *
+ * **一个线程，不阻塞。** 所有的连接都在一个选择器上，没有事件时线程睡在 `select()` 里，不定时醒来。
+ * 没有任何超时: 往外连不通由系统自己的连接超时报上来，空着的连接由两头自己关。
+ *
+ * **搬字节。** 读进一块公用的缓冲，马上写给另一头。另一头一时写不完时，剩下的另存一份，
+ * 同时停止从这一头读（让系统的流量控制去拦住发送方），写完了再接着读。所以每条连接平时不占缓冲。
+ * 应用发出的方向另外喂给 [HostSniffer] 看域名；它只是旁观，转发不等它。字节只数个数，不留。
+ *
+ * **应用那一头的 `connect()` 总是先成功。** 应用连的其实是本机的代理，握手是内核替代理应的，
+ * 这时代理还没有往外连。往外连不通时，应用看到的不是"连不上"，而是连上以后马上被复位。
+ * 所以往外连失败、[SocketProtector.protect] 失败、任何一头出错，都把应用那一头**复位**（不是正常结束）:
+ * 应用才知道这是出错，不是对方说完了。往外连通之前不从应用那一头读，应用先发的数据留在系统的缓冲里。
+ *
+ * **关闭的顺序: 先关会话，再关套接字。** 见 [close] 上面的说明。
+ *
+ * **不认识的连接。** 对端查不到会话的连接不是从 VPN 网卡绕过来的（监听的是所有地址，别的设备也连得到这个端口）:
+ * 马上复位，不往外连。
+ *
+ * **上限。** 同时最多 [maxConnections] 条。超过的新连接马上复位: 每条连接占两个文件描述符，不设上限的话
+ * 一个应用开很多连接就能把本应用的文件描述符用光，连数据库都打不开。
+ */
+internal class TcpProxy(
+    private val sessions: ProxySessions,
+    private val protector: SocketProtector,
+    private val flows: FlowSink,
+    private val clock: () -> Long,
+    private val maxConnections: Int = MAX_CONNECTIONS,
+
+    /**
+     * 在哪个地址上监听。null 是所有地址: 改写过来的连接，目的地址是 VPN 网卡的 IPv4 或 IPv6 地址，一个监听口两种都接。
+     * 只有测试会指定（在电脑上只听回环地址，免得和别的程序的端口撞上）。
+     */
+    bindAddress: InetAddress? = null,
+) : Closeable {
+
+    /** 连接的一头。 */
+    private class Side(val channel: SocketChannel) {
+        var key: SelectionKey? = null
+
+        /** 等着写进这一头的字节。没有是 null。 */
+        var pending: ByteBuffer? = null
+
+        /** 从这一头读到头了（对方不再发了）。 */
+        var readEnded = false
+    }
+
+    private class Connection(
+        val app: Side,
+        val upstream: Side,
+        val remote: ByteArray,
+        val sourcePort: Int,
+        val remotePort: Int,
+        val flow: LiveFlow,
+    ) {
+        val sniffer = HostSniffer()
+        var closed = false
+    }
+
+    private val selector: Selector = Selector.open()
+    private val server: ServerSocketChannel = ServerSocketChannel.open()
+    private val thread = Thread({ loop() }, THREAD_NAME)
+
+    // 只在代理的线程上用。
+    private val connections = HashSet<Connection>()
+    private val buffer: ByteBuffer = ByteBuffer.allocate(BUFFER_SIZE)
+
+    @Volatile
+    private var running = true
+
+    /** 监听的端口，就是改写时用的 P。 */
+    val port: Int
+
+    /** 现在开着几条连接。 */
+    @Volatile
+    var openConnections: Int = 0
+        private set
+
+    /** 因为查不到会话、超过上限而被拒绝的连接数。 */
+    @Volatile
+    var rejected: Long = 0
+        private set
+
+    init {
+        try {
+            server.configureBlocking(false)
+            server.bind(if (bindAddress == null) InetSocketAddress(0) else InetSocketAddress(bindAddress, 0), BACKLOG)
+            port = server.socket().localPort
+            server.register(selector, SelectionKey.OP_ACCEPT)
+        } catch (e: IOException) {
+            closeQuietly(server)
+            closeQuietly(selector)
+            throw e
+        }
+    }
+
+    fun start() {
+        thread.start()
+    }
+
+    /** 停下，关掉所有的连接（每一条都是先关会话、再关套接字）。可以重复调。 */
+    override fun close() {
+        running = false
+        try {
+            selector.wakeup()
+        } catch (_: ClosedSelectorException) {
+            return
+        }
+        if (thread.isAlive && Thread.currentThread() !== thread) {
+            try {
+                thread.join(JOIN_MS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        } else if (thread.state == Thread.State.NEW) {
+            // 还没开始跑就要停: 没有线程来收拾，这里收拾。
+            shutdown()
+        }
+    }
+
+    private fun loop() {
+        try {
+            // NOROLL-OK: 事件循环。没有连接在收发时线程睡在 select() 里，没有超时，不定时醒来。
+            while (running) {
+                selector.select()
+                val keys = selector.selectedKeys().iterator()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    keys.remove()
+                    dispatch(key)
+                }
+            }
+        } catch (_: IOException) {
+            // 选择器坏了: 下面全部关掉。
+        } catch (_: ClosedSelectorException) {
+            // 同上。
+        } finally {
+            shutdown()
+        }
+    }
+
+    private fun dispatch(key: SelectionKey) {
+        val connection = key.attachment() as? Connection
+        try {
+            if (!key.isValid) return
+            if (connection == null) {
+                if (key.isAcceptable) acceptAll()
+                return
+            }
+            val fromUpstream = key === connection.upstream.key
+            val side = if (fromUpstream) connection.upstream else connection.app
+            val other = if (fromUpstream) connection.app else connection.upstream
+            if (fromUpstream && key.isConnectable) {
+                if (side.channel.finishConnect()) connected(connection)
+                return
+            }
+            if (key.isWritable) flush(connection, to = side, from = other)
+            if (!connection.closed && key.isValid && key.isReadable) pump(connection, from = side, to = other, outbound = !fromUpstream)
+        } catch (_: IOException) {
+            // 任何一头出错（对方复位、往外连不通）: 两头都复位。
+            if (connection != null) close(connection, abort = true)
+        } catch (_: CancelledKeyException) {
+            if (connection != null) close(connection, abort = true)
+        }
+    }
+
+    private fun acceptAll() {
+        var channel = server.accept()
+        while (channel != null) {
+            try {
+                accepted(channel)
+            } catch (_: IOException) {
+                abort(channel)
+            }
+            channel = server.accept()
+        }
+    }
+
+    private fun accepted(app: SocketChannel) {
+        val now = clock()
+        val peer = app.remoteAddress as? InetSocketAddress
+        val remote = peer?.address?.address
+        val remotePort = if (peer == null || remote == null) NatTable.NOT_FOUND else sessions.lookup(remote, peer.port, now)
+        if (peer == null || remote == null || remotePort == NatTable.NOT_FOUND) {
+            // 不是从 VPN 网卡绕过来的连接: 不认。
+            rejected++
+            abort(app)
+            return
+        }
+        val sourcePort = peer.port
+        if (connections.size >= maxConnections) {
+            rejected++
+            sessions.close(remote, sourcePort, remotePort, now)
+            abort(app)
+            return
+        }
+        val upstream = try {
+            SocketChannel.open()
+        } catch (_: IOException) {
+            // 文件描述符用光了之类: 这条连接做不了。
+            rejected++
+            sessions.close(remote, sourcePort, remotePort, now)
+            abort(app)
+            return
+        }
+        val connection = Connection(Side(app), Side(upstream), remote, sourcePort, remotePort, flows.opened(FlowProtocol.TCP, remote, sourcePort, remotePort))
+        connections.add(connection)
+        openConnections = connections.size
+        try {
+            app.configureBlocking(false)
+            app.setOption(StandardSocketOptions.TCP_NODELAY, true)
+            upstream.configureBlocking(false)
+            upstream.setOption(StandardSocketOptions.TCP_NODELAY, true)
+            // 往外连通之前不从应用那一头读。
+            connection.app.key = app.register(selector, 0, connection)
+            // 没有 protect() 成功就不能往外连: 这条连接会再进 VPN 网卡，再绕回这里。
+            if (!protector.protect(upstream.socket())) {
+                close(connection, abort = true)
+                return
+            }
+            val done = upstream.connect(InetSocketAddress(InetAddress.getByAddress(remote), remotePort))
+            connection.upstream.key = upstream.register(selector, if (done) 0 else SelectionKey.OP_CONNECT, connection)
+            if (done) connected(connection)
+        } catch (_: IOException) {
+            close(connection, abort = true)
+        } catch (_: UnresolvedAddressException) {
+            close(connection, abort = true)
+        } catch (_: UnsupportedAddressTypeException) {
+            // 这台手机现在连不了这种地址（比如只有 IPv4 的网络上的 IPv6 地址）。
+            close(connection, abort = true)
+        } catch (_: SecurityException) {
+            // 联网的权限中途被关掉了。
+            close(connection, abort = true)
+        }
+    }
+
+    private fun connected(connection: Connection) {
+        connection.app.key?.interestOps(SelectionKey.OP_READ)
+        connection.upstream.key?.interestOps(SelectionKey.OP_READ)
+    }
+
+    /** 从 [from] 读一次，写给 [to]。[outbound]: 这是应用发出的方向。 */
+    private fun pump(connection: Connection, from: Side, to: Side, outbound: Boolean) {
+        // 另一头还有没写完的: 先不读（正常不会走到这里，那时这一头已经不等"可读"了）。
+        if (to.pending != null) {
+            interest(from, SelectionKey.OP_READ, on = false)
+            return
+        }
+        buffer.clear()
+        val count = from.channel.read(buffer)
+        if (count < 0) {
+            from.readEnded = true
+            interest(from, SelectionKey.OP_READ, on = false)
+            finishDirection(connection, to)
+            return
+        }
+        if (count == 0) return
+        if (outbound) {
+            if (connection.sniffer.result === Sniffed.NeedMore) connection.flow.sniffed(connection.sniffer.feed(buffer.array(), 0, count))
+            connection.flow.addUp(count)
+        } else {
+            connection.flow.addDown(count)
+        }
+        buffer.flip()
+        to.channel.write(buffer)
+        if (buffer.hasRemaining()) {
+            val rest = ByteBuffer.allocate(buffer.remaining())
+            rest.put(buffer)
+            rest.flip()
+            to.pending = rest
+            interest(from, SelectionKey.OP_READ, on = false)
+            interest(to, SelectionKey.OP_WRITE, on = true)
+        }
+    }
+
+    /** [to] 可以写了: 把没写完的接着写。写完了就接着从 [from] 读；[from] 已经读到头的话，把这个方向收尾。 */
+    private fun flush(connection: Connection, to: Side, from: Side) {
+        val rest = to.pending
+        if (rest != null) {
+            to.channel.write(rest)
+            if (rest.hasRemaining()) return
+            to.pending = null
+        }
+        interest(to, SelectionKey.OP_WRITE, on = false)
+        if (from.readEnded) finishDirection(connection, to) else interest(from, SelectionKey.OP_READ, on = true)
+    }
+
+    /**
+     * 往 [to] 去的这个方向没有更多字节了（另一头读到头了）。
+     * 还有没写完的就等写完；写完了把 [to] 的发送方向关掉（对方看到的是正常的"说完了"）。
+     * 两个方向都这样结束了，整条连接正常关闭。
+     */
+    private fun finishDirection(connection: Connection, to: Side) {
+        if (to.pending != null) return
+        to.channel.shutdownOutput()
+        val app = connection.app
+        val upstream = connection.upstream
+        if (app.readEnded && upstream.readEnded && app.pending == null && upstream.pending == null) close(connection, abort = false)
+    }
+
+    private fun interest(side: Side, op: Int, on: Boolean) {
+        val key = side.key ?: return
+        if (!key.isValid) return
+        val ops = key.interestOps()
+        key.interestOps(if (on) ops or op else ops and op.inv())
+    }
+
+    /**
+     * 关掉一条连接。**先把会话标成关闭中，再关套接字**，顺序不能反:
+     *
+     * 套接字一关，应用可以马上用同一个源端口再连同一个远端。新连接的第一个包到会话表时，
+     * 看到的应该是一条"关闭中"的会话（按规则重新打开或者顶掉它）。先关套接字、后关会话的话，
+     * 这中间新连接可能已经把会话重新用上了，后来的这一次"关会话"关掉的就是新连接的。
+     * 关会话时带着这条连接自己的远端端口，会话已经换成别的连接时不会关错。
+     *
+     * 关套接字引出的包（排着队的数据、FIN 或者复位、对它们的确认）还要经过 VPN 网卡改写，
+     * 会话只是标成关闭中、没有删，所以它们查得到。
+     *
+     * [abort]: 复位（出错时），不是正常结束。
+     */
+    private fun close(connection: Connection, abort: Boolean) {
+        if (connection.closed) return
+        connection.closed = true
+        sessions.close(connection.remote, connection.sourcePort, connection.remotePort, clock())
+        for (side in arrayOf(connection.upstream, connection.app)) {
+            side.key?.cancel()
+            if (abort) abort(side.channel) else closeQuietly(side.channel)
+        }
+        connections.remove(connection)
+        openConnections = connections.size
+        connection.flow.close()
+    }
+
+    /** 复位: 关之前把 linger 设成 0，对方收到的是复位而不是正常结束，马上知道这条路不通。 */
+    private fun abort(channel: SocketChannel) {
+        try {
+            channel.setOption(StandardSocketOptions.SO_LINGER, 0)
+        } catch (_: IOException) {
+            // 已经关了，或者系统不让设: 照常关。
+        } catch (_: UnsupportedOperationException) {
+            // 同上。
+        }
+        closeQuietly(channel)
+    }
+
+    private fun shutdown() {
+        for (connection in connections.toList()) close(connection, abort = true)
+        closeQuietly(server)
+        closeQuietly(selector)
+    }
+
+    private fun closeQuietly(closeable: Closeable) {
+        try {
+            closeable.close()
+        } catch (_: IOException) {
+            // 关不掉也没有别的可做。
+        }
+    }
+
+    companion object {
+        const val THREAD_NAME = "capture-proxy"
+
+        /**
+         * 同时最多这么多条连接。一台手机上所有应用同时开着的连接通常是几十到一两百条。
+         * 每条占两个文件描述符，一个进程默认能开的文件描述符是几万个，这个数离它很远。
+         */
+        const val MAX_CONNECTIONS = 1024
+
+        /** 还没来得及接的连接最多排这么多。 */
+        private const val BACKLOG = 128
+
+        /** 公用缓冲的大小。一次读最多这么多；读得多转发得快，但没必要比系统套接字的缓冲还大。 */
+        private const val BUFFER_SIZE = 64 * 1024
+
+        private const val JOIN_MS = 2_000L
+    }
+}

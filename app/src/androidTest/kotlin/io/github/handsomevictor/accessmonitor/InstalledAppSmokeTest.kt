@@ -42,6 +42,11 @@ class InstalledAppSmokeTest {
                 "android.permission.GET_APP_OPS_STATS",
                 "android.permission.RECEIVE_BOOT_COMPLETED",
                 "android.permission.POST_NOTIFICATIONS",
+                // 抓包要用的四项，声明在 :capture 的清单里。
+                "android.permission.INTERNET",
+                "android.permission.ACCESS_NETWORK_STATE",
+                "android.permission.FOREGROUND_SERVICE",
+                "android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED",
             ),
             requested,
         )

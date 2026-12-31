@@ -35,8 +35,8 @@
   - 不上传任何数据。没有统计、崩溃上报、广告、Google Play 服务、Firebase。
   - 不参与云备份和换机迁移（清单里 `allowBackup="false"`，`app/src/main/res/xml/data_extraction_rules.xml` 把每一类数据都排除）。
   - 不常驻后台。后台只有一个每 6 小时一次的 `JobScheduler` 任务。
-- 联网只有一个用途: 检查和下载本 App 自己的更新。只有正式版有联网权限，调试版永远联不了网。
-- 唯一会改变系统状态的功能是抓包（建立一个本地 VPN）。它还没实现，见"抓包"一节。
+- 本 App 自己发起的连接只有一个用途: 检查和下载本 App 自己的更新，只有正式版会做。联网权限的另一个用处是抓包: 替别的 App 把它们自己的连接转发出去，不连任何别的地方。
+- 唯一会改变系统状态的功能是抓包（建立一个本地 VPN），只能由用户手动开启。见"抓包"一节。
 
 ### 数据怎么流动
 
@@ -79,7 +79,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 |---|---|---|---|
 | `:core` | 纯 Kotlin（JVM），不依赖 Android | 数据模型、规则引擎、快照比对、列表和各页面内容的整理、图表的几何计算、通知的判断、JSON 读写、时间和保留期、流量数字的格式化、版本比较、更新校验、抓包用的数据包解析和改写 | 无 |
 | `:data` | Android 库 | 系统接口的封装（网关）、Room 数据库、仓库、刷新流程、定时快照任务、通知的计划、设置的存储、数据的导出和清除、更新里碰系统的部分、诊断 | `:core`（`api`） |
-| `:capture` | Android 库 | 抓包。**还没实现**，现在只有时长选项的常量（`CaptureDefaults`）。它要用的纯逻辑已经在 `:core` 的 `net` 包里 | `:core`、`:data` |
+| `:capture` | Android 库 | 抓包: VPN 服务、转发、记录、开始和停止的入口和状态。它要用的纯逻辑在 `:core` 的 `net` 包里 | `:core`、`:data` |
 | `:app` | Android 应用 | 界面、导航、`AppContainer`、界面触发的刷新、授权状态、发通知、更新的流程和界面 | `:core`、`:data`、`:capture` |
 | `:benchmark` | Macrobenchmark（`com.android.test`） | 启动和滑动基准、生成 Baseline Profile | 被测的是 `:app` |
 | `:probe` | Android 应用（仅调试用，不发布） | 探针 App: 开发时用来摸清系统接口的行为 | 无 |
@@ -113,7 +113,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 | 只读: 不调用任何会改变其他 App 或系统状态的接口 | T-READONLY 查全部源码（卸载、停用、授权、撤销、清数据、改 AppOps 模式、改系统设置、执行 shell 命令） |
 | 只连白名单里的主机 | T-HOSTS 查源码和资源里每个写死的地址，并核对代码里的白名单和本文档"联网的主机"一节相同；运行时 `HostAllowlist` 在发请求前和每一跳跳转时各查一次 |
 | 不带统计、广告、崩溃上报、Google Play 服务 | T-DEPS 查发布版的依赖清单 |
-| 权限只能是权限表里的那几项 | T-MANIFEST 查发布版安装包的清单；`DebugManifestTest` 查调试版没有联网和安装两项；`InstalledAppSmokeTest` 在设备上核对系统看到的权限 |
+| 权限只能是权限表里的那几项 | T-MANIFEST 查发布版安装包的清单；`DebugManifestTest` 查调试版的权限正好是该有的那几项、没有安装更新那一项；`InstalledAppSmokeTest` 在设备上核对系统看到的权限 |
 | 依赖只从 Google 和 Maven Central 下载 | `settings.gradle.kts` 里 `RepositoriesMode.FAIL_ON_PROJECT_REPOS`，模块自己加下载源会让构建失败 |
 | 编译警告和 Lint 的警告都算错误 | 根 `build.gradle.kts` 的 `allWarningsAsErrors`；各模块 `lint { warningsAsErrors = true }` |
 | 界面参数都是稳定的（Compose 能跳过重组） | `scripts/compose-stability.sh` 读 Compose 编译器的报告（T-STABLE） |
@@ -277,7 +277,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 | S4 | 访问的时间线 | 没有接口，由前后两次 S3 推断 | 同 S3 |
 | S5 | 流量 | `NetworkStatsManager` | "使用情况访问"，用户在系统设置里开 |
 | S6 | 使用时长 | `UsageStatsManager` | 同 S5 |
-| S7 | 连接记录（抓包） | 还没实现 | |
+| S7 | 连接记录（抓包） | 本地 `VpnService`，见"抓包"。开始抓包的界面还没做 | 用户在系统的确认框里允许本 App 建 VPN |
 
 ### 应用列表和单个应用的权限（S1）
 
@@ -636,7 +636,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - 图上"放大到哪、选中了哪个、隐藏了哪个系列"放在页面这一层记着（`DetailChartStates`），不放在各张图里面: 图滚出屏幕、或者暂时换成"正在加载"时，这些状态不能丢。
   - 读不到某项数据时: 没授权的说清楚授权以后能看到什么，给一个去引导的入口；别的原因写明原因。同一屏上两个分区因为同一项授权读不到时，第二个只说一句"同上"，不再放一个指向同一处的按钮。
   - 一条提示展开以后从上到下是: 这个级别是什么意思、这条提示是什么意思、可以怎么做、依据，然后是去系统设置的按钮和"我信任"的开关。
-  - 连接记录: 要靠抓包才有。**还没实现**，现在只放一句说明（`connectionsSection`）。
+  - 连接记录: 要靠抓包才有（`connectionsSection`）。开始抓包的界面还没做，库里没有记录，所以现在是一句说明；有记录时的样子见"抓包"的"已经实现的界面"。
 - 文字: `DetailText`（`app/…/ui/detail/DetailText.kt`）把数据写成句子: 权限状态、访问记录、每种依据、每条规则的三段说明。普通的类，直接测。
 - "在系统设置中打开": 打开系统设置里这个 App 的"应用信息"页（`Pages.kt` 的 `openAppSettings`）。这是用户自己去改东西的唯一出口。
 - 测试: `PermissionSectionsTest`、`DetailSummaryTest`（`:core`）；`AppDetailViewModelTest`、`AppDetailChartsViewModelTest`、`AppDetailChartSectionsTest`、`AppDetailScreenTest`、`DetailTextTest`、`AppDetailScreenshotTest`（`:app`）；`ScrollBenchmark.detailOpenAndReturn` 量进出详情页。
@@ -733,7 +733,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 
 ### 应用内更新
 
-- 给用户看什么: 设置页的"更新"一行和更新页（现在的版本、检查、下载并安装、自动检查的开关）；有新版本时总览页上的一条提示。**只有正式版有**: 调试版没有联网权限，这一行不出现。
+- 给用户看什么: 设置页的"更新"一行和更新页（现在的版本、检查、下载并安装、自动检查的开关）；有新版本时总览页上的一条提示。**只有正式版有**: 调试版和基准用的版本按包名关掉了这个功能，这一行不出现。
 - 整个流程: 检查 → 下载 → 校验 → 交给系统安装。来源是本项目在 GitHub 上的 Releases。
 - 什么时候联网（只有两种）:
   - 用户点了按钮。
@@ -889,58 +889,160 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - 设置、详情这些页面接在后面，按返回一层一层退。
   - 导航状态存成字符串（`Route.encode`、`Route.decode`），App 被系统回收再回来能回到原来的页面。
 - `AppShell`（`app/…/ui/shell/AppShell.kt`）: `Scaffold` 加底部四个标签，中间是 Navigation 3 的 `NavDisplay`。进出页面是横向滑动，切标签是淡入淡出，都很短。
-- `Pages.kt`: 把每个页面接上它的 ViewModel 和导航。还没做的抓包页也在这里（`CapturePage`），是一个整页的空状态，写着以后是什么。
+- `Pages.kt`: 把每个页面接上它的 ViewModel 和导航。抓包页也在这里（`CapturePage`）: 库里没有会话时是一个整页的说明（见"抓包"的"已经实现的界面"）。
 - `PageScaffold`（`ui/components/PageScaffold.kt`）: 一个页面的框。四个标签页用固定的小标题（搜索框和筛选标签不会被大标题挤走）；别的页面用大标题，往上滑时收起，左上角有返回箭头。
 - 一开始显示什么（`MainActivity`）: 没看过引导 → [总览, 引导]；点通知进来 → [总览, 动态]；别的 → [总览]。
 - `MainActivity.onStart` 里做四件事，都是"看一次"，不是轮询: `refresher.onForeground()`、`grantMonitor.check()`、`cleanHistoryIfDue()`、`updates.onForeground()`。
 - 测试: `NavigatorTest`、`AppShellTest`、`MainActivityTest`、`ShellScreenshotTest`。
 
-### 抓包（S7）: 纯逻辑已实现，其余还没实现，下面是设计
+### 抓包（S7）: 转发、记录和结果界面已实现；开始抓包的界面还没做
 
-- 现状: `:capture` 模块里只有 `CaptureDefaults`（`capture/…/capture/CaptureDefaults.kt`）: 时长选项（10、30、60 分钟、不限时）和默认值（30 分钟）。界面上抓包页是一个空状态，详情页的"连接记录"是一句说明。已经实现并有测试的有三部分: `:core` 的 `net` 包（数据包的解析和改写），见这一节最后的"已经实现的纯逻辑"；抓到的记录存在哪、怎么读写（两张表和 `CaptureRepository`），见"已经实现的存储"；把存下来的结果显示出来的界面，见"已经实现的界面"。除了这三部分，下面"设计中的结构"里的类名都还不存在，现在也没有任何代码往这两张表里写。
+- 现状: 抓包的服务、转发、记录都已经实现，在 `:capture` 模块里；要用的纯逻辑在 `:core` 的 `net` 包（见"已经实现的纯逻辑"）；记录存在哪见"已经实现的存储"；把结果显示出来的界面见"已经实现的界面"。**还没做的是开始抓包的界面**（选范围和时长、开始和停止按钮、进行中的显示）: 现在 App 里没有任何地方调用 `CaptureController.start`，所以用户还开始不了抓包，抓包页顶上仍然是原来的说明。
 - 目的: 用户手动开一小段时间，看每个 App 连了哪些域名和 IP。不是常驻功能。
 - 做法: 本地 `VpnService`。流量不离开手机，不解密内容。
   - 能看到: 目的 IP 和端口、DNS 查询的域名、TLS 握手里的域名（SNI）、明文 HTTP 的 Host、每条连接的字节数、所属 App。
   - 看不到: 加密的内容。用了加密 DNS 的连接可能只有 IP。
-- 这是整个 App 里唯一会改变系统状态的功能，也是唯一允许有前台服务的地方。规矩:
-  - 必须由用户手动开启。
+  - 不留任何负载: 转发的字节只数个数。库里只有 `capture_flow` 的那几列。
+- 这是整个 App 里唯一会改变系统状态的功能，也是唯一有前台服务的地方。规矩:
+  - 必须由用户手动开启。代码里没有任何自己开始的路径；服务不导出，被系统结束以后不会重新拉起来（`START_NOT_STICKY`），清单里关掉了"始终开启的 VPN"。
   - 默认 30 分钟自动停止；用户可以选"不限时"，这时由用户手动停止。
-  - 运行期间有前台通知。
-- 设计中的结构:
-  - `CaptureVpnService`: 建立 VPN，启动前台通知，到时自动停止。T-MANIFEST 只允许这一个名字的服务是前台服务。
-  - `TunLoop`: 一个线程读 VPN 网卡，解析和改写数据包，再写回。
-  - `TcpProxy`: 本机代理，非阻塞 IO，一个选择器线程。
-  - `UdpRelay`: 每条流一个 `DatagramChannel`，空闲 60 秒回收。
-  - `FlowRecorder`: 在内存里合并连接，每 5 秒批量写一次数据库。
-  - 数据包的解析和改写（IP、TCP、UDP 头，校验和，DNS 报文，TLS 握手里的域名，HTTP 的 Host，会话表）放在 `:core` 的 `net` 包里，和别的纯逻辑一样在电脑上测。这一部分已经实现。
-- TCP 的转发方式（不自己实现 TCP 协议栈）:
-  1. 默认路由全部进 VPN。本 App 自己留在 VPN 里: 只抓选中的 App 时，也要把自己的包名加进允许名单。自己往外的每个套接字先调 `protect()` 再连接，`protect()` 失败就放弃那条连接（不然它会绕回 VPN 里转圈）。
-     - 为什么不能把自己排除在外: 通往 VPN 网卡的路由规则是按 UID 范围写的。代理的套接字属于本 App 的 UID；这个 UID 不在 VPN 的范围里时，代理回的 SYN-ACK 不会回到 VPN 网卡，而是带着 VPN 网卡的地址从真实网络发出去。回环断了，还往外漏了一个包。
-  2. 本 App 在本机起一个 TCP 代理。
-  3. 从 VPN 读到 App 发出的包: 记下"源端口 → 原来的目的地"，把包的目的地改写成本机代理，重算校验和，写回 VPN。系统内核会把它交给代理。
-  4. 代理接受连接后，按源端口查出原来的目的地，用一条不走 VPN 的连接连过去，双向转发字节。头几个包用来解析域名。
-  5. 代理回给 App 的包再次进入 VPN: 把源地址改写回原来的目的地，写回。
-- UDP: 每条流用一个不走 VPN 的通道转发。目的端口是 53 的解析 DNS。
-- DNS 要进 VPN，必须给 VPN 配上 DNS 服务器（`addDnsServer`），配的就是底下那张网自己的 DNS 服务器地址，这样不改变用户的 DNS。不配的话系统直接走底下的网去查，VPN 网卡上一个 DNS 包都看不到。
-  - 进了 VPN 网卡的明文 DNS 查询（UDP 53），问系统得到的归属是发起查询的 App，不是系统的 DNS 进程。
-  - 底下那张网的 DNS 服务器支持加密 DNS（853 端口）时，系统会改走加密连接: 域名看不到，这条连接的归属也不是发起查询的 App。这时域名只能靠 TLS 握手里的域名。
-  - 系统每次建好 VPN 都会先去试 DNS 服务器的 853 端口。服务器不支持时连接被拒绝，系统接着用明文的 UDP 53。这几条试探的连接归属查不到，照常记成"归属不明"。
-  - 本 App 不拦加密 DNS。拦掉 853 端口的话系统会退回明文查询，能多看到一些域名，但被抓的 App 的 DNS 查询在抓包期间就从加密变成了明文: 为了看得更全而降低用户原有的保护，不做。看不到 DNS 域名的连接，只显示 IP 和建立加密连接时看到的域名。
+  - 运行期间有一条一直显示的通知，上面有"停止"按钮。
+
+#### 入口和状态
+
+- `CaptureController`（`capture/…/capture/CaptureController.kt`）: 整个进程只有一个（`CaptureController.instance`）。
+  - `start(context, request)`: 先做判断，过了才启动服务。马上返回 `StartResult`（`Started`、`NeedsConsent`、`Refused(原因)`）。
+  - `stop()`: 让正在跑的服务收尾。没有在抓时什么都不做。
+  - `consentIntent(context)`: 系统的"允许建 VPN"确认框。
+  - `state: StateFlow<CaptureState>`: 给界面观察。
+- `CaptureRequest(scope, durationMinutes)`: 范围是 `CaptureScope`（全部应用，或选中的应用）；时长只能是 `CaptureDefaults` 里的 10、30、60 分钟和不限时，别的值建不出来。
+- `CaptureState`（`CaptureState.kt`）:
+  - `Idle`: 没有在抓。
+  - `NeedsConsent`: 要先在系统的确认框里点同意。
+  - `Refused(原因)`: 上一次开始被拒绝。
+  - `Starting(scope)`: 已经决定开始，VPN 还没建好。
+  - `Running(sessionId, startedAt, endsAt, scope)`: 正在抓。`endsAt` 是自动停止的时刻，不限时是 null。
+  - `Stopping(原因, sessionId)`: 正在收尾。
+  - `Stopped(原因, sessionId)`: 停了。
+  - `Starting`、`Running`、`Stopping` 三种算"忙"，这时不能再开始一次。
+- 拒绝开始的原因（`StartRefusal`）和判断的顺序（`StartGate`，纯逻辑）:
+  1. `ALREADY_RUNNING`: 已经有一次在开始、在抓或者在收尾。
+  2. `NO_NETWORK_PERMISSION`: 本应用没有联网权限（有的系统可以关掉）。建了 VPN 也转发不了，所有应用都会断网，所以不建。
+  3. `OTHER_VPN_ACTIVE`: 别的 VPN 连着。系统同一时间只允许一个 VPN。这一条必须排在"同意了没有"前面: 光是问系统"同意了没有"就可能把那个 VPN 挤掉（本应用以前被允许过时，系统在回答的同时就把现在连着的 VPN 收回了）。看的是全部网络，不只是默认的那张: 只给一部分应用用的 VPN 也会被挤掉。
+  4. 还没同意: 不是拒绝，交给界面去请求。
+  - 服务里另有三种: `NO_NETWORK`（手机现在没连着任何网络，没有可以配给 VPN 的 DNS 服务器）、`NO_APP_TO_CAPTURE`（选中的应用一个都没装）、`NOT_IN_FOREGROUND`（本应用不在前台，系统不让启动服务）。
+  - 服务在 `onStartCommand` 里把同样的判断再做一遍: 服务也可能不经过 `CaptureController` 被启动。
+- 停止的原因（`StopReason`）: `USER`（点了停止）、`TIME_UP`（到时间）、`REVOKED`（系统把 VPN 收回了: 用户在系统设置里断开，或者另一个 VPN 连上了）、`START_FAILED`（系统没让 VPN 建起来或者没让进前台）、`TUNNEL_ERROR`（网卡读写出错）、`STORAGE_ERROR`（记录写不进库）、`RECORD_DELETED`（这次抓包的记录被用户删了）、`SERVICE_DESTROYED`（系统结束了服务）。几处同时要求停止时，先到的那个原因算数。
+- `:capture` 不依赖 `:app`。服务要用的三样东西由 `Application` 通过 `CaptureHost` 接口给: 存储（`CaptureSessions`）、通知的小图标、点通知打开哪个页面。`MonitorApp` 实现了它。
+
+#### 服务: `CaptureVpnService`
+
+- 开始（`onStartCommand`）: 判断通过 → 马上进前台、挂上通知 → 在后台线程上依次: 在库里开一次会话、建 VPN、起转发。任何一步没成，都会把已经做的收拾掉（关网卡、给会话写上结束时间、退出前台、结束服务），状态变成 `Stopped(START_FAILED)` 或 `Refused`，不会留下一个挂着通知却没在抓的服务。
+- 前台服务的类型是 `systemExempted`: 系统把"用户允许过建 VPN 的应用"算在这一类里，不需要别的条件。在目标系统版本的模拟器上核对过，系统接受这个类型（`scripts/capture-check` 的 CC-01 每次都查）。
+- VPN 怎么配:
+  - 网卡地址是一个私有的 IPv4 地址和一个私有的 IPv6 地址，默认路由全部进 VPN。
+  - 本 App 自己留在 VPN 里: 只抓选中的 App 时，也把自己的包名加进允许名单。自己往外的每个套接字先调 `protect()` 再用，`protect()` 失败就放弃那条连接（不然它会绕回 VPN 里转圈）。
+    - 为什么不能把自己排除在外: 通往 VPN 网卡的路由规则是按 UID 范围写的。代理的套接字属于本 App 的 UID；这个 UID 不在 VPN 的范围里时，代理回的 SYN-ACK 不会回到 VPN 网卡，而是带着 VPN 网卡的地址从真实网络发出去。回环断了，还往外漏了一个包。
+  - DNS 服务器配成底下那张网自己的（`addDnsServer`），这样不改变用户的 DNS。不配的话系统直接走底下的网去查，VPN 网卡上一个 DNS 包都看不到。底下那张网没有 DNS 服务器时不开始（`NO_NETWORK`）。
+  - IPv6 只在底下那张网有 IPv6 的默认路由时才接进 VPN。接进来而底下没有的话，App 连 IPv6 地址会"先连上"（连的是本机代理）再被复位，比一开始就连不上更糟。
+  - 不把这张网标成按流量计费的（跟着底下那张网走）: App 的行为不因为抓包而变。
+- 结束: 收尾在后台线程上按这个顺序做: 停下读网卡的线程 → 关网卡（VPN 断开，手机的网络马上恢复原样，不用等后面的写库）→ 关代理和 UDP 转发 → 把最后一批记录写进库 → 给会话写上结束时间 → 退出前台、结束服务 → 放出 `Stopped`。
+  - 收尾用的协程不跟着服务取消: 服务被系统结束时（`onDestroy`）也要把记录写完。
+  - "退出前台"先排进主线程的队列，然后才允许下一次开始: 紧跟着来的下一次开始不会刚进前台就被上一次的"退出前台"撤掉。
+- 通知: 单独一个通知类别（`capture`，不出声、不弹出），和"值得知道的变化"分开，用户可以分别关。内容是"正在抓包"加一行字: 有时限的写几点几分自动停止（绝对时间，照用户的 12 / 24 小时制），不限时的写怎么停。一个"停止"按钮。文字在 `capture/src/main/res/values/strings.xml` 和 `values-zh-rCN/strings.xml`。用户没有允许通知时，系统不显示这条通知，抓包照常进行。
+
+#### 转发
+
+- 线程。都只在抓包期间存在；没有事的时候都睡着，不定时醒来（接线在 `CaptureEngine`）:
+
+  | 线程 | 类 | 做什么 | 睡在哪 |
+  |---|---|---|---|
+  | `capture-tun` | `TunLoop` | 读 VPN 网卡；TCP 的包改写以后写回去，UDP 的包交给 `UdpRelay`。也是唯一看时间的地方 | `poll`（网卡、叫醒用的管道） |
+  | `capture-proxy` | `TcpProxy` | 本机代理，所有 TCP 连接在一个选择器上 | `select()`，没有超时 |
+  | `capture-udp` | `UdpRelay` | 收 UDP 的回包，现造一个 IP 包写回网卡 | `select()`，没有超时 |
+  | `capture-owner` | `OwnerResolver` | 问系统每条连接属于哪个 UID | 任务队列 |
+
+  - 写库在协程里（`FlowWriter`），不占上面的线程。
+- 数据怎么流: 网卡上的包 → `PacketRouter`（判断和改写）→ 会话表 `NatTable` → 代理或 UDP 转发 → 每条流一个 `LiveFlow` 记字节数 → `FlowRecorder` 隔一小段汇总成行 → `FlowWriter` → `CaptureRepository`。
+- TCP 的转发方式（不自己实现 TCP 协议栈）。记号: A 是网卡地址，R 是 App 要连的远端，sp 是 App 的源端口，dp 是远端端口，P 是本机代理的端口:
+  1. App 发出的包 `A:sp → R:dp`: 连接的第一个包在会话表里记一条"(sp, R) → dp"；后面的包只查不记，查不到就丢。然后改写成 `R:sp → A:P`，重算校验和，写回网卡。内核把它交给本机代理。
+  2. 代理接受连接: 对端的地址正好是 `R:sp`，拿它查会话表得到 dp，用一条不走 VPN 的连接连到 `R:dp`，两个方向搬字节。App 发出的头几个包另外喂给 `HostSniffer` 看域名；它只是旁观，转发不等它。
+  3. 代理回给 App 的包 `A:P → R:sp` 再次进入网卡: 查会话表，改写成 `R:dp → A:sp`，写回。App 收到的就像是远端回的。
+- `PacketRouter`（纯逻辑，不碰网卡）: 上面第 1、3 步的判断和改写。ICMP、分片、认不出的、源地址不是网卡地址的包丢掉，只计数。ICMP 不转发: 普通应用开不了发 ICMP 的套接字，代理也替不了它；ping 在抓包期间不通。
+- `TcpProxy`:
+  - 不阻塞: 读进一块公用的缓冲，马上写给另一头。另一头一时写不完时，剩下的另存一份，同时停止从这一头读（让系统的流量控制去拦住发送方）。所以每条连接平时不占缓冲。
+  - App 的 `connect()` 总是先成功（连上的是本机代理）。往外连不通、`protect()` 失败、任何一头出错时，把 App 那一头**复位**（不是正常结束）: App 才知道这是出错，不是对方说完了。往外连通之前不从 App 那一头读。
+  - 监听在所有地址上（改写过来的连接，目的地址是网卡的 IPv4 或 IPv6 地址，一个监听口两种都接），所以接进来以后查不到会话的连接不是从网卡绕过来的，马上复位，不往外连。
+  - 同时最多 1024 条连接，超过的新连接马上复位: 每条占两个文件描述符，不设上限的话一个 App 就能把本 App 的文件描述符用光。
+  - **关一条连接时，先把会话标成关闭中，再关套接字。** 套接字一关，App 可以马上用同一个源端口再连同一个远端；先关套接字、后关会话的话，后来的这一次"关会话"关掉的可能是新连接的。关会话时带着这条连接自己的远端端口，会话已经换成别的连接时不会关错。代理拿到的会话表接口（`ProxySessions`）只有带远端端口的这一种关法。
+  - 网络切换不特别处理: 上游断了，那条连接两头都复位，App 自己重连。
+- `UdpRelay`:
+  - 每条流（App 的源端口 → 远端地址和端口）用一个不走 VPN 的套接字替 App 收发。发包直接在读网卡的线程上做（不阻塞，发送缓冲满了就丢这一个包，和 UDP 平时一样）。
+  - 目的端口是 53 的流，回来的包另外交给 `DnsCache` 看。别的 UDP（包括 443 上的 QUIC）只记地址、端口和字节数。
+  - 一条流 60 秒没有包就关掉；域名查询的流只留 10 秒（一问一答就完了，而且每次查询换一个源端口）。回收不靠定时，由读网卡的线程在本来就醒着的时候顺手做。同时最多 512 条，满了新的流的包就丢掉，不挤掉还在用的。
+  - 多播和广播的包不转发。
+- `TunLoop`:
+  - 用 `poll` 同时等三件事: 网卡上有包、有人叫醒、等够了时间。等多久由 `LoopSchedule`（纯逻辑）定: 只在"到时间自动停止"和"有一批记录等着写"这两件事上有期限，都没有时无限期地等。没有流量、不限时的抓包，这个线程一直睡着。
+  - 一个包写不进网卡就丢掉这个包（两头的 TCP 会重传），只计数。网卡没了或者连着失败很多次，报告网卡不能用了，抓包以 `TUNNEL_ERROR` 结束。
+- 到时间自动停止（`CaptureDeadline`），不用闹钟，也不用 wakelock:
+  - 用的是"开机以来过了多久"的那个钟（包括手机睡着的时间），用户改时间、换时区都不影响。
+  - 手机睡着的时候线程不会被叫醒，所以睡着期间到了时间不会马上停。手机一醒，下面三件事里先发生的那件让读网卡的线程转一圈，一比发现过了时间就停: 任何一个包经过网卡；屏幕亮了（服务收到系统的广播，只在有时限的抓包进行期间登记）；`poll` 里剩下的时间走完。
+  - 最坏的情况: 睡着期间多"开"了一会儿（这段时间手机本来也不联网），醒来的那一刻停。
+- DNS 进了 VPN 以后看到的情况:
+  - 明文查询（UDP 53）的归属: App 自己直接发的查询，归属是那个 App。经过系统的域名解析服务发的（绝大多数 App 是这样），发包的是那个服务: 抓全部应用时记在它名下（一个没有包名的系统 UID）；只抓选中的应用时归属查不到，记成"归属不明"。所以由域名查询推断域名时，"同一个 UID 自己查到过的"通常用不上，用的是"任何 UID 最近查到的"。
+  - 底下那张网的 DNS 服务器支持加密 DNS（853 端口）时，系统会改走加密连接: 域名看不到。这时域名只能靠 TLS 握手里的域名。
+  - 本 App 不拦加密 DNS。拦掉 853 端口的话系统会退回明文查询，能多看到一些域名，但被抓的 App 的 DNS 查询在抓包期间就从加密变成了明文: 为了看得更全而降低用户原有的保护，不做。
   - 读底下那张网的 DNS 服务器地址、判断有没有别的 VPN 正连着，都要 `ACCESS_NETWORK_STATE`（普通权限，不弹框）。
-- 归属 App: 每条新连接问一次系统这条连接属于哪个 UID。
-- 两张表: `capture_session`（一次抓包）和 `capture_flow`（同一次里相同的 App、目的、域名合并成一行）。已经加了，见"已经实现的存储"。
-- 已经知道的限制（做出来以后界面上要写明）:
-  - 系统同一时间只允许一个 VPN。用户在用别的 VPN 时不能抓包。
-  - 系统开了"私人 DNS"时，DNS 域名看不到，只能靠 TLS 握手里的域名。
-  - 有特权的系统组件可以绕过 VPN，它们的连接看不到（流量仍然计入 S5）。
-- 上面的转发方式用一个最小的原型核对过（原型在 `probe/` 里: `VpnProbeService`、`VpnForwarder`、`VpnProbeTests`，用的就是 `:core` 的 `net` 包）。在目标系统版本的模拟器上: IPv4 和 IPv6 的回环都通，256 KB 的数据来回内容一致，经过回环的真实 HTTPS 请求成功并认出了域名。在一台同样系统版本的真实手机上核对了"只有原型自己的流量进 VPN"这一种，结果和模拟器一样；明文 DNS 查询的归属也一样是发起查询的 App。未核对: 真实手机上抓别的 App 的流量；真实手机连着支持加密 DNS 的网络时的表现；IPv6 的上游转发；严格模式的私人 DNS。
-- 原型里看到的、实现时要照顾到的:
-  - 问系统"这条连接属于哪个 UID"一次要 0.4 到 9 毫秒，偶尔几十毫秒，不能在读 VPN 网卡的线程上同步问。
-  - 代理关掉一条连接以后，内核里还没发完的数据和收尾的包还要经过 VPN 网卡改写（一次 256 KB 的传输有几十到两百多个）。会话表里的那一条不能在关闭的当时就删，要等双方都收尾了或者多留一小段时间。
-  - App 的 `connect()` 总是先成功（连上的是本机代理）。上游连不上时，App 看到的是"连上以后被关掉"，不是"连接被拒绝"。
-  - VPN 里的 App 发的 ICMP（比如 ping）不转发，会被丢掉。
-  - 代理监听在所有地址上，所以接受连接以后查不到会话的要直接关掉。
-- 测试: `:capture` 里现在只有 `CaptureDefaultsTest`。`net` 包的测试见下面。
+
+#### 记录
+
+- 归属（`OwnerResolver`）: 每条新的流问一次系统这条连接属于哪个 UID，再从 UID 到包名。
+  - 在单独的线程上问: 问一次要零点几到几毫秒，偶尔几十毫秒，读网卡的线程和代理的线程都不能等它。排队有上限，一下子涌进来太多新连接时，排不上的记成"归属不明"。
+  - 用改写之前的地址问（本机一头是网卡地址和 App 的源端口）。
+  - 一个 UID 下面只有一个 App 时，包名就是它。几个 App 共用一个 UID 时分不出是哪一个，包名记成不知道（UID 照记）。
+- 域名:
+  - 连接自己说的优先: TLS 握手里的域名、明文 HTTP 的 Host（`HostSniffer`）。
+  - 没有的话问 `DnsCache`: 这个地址是不是这次抓包里某次明文域名查询的结果。是的话记成"由域名查询推断"（`HostSource.DNS`），界面上照这个说。一个地址对应几个域名时，先取同一个 UID 自己查到过的，再取任何 UID 最近查到的（系统会缓存查询结果）。
+  - 都没有就只有地址。
+- 汇总（`FlowRecorder`）:
+  - 每条流的字节数由转发的线程直接加在 `LiveFlow` 上，不是每个包发一个事件。写库的时候把每条流自上一次以来新增的量取出来，用 `FlowMerge` 合成行。一条流第一次上报时算一条连接，之后只补报新增的字节数，次数不会重复算。
+  - 先定型，再上报: 一行的键里有 UID、包名和域名，而这几项在流刚开始时还不知道。所以一条流要等归属查完、域名有了结论（或者流已经结束，或者开了 10 秒还没等到）才第一次上报，之后键不再变。不然同一条连接会先记成"不知道是谁、没有域名"的一行，后来又记成另一行。
+  - 什么时候写: 事件驱动。有了新的东西并且之前没有要写的，就记下时间、叫醒读网卡的线程；5 秒以后写一批。没有流量时谁都不会醒。所以长时间开着的连接也是边抓边写的，进程中途被结束时最多丢最后几秒。
+- 写库（`FlowWriter`）: 一次只写一批。存储说这次会话不在了（用户删了这一次，或者清除了全部数据），抓包以 `RECORD_DELETED` 停止；写的时候出错，以 `STORAGE_ERROR` 停止。
+- 会话的开始和收尾（`CaptureSessions`，`CaptureStore.kt`）:
+  - 抓包进行到一半进程被系统结束，库里那次会话就没有结束时间。`MonitorApp.onCreate` 调 `AppContainer.closeUnfinishedCaptures()`，在后台给它补上。
+  - "正在抓的那一次"也没有结束时间。补的动作要是排在用户新开始的一次之后才轮到，会把正在抓的这一次也收尾掉。所以开始和补用同一把锁，并且这个进程里开始过抓包以后，补的动作什么都不做（开始的那一刻已经顺带把以前没结束的都收尾了）。
+
+#### 已经知道的限制
+
+- 系统同一时间只允许一个 VPN。用户在用别的 VPN 时不能抓包；抓包期间另一个 VPN 连上，这次抓包就结束。
+- 系统用加密 DNS 时，DNS 域名看不到，只能靠 TLS 握手里的域名。
+- 有特权的系统组件可以绕过 VPN，它们的连接看不到（流量仍然计入 S5）。
+- 几个 App 共用一个 UID 时，连接记在那个 UID 上，分不出是哪一个 App。
+- 连上马上就关的连接、停止前最后一瞬间才开的连接，归属可能来不及查到。
+- ping 在抓包期间不通。
+
+#### 测试
+
+- `:capture` 的单元测试（`capture/src/test/…/capture/`，电脑上跑）:
+  - `StartGateTest`: 判断的顺序；前面没过时后面的不问。
+  - `CaptureDeadlineTest`: 到时间的判断，每一圈最多睡多久。
+  - `PacketRouterTest`: 每种包怎么办（改写、交给 UDP、丢掉）。
+  - `TcpProxyTest`: 用真实的本机套接字。转发、半关、往外连不通时复位、查不到会话时复位、上限、**先关会话再关套接字**、关会话带着远端端口。
+  - `UdpRelayTest`: 转发、回包造出来的 IP 包、域名查询的应答进了 `DnsCache`、回收、上限。
+  - `DnsCacheTest`、`OwnerResolverTest`、`FlowRecorderTest`、`FlowWriterTest`: 域名和连接的关联、归属、先定型再上报、分批写、结束时写完、会话的收尾和开始不打架。
+  - `CaptureServiceTest`（Robolectric）: 入口的每一种拒绝、服务自己再判断一遍、启动指令读不懂时不开始、测试用的短时长只有可调试的版本认、VPN 没建起来时会话有始有终、清单里服务的属性、通知的内容。
+  - `CaptureStringsTest`: 中英文两份文字一一对应，用词和标点照文字规则。
+  - `TunLoop` 用的是系统的 `poll`，电脑上跑不了: 它的判断都在 `PacketRouter` 和 `LoopSchedule` 里测，整条路由下面的端到端检查守着。
+- 端到端检查: `scripts/capture-check`（判定在 `scripts/capture_check.py`，只在模拟器上跑）。装调试版，真的抓五次，核对库里记下来的东西（CC-01 到 CC-13）:
+  - 抓包的时候网络照常通；VPN 连上、服务在前台、类型对。
+  - 库里每次会话有开始和结束时间；产生流量的两个不同 UID（探针 App 和 shell）的连接都记下来了，带着包名、域名和来源、上下行字节。
+  - 只抓选中的应用时，别的应用一条都不记。
+  - 库文件里找不到请求里的一段随机记号（没有负载），`capture_flow` 的列正好是那几列。
+  - 停止以后网卡没了、没有服务在跑；到时间自动停止；正在抓的时候再开始一次不理。
+  - 另一个 VPN 连着时拒绝开始，那个 VPN 不受影响；正在抓的时候 VPN 被系统收回、进程被结束，会话都收得了尾。
+  - 它启动服务用的是模拟器的 root: 服务不导出，没有为测试加导出的入口。"到时间自动停止"用的短时长参数只有可调试的版本认。
+- 没有核对过的: 真实手机上的抓包；手机真的睡着以后醒来的那一刻停止；IPv6 的上游转发；严格模式的私人 DNS；由域名查询推断域名这条路在真实系统上的表现（模拟器默认走加密 DNS，这条路只有单元测试守着）。
 
 #### 已经实现的纯逻辑（`core/…/core/net/`）
 
@@ -969,6 +1071,8 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - 同一个键、远端端口却不同时，返回 `CONFLICT`，保留旧的那条，调用的地方把包丢掉。代理关掉一条连接时调 `close`（不是 `remove`），见下面的"关闭"。
   - 哪些包记、哪些包查: 打开连接的包（TCP 的 SYN、UDP 的每个包）用 `recordOutbound` 记；一条 TCP 连接后面的包用 `lookupOutbound` 查，查不到就丢。`lookupOutbound` 不新建会话，记着的远端端口和包的目的端口不一样时也算查不到。代理回的包用 `lookupInbound`。
   - 关闭: 代理关掉套接字以后，内核里还没发完的数据和收尾的包还要经过 VPN 网卡改写，所以那一条不能马上删。`close` 把它标成"关闭中": 照样查得到、照样改写，但不再按空闲时间过期，而是从关闭和最后一次活动里晚的那个算起留 30 秒（`closeLingerMs`），并且从关闭算起最多留 4 倍的时间（一直有包也一样）。关闭中的会话遇到同一个键、不同远端端口的新连接时直接被顶掉（不算冲突）；遇到同一个远端端口的新连接时重新打开。`remove` 是马上删，留给出错时用。
+  - 关的时候带着远端端口（`close(remote, sourcePort, remotePort, now)`）: 只有记着的远端端口相同时才关。代理手里的连接和表里的会话各过各的期，会话过期以后同一个键可以被另一条连接占上；不核对的话，原来那条连接的代理后来才来关，关掉的是别人的会话。转发只用这一种（另有一个不核对的版本，只给确定键上还是自己那条连接的调用方）。代理的做法是先关会话、再关套接字，原因见"转发"里的 `TcpProxy`。
+  - 没人应的连接: 会话记下以后，要等代理接受了这条连接才有人负责关它。SYN 被丢掉的、App 发了 SYN 就不管了的，代理从头到尾不知道，按空闲时间算要白占两个小时的位置。所以还没见过任何入方向包的会话按短得多的时间过期（`unansweredTimeoutMs`，默认 75 秒，从最后一次活动算起）。75 秒是因为系统重发 SYN 的间隔每次加倍，最长的一段等待是 64 秒，每次重发都重新计时，再留一点余量；再长没有用处，App 那一头已经放弃了。见过一个入方向的包以后按空闲时间算。新记的、顶掉旧的、从关闭中重新打开的，都从"没见过"算起。
   - 容量有上限（默认 4096 条）。满了先回收过期的，还满就拒绝新的（`FULL`），不挤掉还活着的会话。
   - 空闲多久算过期由构造参数给（默认 124 分钟，是已建立的 TCP 连接惯用的超时）。时间由调用的地方传进来，表自己不看钟。过期的条目即使还没清，也查不到，可以被覆盖。
   - 用一把锁保证线程安全: 读 VPN 网卡的线程和代理的线程都会用它，锁住的只是一次哈希查找。查表用一个反复用的键，不新建对象。
@@ -990,7 +1094,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - 字节数相加（加到上限就停在上限，不溢出），次数相加，时间取最早和最晚。
   - 来源不在键里: 同一行有几种来源时取最直接的（`SNI`、`HTTP_HOST`、`DNS`、`NONE` 依次减弱）。
 - 测试（`core/src/test/kotlin/io/github/handsomevictor/accessmonitor/core/net/`）: `PacketCodecTest`、`InternetChecksumTest`、`NatRewriterTest`、`NatTableTest`、`DnsParserTest`、`TlsSniSnifferTest`、`HttpHostSnifferTest`、`HostnamesTest`、`FlowMergeTest`。
-  - 守着的性质: 构造、解析、再构造，字节完全相同；增量更新的校验和等于从头算的；出方向改写再入方向改写，地址和端口恢复原样；任意的记录、查询、过期序列下，不同的连接不会查到对方的目的地；DNS 和取域名对任意字节都不抛异常；ClientHello 拆成任意多段，结果和整段到达一样。
+  - 守着的性质: 构造、解析、再构造，字节完全相同；增量更新的校验和等于从头算的；出方向改写再入方向改写，地址和端口恢复原样；任意的记录、查询、关闭、过期序列下，不同的连接不会查到对方的目的地，带着远端端口的关闭不会关掉别的连接的会话，没人应的会话到时间就查不到；DNS 和取域名对任意字节都不抛异常；ClientHello 拆成任意多段，结果和整段到达一样。
   - 例子用手工构造的已知字节核对。写进测试文件的域名只用保留给示例的域名，地址只用保留给文档的网段和私有网段，没有真实抓到的包。
 
 #### 已经实现的存储
@@ -1017,7 +1121,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 
 #### 已经实现的界面（只有"读"的一半）
 
-- 现在没有代码往库里写，所以用户看到的和以前一样: 抓包页是整页的说明，详情页的"连接记录"是一句说明。下面这些只在库里有记录时出现，现在由测试和截图里的样例数据守着。开始抓包的整个流程（选时长和范围、开始按钮、进行中的界面）还没做。
+- 开始抓包的界面还没做，App 里没有地方能开始一次抓包，库里也就没有记录，所以用户看到的和以前一样: 抓包页是整页的说明，详情页的"连接记录"是一句说明。下面这些只在库里有记录时出现，现在由测试和截图里的样例数据守着。开始抓包的整个流程（选时长和范围、开始按钮、进行中的界面）还没做。
 - 整理: `CaptureViews`（`core/…/core/capture/CaptureViews.kt`），纯函数。界面和 ViewModel 不做判断，只画它算好的结果。
   - 会话列表的一行: 什么时候开始、持续多久（没有结束时间的写"没有正常结束"）、范围、涉及几个应用、几个域名、几个不知道域名的地址、总流量。
   - 一次会话的结果: 按应用分组，流量多的在前；认不出是哪个应用的归成一组，排在最后。每个应用下面按域名合并，同一个域名的几个地址和端口合成一行，可以展开看每一个。只有地址、不知道域名的单独一段。
@@ -1059,7 +1163,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 | `capture_session` | `id`、`startedAt`、`endedAt`、`scope` | 抓包会话 |
 | `capture_flow` | `id`、`sessionId`、`uid`、`packageName`、`proto`、`dstIp`、`dstPort`、`host`、`hostSource`、`bytesUp`、`bytesDown`、`firstSeen`、`lastSeen`、`count` | 同一会话里相同（App、目的、域名）的连接合并成一行 |
 
-- 现在是第 2 版，共 15 张表。抓包的两张表（`capture_session`、`capture_flow`）是第 2 版加的；现在还没有代码往里写（抓包还没实现）。它们的主键、索引和读写接口见"抓包"一节的"已经实现的存储"。
+- 现在是第 2 版，共 15 张表。抓包的两张表（`capture_session`、`capture_flow`）是第 2 版加的；由抓包的服务往里写（见"抓包"的"记录"）。它们的主键、索引和读写接口见"抓包"一节的"已经实现的存储"。
 - 文件: 数据库叫 `monitor.db`，在 App 的私有目录里。定义在 `data/…/data/db/`: `Entities.kt`（表）、`Daos.kt`（读写接口）、`MonitorDatabase.kt`（版本、迁移、打开）。
 - 枚举存成名字（文本）。时间都是毫秒时间戳，"没有"用 NULL。
 - 表之间没有外键: 历史表（时间线、流量、变化记录）里的记录在 App 卸载以后还留着，到保留期才清，所以不和 `app` 的行绑在一起。卸载时要删的当前状态由刷新流程自己删。
@@ -1176,7 +1280,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 - 原则: 不让手机为本 App 多醒一次。
 - 后台只有一个任务: 每 6 小时一次的 `JobScheduler` 周期任务，条件是设备空闲并且电量不低。见"自动检查"。
 - 禁止的东西，都由 T-NOROLL 和 T-MANIFEST 自动拦:
-  - 常驻的前台服务（唯一的例外是以后的抓包会话，由用户手动开启）。
+  - 常驻的前台服务（唯一的例外是抓包会话，由用户手动开启，到时间自动停止）。
   - wakelock（清单里出现 `WAKE_LOCK` 直接不通过）。
   - `AlarmManager`、`WorkManager`、`Timer`、定时的线程池、`Handler` 的延时循环。
   - 任何轮询: `while (true)` 这类循环、循环里带 `delay` 或 `sleep`。
@@ -1247,7 +1351,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 | T-READONLY | 全部源码里没有卸载、停用、授权、撤销、清数据、AppOps 的 `setMode`、`Settings` 的写入、杀进程、挂起 App 这些调用；没有会改状态的 shell 命令；没有 `Runtime.getRuntime` 和 `ProcessBuilder` |
 | T-HOSTS | 发布的源码和资源里每个写死的地址都是 https、主机在白名单里、不带端口和账号、不是拼出来的；没有直接连主机的 `Socket`；私有地址的字面量只能出现在 `capture/`；代码里的白名单和本文档"联网的主机"一节一样；`HostAllowlistTest` 存在 |
 | T-DEPS | 依赖里没有 Google Play 服务、Firebase、广告、崩溃上报、统计、`androidx.work`。给了依赖清单时，发布版带的每个库都能在关于页的开源库清单里找到出处 |
-| T-MANIFEST | 发布版安装包的清单里: 权限都在本文档的权限表里；没有 `WAKE_LOCK`；只有 `CaptureVpnService` 可以是前台服务；正式版有 `INTERNET` 和 `REQUEST_INSTALL_PACKAGES` |
+| T-MANIFEST | 发布版安装包的清单里: 权限都在本文档的权限表里（`FOREGROUND_SERVICE_` 开头的类型权限跟着 `FOREGROUND_SERVICE` 那一行走）；没有 `WAKE_LOCK`；只有 `CaptureVpnService` 可以是前台服务；正式版有 `INTERNET` 和 `REQUEST_INSTALL_PACKAGES` |
 | T-SIZE | 发布版安装包不超过 60 MB（超过 15 MB 给一句提醒） |
 
 - T-HOSTS 和 T-MANIFEST 会读这份文档: "联网的主机"一节标题后的第一行，和权限表里每一行的权限名。改这两处时格式不能变。
@@ -1262,9 +1366,9 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - `env.sh`: 被别的脚本引入，不直接运行。把所有工具的缓存、配置都指到仓库文件夹里面；关掉 adb 对别的模拟器的自动扫描。
 - 测试:
   - `test.sh`: 测试的唯一入口，四个档位。
-    - `quick`: 约 2 分钟。静态检查的四项、几个脚本的自测、版本号和 workflow 的核对、`:core` 的全部测试、最近改动过的模块的单元测试。`quick all` 跑每个模块的。
+    - `quick`: 约 2 分钟。静态检查的四项、几个脚本的自测（包括抓包端到端判定的自测）、版本号和 workflow 的核对、`:core` 的全部测试、最近改动过的模块的单元测试。`quick all` 跑每个模块的。
     - `extensive`: 全部电脑上的测试。property test 每条 10000 次、覆盖率、截图比对、Lint、稳定性检查、发布版构建（R8）、静态检查全部七项、隐私检查。
-    - `emulator`: 在仓库内的模拟器上跑仪器测试、签名轮换检查、冒烟测试。
+    - `emulator`: 在仓库内的模拟器上跑仪器测试、签名轮换检查、冒烟测试、抓包的端到端检查。
     - `device`: 在连着 USB 的手机上跑仪器测试和冒烟测试。
   - `test_failures.py`: 某一步失败后把失败的测试列出来（哪个模块、哪条、原因、property test 的随机种子）。
   - `static_checks.py`: 见上。
@@ -1277,6 +1381,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - `smoke`、`smoke.py`: 冒烟测试和耗电静态项。
   - `bench`、`bench_report.py`: 性能基准和 Baseline Profile。
   - `signer-rotation-check`: 在模拟器上造一个换过签名密钥的 App，核对系统给的签名集合里带着轮换历史（规则 R04 靠它不误报）。用的是当场生成、用完就删的一次性测试密钥。
+  - `capture-check`、`capture_check.py`: 抓包的端到端检查（CC-01 到 CC-13），只在模拟器上跑。见"抓包"的"测试"。
   - `probe-app`、`probe.sh`: 探针。
 - 发布:
   - `release_meta.py`: 版本号和更新日志的核对（版本号的格式、`CHANGELOG.md` 里有这一版、tag 和版本号对得上），以及取出这一版的发布说明。
@@ -1347,8 +1452,8 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 
 ## 构建配置
 
-- `debug`: `applicationIdSuffix = ".debug"`，用构建工具在 `.android-home/` 自动生成的临时调试密钥签名（不提交，构建脚本里不写任何口令），可以和正式版同时安装。没有联网和安装更新两项权限。
-- `release`: 开启 R8 和资源压缩，带 Baseline Profile。只在 CI 里签名。本地构建的发布版不签名，只用来检查清单、大小和 R8。联网和安装更新两项权限只写在 `app/src/release/AndroidManifest.xml` 里。
+- `debug`: `applicationIdSuffix = ".debug"`，用构建工具在 `.android-home/` 自动生成的临时调试密钥签名（不提交，构建脚本里不写任何口令），可以和正式版同时安装。没有安装更新的权限，也没有应用内更新这个功能（按包名关掉）。
+- `release`: 开启 R8 和资源压缩，带 Baseline Profile。只在 CI 里签名。本地构建的发布版不签名，只用来检查清单、大小和 R8。安装更新的权限只写在 `app/src/release/AndroidManifest.xml` 里。
 - `benchmark`、`profile`: 只给性能基准用，不发布。`benchmark` 和 `release` 一样（量性能）；`profile` 不混淆（生成 Baseline Profile，记下来的是源码里的名字）。用临时调试密钥签名，包名带 `.benchmark` / `.profile`，清单里多一行允许 shell 采集性能数据（`app/src/benchmark/AndroidManifest.xml`）。
 - R8 的保留规则在 `app/proguard-rules.pro`，目前不需要额外规则。
 - Baseline Profile: `app/src/main/baseline-prof.txt`，是"启动、看应用列表、进详情页"用到的类和方法的清单，提交进仓库。构建发布版时编进安装包，装上以后系统按它提前编译。由 `:benchmark` 的 `BaselineProfileGenerator` 生成（`scripts/bench profile`），不手写。
@@ -1366,11 +1471,12 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 | `QUERY_ALL_PACKAGES` | 读全部已装 App |
 | `PACKAGE_USAGE_STATS` | 流量和使用情况（用户在设置里开） |
 | `GET_APP_OPS_STATS` | 访问记录（ADB 授予） |
-| `INTERNET` | 只用于检查和下载更新。只有正式版有（`app/src/release/AndroidManifest.xml`） |
+| `INTERNET` | 两个用处: 检查和下载更新（只有正式版会做）；抓包时替别的 App 把它们的连接转发出去（本机代理要开套接字）。所有构建都有 |
+| `ACCESS_NETWORK_STATE` | 抓包开始前读底下那张网的 DNS 服务器地址、看有没有别的 VPN 连着。普通权限，不弹框 |
 | `REQUEST_INSTALL_PACKAGES` | 安装更新，系统每次都弹确认框。只有正式版有 |
 | `POST_NOTIFICATIONS` | 变化通知和抓包通知。只在用户在引导里点了"允许通知"以后才向系统申请（设置页的入口也是去引导的那一步）；后台从不申请 |
 | `RECEIVE_BOOT_COMPLETED` | 让定时快照任务在重启后继续有效 |
-| `FOREGROUND_SERVICE` 和对应的类型权限 | 只给抓包会话用 |
+| `FOREGROUND_SERVICE` 和对应的类型权限 | 只给抓包会话用。类型权限是 `FOREGROUND_SERVICE_SYSTEM_EXEMPTED`: 系统把用户允许过建 VPN 的应用算在这一类 |
 
 - 不允许出现: `WAKE_LOCK`、定位、相机、麦克风、通讯录、存储等任何敏感权限。
 - 合并后的清单要有测试检查（见 `docs/TESTING.md` 的 T-MANIFEST）。
@@ -1379,10 +1485,11 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 - 权限写在哪:
   - 数据层用到的四项（`QUERY_ALL_PACKAGES`、`PACKAGE_USAGE_STATS`、`GET_APP_OPS_STATS`、`RECEIVE_BOOT_COMPLETED`）在 `data/src/main/AndroidManifest.xml`，构建时合并进来。
   - `POST_NOTIFICATIONS` 在 `app/src/main/AndroidManifest.xml`。
-  - `INTERNET` 和 `REQUEST_INSTALL_PACKAGES` 只在 `app/src/release/AndroidManifest.xml`。调试版和基准用的构建不合并这个文件，所以它们永远联不了网。
-  - `FOREGROUND_SERVICE` 现在还没有声明: 抓包还没实现。
+  - `REQUEST_INSTALL_PACKAGES` 只在 `app/src/release/AndroidManifest.xml`。调试版和基准用的构建不合并这个文件。
+  - 抓包用到的四项（`INTERNET`、`ACCESS_NETWORK_STATE`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_SYSTEM_EXEMPTED`）和 VPN 服务的声明在 `capture/src/main/AndroidManifest.xml`，构建时合并进来，所有构建都有。抓包在调试版和正式版里都要能转发，所以 `INTERNET` 不能只给正式版。
+  - `BIND_VPN_SERVICE` 不是本 App 申请的权限: 它写在服务的声明上，意思是只有系统能绑定这个服务。
 - 这张表是权限的唯一出处。新增权限要先加进这张表，T-MANIFEST 才会放行；`InstalledAppSmokeTest` 在设备上核对系统看到的权限正好是已经用到的那几项，不多不少。
-- 清单里别的要点: `allowBackup="false"` 加数据提取规则（不参与云备份和换机迁移）；本 App 自己声明的组件只有两个，`MainActivity`（桌面入口）和 `SnapshotJobService`（不导出，要 `BIND_JOB_SERVICE` 才能绑定，也就是只有系统的任务调度能叫它）。
+- 清单里别的要点: `allowBackup="false"` 加数据提取规则（不参与云备份和换机迁移）；本 App 自己声明的组件只有三个: `MainActivity`（桌面入口）、`SnapshotJobService`（不导出，要 `BIND_JOB_SERVICE` 才能绑定，也就是只有系统的任务调度能叫它）、`CaptureVpnService`（不导出，要 `BIND_VPN_SERVICE` 才能绑定，前台服务类型 `systemExempted`，关掉了"始终开启的 VPN"）。
 
 ## 联网的主机
 
@@ -1390,12 +1497,13 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 - 代码里的白名单在 `:core` 的 `HostAllowlist`。这一节和它必须一致（检查 T-HOSTS）。
 - 请求不带任何凭证: 没有 `Authorization` 头。请求头只有 `Accept`、`User-Agent`，发给 `api.github.com` 的再加一个接口版本。
 - 没有任何统计、崩溃上报、广告、Google Play 服务、Firebase。
-- App 在没有网络权限时必须能完整工作，只是查不了更新。
+- App 在没有网络权限时必须能完整工作，只是查不了更新、开始不了抓包（会说明原因）。
 - 白名单怎么用:
   - `HostAllowlist.isAllowed` 只认 https、默认端口、不带账号的地址，主机必须正好是名单里的一个。
   - 查三次: `UpdateClient` 发请求之前、`Redirects` 处理每一跳跳转时、`UrlConnectionTransport` 真的连出去之前。
   - 被带到名单之外时中止，界面显示对应的原因（`UpdateFailure.HOST_NOT_ALLOWED`）。
-- 只有正式版有联网权限。调试版的清单里没有 `INTERNET`，代码走到联网那一步也连不出去（`DebugManifestTest` 守着）。
+- 上面的主机名单管的是本 App 自己发起的连接。抓包时本机代理替别的 App 连出去的地址不在这张名单里: 那些是别的 App 自己要连的地方，本 App 只是照原样转发，不看也不留内容。
+- 只有正式版会自己发起连接。调试版和基准用的版本也有联网权限（抓包的转发要用），但应用内更新按包名关着，没有别的代码会发起连接（`DebugManifestTest` 守着）。
 - 关于页的"源码"、更新页的"发布页"是交给浏览器打开的，联网的是浏览器，不是本 App。
 
 ## 参考代码

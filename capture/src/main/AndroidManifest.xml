@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        抓包要用的权限。这里只能出现 docs/ARCHITECTURE.md 权限表里的权限（检查 T-MANIFEST）。
+    -->
+
+    <!--
+        联网。抓包时本机代理替被抓的应用把连接接出去，要能开套接字；没有它一条连接都转发不了。
+        所有构建类型都要能抓包，所以声明在这里，不在某一种构建的清单里。
+        用户在系统里关掉本应用的联网权限以后（有的系统可以），抓包拒绝开始，别的功能照常。
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
+        看网络的状态: 开始抓包之前看有没有别的 VPN 连着，以及读底下那张网的 DNS 服务器地址
+        （VPN 要配上它们，域名查询才会进 VPN）。只读。
+    -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!--
+        前台服务: 只有抓包会话一个。由用户手动开启，通知一直在，带停止按钮。
+        类型是 systemExempted: 系统把"用户允许过建 VPN 的应用"算在这一类里。
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+
+    <application>
+
+        <!--
+            抓包的 VPN 服务。不导出: 只有系统（建 VPN、收回 VPN 时）和本应用自己会启动它。
+            系统要求 VPN 服务声明 BIND_VPN_SERVICE 这个权限和下面这个 action。
+            SUPPORTS_ALWAYS_ON 写成 false: 不让它被设成"始终开启的 VPN"。那样系统会在开机后自己把它拉起来，
+            抓包就不再是用户每次手动开的了。
+
+            tools:ignore="ForegroundServicePermission": Lint 只认清单里能写的条件，它以为这种类型除了
+            FOREGROUND_SERVICE_SYSTEM_EXEMPTED 还得有"精确闹钟"的权限。系统实际的条件是几样里有一样就行，
+            其中一样是"用户允许过本应用建 VPN"，这一样不是清单里的权限，Lint 看不到。本应用靠的就是它，
+            不申请闹钟的权限。只对这一个服务、这一项检查关掉。
+        -->
+        <service
+            android:name=".CaptureVpnService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            tools:ignore="ForegroundServicePermission">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON"
+                android:value="false" />
+        </service>
+
+    </application>
+
+</manifest>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The ongoing notification shown while a capture is running. -->
+    <string name="capture_channel_name">Capture in progress</string>
+    <string name="capture_channel_description">Stays visible for as long as a capture is running, with a button to stop it.</string>
+    <string name="capture_notification_title">Capture in progress</string>
+    <string name="capture_notification_until">Stops automatically at %1$s</string>
+    <string name="capture_notification_unlimited">No time limit. Tap Stop when you\'re done.</string>
+    <string name="capture_notification_stop">Stop</string>
+</resources>

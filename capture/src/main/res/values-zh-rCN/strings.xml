@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 抓包进行期间一直显示的通知。 -->
+    <string name="capture_channel_name">正在抓包</string>
+    <string name="capture_channel_description">抓包进行期间一直显示，带一个停止按钮。</string>
+    <string name="capture_notification_title">正在抓包</string>
+    <string name="capture_notification_until">%1$s 自动停止</string>
+    <string name="capture_notification_unlimited">不限时，用完请点“停止”。</string>
+    <string name="capture_notification_stop">停止</string>
+</resources>

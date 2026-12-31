@@ -583,7 +583,10 @@ def judge_update_permissions(permissions: list[str], r: Result) -> None:
     """发布版必须带着应用内更新要用的两项权限: 少了任何一项，装上的这一版就没法更新自己。"""
     for perm in UPDATE_PERMISSIONS:
         if perm not in permissions:
-            r.fail(f"发布版缺少应用内更新要用的权限: {perm}（应在 app/src/release/AndroidManifest.xml 里）")
+            r.fail(
+                f"发布版缺少应用内更新要用的权限: {perm}"
+                "（INTERNET 在 capture/src/main/AndroidManifest.xml 里，REQUEST_INSTALL_PACKAGES 在 app/src/release/AndroidManifest.xml 里）"
+            )
 
 
 def find_aapt2(root: Path) -> Path | None:
@@ -601,9 +604,15 @@ def find_aapt2(root: Path) -> Path | None:
 
 
 def parse_xmltree_services(xmltree: str) -> list[tuple[str, bool]]:
+    """清单里的每个服务: (类名, 是否声明了前台服务类型)。
+
+    只认 service 元素自己的属性。它里面的子元素（intent-filter 的 action、meta-data）也有 name 属性，
+    那些不是服务的名字: 算进来的话，服务的名字会被最后一个子元素的 name 盖掉。
+    """
     services: list[tuple[str, bool]] = []
     current: list | None = None
     depth = -1
+    own = False  # 现在读到的属性是不是 service 元素自己的（还没进到它的子元素里）
     for line in xmltree.splitlines():
         indent = len(line) - len(line.lstrip())
         stripped = line.strip()
@@ -611,9 +620,10 @@ def parse_xmltree_services(xmltree: str) -> list[tuple[str, bool]]:
             if current is not None and indent <= depth:
                 services.append((current[0], current[1]))
                 current = None
+            own = False
             if stripped.startswith("E: service"):
-                current, depth = ["?", False], indent
-        elif current is not None and stripped.startswith("A: "):
+                current, depth, own = ["?", False], indent, True
+        elif current is not None and own and stripped.startswith("A: "):
             if ":name(" in stripped:
                 m = re.search(r'="([^"]*)"', stripped)
                 current[0] = m.group(1) if m else "?"
@@ -934,6 +944,28 @@ def selftest() -> int:
     good = parsed == [("a.b.S", True)]
     ok = ok and good
     print(f"  {'ok  ' if good else 'BAD '} T-MANIFEST: 能从清单里读出服务和前台服务类型: {parsed}")
+
+    # 服务里面的子元素也有 name 属性: 不能把它们当成服务的名字。
+    attr = "http://schemas.android.com/apk/res/android"
+    children = (
+        f'      E: intent-filter (line=3)\n        E: action (line=4)\n          A: {attr}:name(0x01010003)="android.net.VpnService" (Raw: "android.net.VpnService")\n'
+        f'      E: meta-data (line=5)\n        A: {attr}:name(0x01010003)="x.y.CaptureVpnService" (Raw: "x.y.CaptureVpnService")\n'
+    )
+    for label, name, want_services, want in [
+        ("带子元素的抓包服务: 名字是服务自己的", "a.b.CaptureVpnService", [("a.b.CaptureVpnService", True)], "PASS"),
+        ("别的前台服务不能靠子元素的名字混过去", "a.b.Other", [("a.b.Other", True)], "FAIL"),
+    ]:
+        xml = (
+            "E: manifest\n  E: application\n    E: service (line=1)\n"
+            f'      A: {attr}:name(0x01010003)="{name}" (Raw: "{name}")\n'
+            f"      A: {attr}:foregroundServiceType(0x01010599)=0x400\n" + children + "    E: activity (line=9)\n"
+        )
+        parsed = parse_xmltree_services(xml)
+        res = Result("T-MANIFEST")
+        judge_manifest([], parsed, allowed, res)
+        good = parsed == want_services and res.status == want
+        ok = ok and good
+        print(f"  {'ok  ' if good else 'BAD '} T-MANIFEST: {label}: {parsed}，{res.status}")
 
     for label, size, want in [("小 APK", 2 * 1024 * 1024, "PASS"), ("超过上限", MAX_APK_BYTES + 1, "FAIL")]:
         res = Result("T-SIZE")

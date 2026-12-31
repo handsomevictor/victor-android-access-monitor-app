@@ -353,8 +353,8 @@ class VpnProbeService : VpnService() {
         private const val FAKE_V6 = "2001:db8::7"
 
         /** 唯一真正往外连的主机。它在 App 的联网白名单里。 */
-        private const val TEST_HOST = "github.com"
-        private const val TEST_URL = "https://github.com/"
+        internal const val TEST_HOST = "github.com"
+        internal const val TEST_URL = "https://github.com/"
 
         private const val SHELL_PACKAGE = "com.android.shell"
         private const val SHELL_UID = 2000

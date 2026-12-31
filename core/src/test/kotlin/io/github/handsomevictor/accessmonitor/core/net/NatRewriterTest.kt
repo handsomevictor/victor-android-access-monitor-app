@@ -235,15 +235,23 @@ class NatRewriterTest {
 
     /**
      * 一条流后面的某个包: 内容借 [shape] 的，经过的时候用的代理端口是 [proxyPort]，
-     * 离记下这条流过了 [elapsed] 毫秒。[closed] 表示这之前会话已经被关闭。
+     * 离记下这条流过了 [elapsed] 毫秒。[answered] 表示这之前会话见过代理的回包，[closed] 表示这之前会话已经被关闭。
      */
-    private class Later(val shape: Packet, val proxyPort: Int, val closed: Boolean, val elapsed: Long)
+    private class Later(val shape: Packet, val proxyPort: Int, val answered: Boolean, val closed: Boolean, val elapsed: Long)
 
-    /** 经过的时间不超过会话还查得到的期限: 没关的是过期时间，关闭中的是停留时间。两头的边界都会取到。 */
+    /**
+     * 经过的时间不超过会话还查得到的期限: 关闭中的是停留时间，没关的里面见过回包的是过期时间、
+     * 没见过的是"没人应的连接"的过期时间。两头的边界都会取到。
+     */
     private val laterPackets: Arb<Later> = arbitrary {
+        val answered = Arb.boolean().bind()
         val closed = Arb.boolean().bind()
-        val limit = if (closed) NatTable.DEFAULT_CLOSE_LINGER_MS else NatTable.DEFAULT_IDLE_TIMEOUT_MS
-        Later(NetSamples.packet.bind(), NetSamples.port.bind(), closed, Arb.long(0L..limit).bind())
+        val limit = when {
+            closed -> NatTable.DEFAULT_CLOSE_LINGER_MS
+            answered -> NatTable.DEFAULT_IDLE_TIMEOUT_MS
+            else -> NatTable.DEFAULT_UNANSWERED_TIMEOUT_MS
+        }
+        Later(NetSamples.packet.bind(), NetSamples.port.bind(), answered, closed, Arb.long(0L..limit).bind())
     }
 
     @Test
@@ -258,7 +266,11 @@ class NatRewriterTest {
             val table = NatTable()
             val opening = first.toBytes()
             assertEquals(NatTable.Recorded.NEW, table.recordOutbound(opening, parse(opening), nowMs = 1000))
-            if (later.closed) assertTrue(table.close(remoteAddress.toByteArray(), appPort, nowMs = 1000))
+            if (later.answered) {
+                val answer = Packet(first.ip, reported(first.transport, proxyPort, appPort)).toBytes()
+                assertEquals(remotePort, table.lookupInbound(answer, parse(answer), nowMs = 1000))
+            }
+            if (later.closed) assertTrue(table.close(remoteAddress.toByteArray(), appPort, remotePort, nowMs = 1000))
             val now = 1000 + later.elapsed
 
             // 同一条流后面的一个包: 地址和端口一样，别的（标志、序号、负载）随便。

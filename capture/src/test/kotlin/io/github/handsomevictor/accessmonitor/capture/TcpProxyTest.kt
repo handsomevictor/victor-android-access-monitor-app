@@ -1,0 +1,371 @@
+package io.github.handsomevictor.accessmonitor.capture
+
+import io.github.handsomevictor.accessmonitor.core.net.FlowProtocol
+import io.github.handsomevictor.accessmonitor.core.net.HostSource
+import io.github.handsomevictor.accessmonitor.core.net.NatTable
+import io.github.handsomevictor.accessmonitor.core.net.Sniffed
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * 本机的 TCP 代理，在回环地址上用真的套接字测。
+ *
+ * 在手机上，应用的连接是被改写以后绕到代理来的，代理看到的对端是"远端的地址 + 应用的源端口"。
+ * 这里没有网卡和改写: 测试自己从回环地址连代理，所以"远端的地址"就是回环地址，
+ * 会话表里记的远端端口指向测试自己开的一个服务器。代理的逻辑走的是同一条路。
+ *
+ * 代理在这里只听回环地址（正式用的时候听所有地址）: 有的系统允许"听所有地址"的端口和别的程序"只听回环地址"的端口
+ * 是同一个号，这时连回环地址会连到别的程序那里去，测试就时好时坏。
+ */
+class TcpProxyTest {
+
+    private val loopback: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+    private val nat = NatTable()
+    private val protector = FakeProtector()
+    private val opened = CopyOnWriteArrayList<LiveFlow>()
+    private val recorder = FlowRecorder({ 0 }, { 0 }, DnsCache(), byteArrayOf(10, 0, 0, 2), null, { _, _, _, _ -> })
+    private val sink = FlowSink { protocol, remote, sourcePort, remotePort ->
+        recorder.opened(protocol, remote, sourcePort, remotePort).also { opened += it }
+    }
+    private val closeables = ArrayList<AutoCloseable>()
+    private val resetWhileConnecting = HashSet<Socket>()
+    private var proxy: TcpProxy? = null
+
+    @After
+    fun tearDown() {
+        proxy?.close()
+        for (each in closeables) {
+            try {
+                each.close()
+            } catch (_: Exception) {
+                // 已经关了。
+            }
+        }
+    }
+
+    private fun proxy(sessions: ProxySessions = NatSessions(nat), maxConnections: Int = TcpProxy.MAX_CONNECTIONS): TcpProxy =
+        TcpProxy(sessions, protector, sink, { 0 }, maxConnections, bindAddress = loopback).also {
+            proxy = it
+            it.start()
+        }
+
+    /** 开一个服务器，每条接进来的连接交给 [serve]。 */
+    private fun server(serve: (Socket) -> Unit): ServerSocket {
+        val server = ServerSocket(0, 50, loopback).also { closeables += it }
+        thread(isDaemon = true) {
+            try {
+                while (true) {
+                    val socket = server.accept()
+                    thread(isDaemon = true) { socket.use(serve) }
+                }
+            } catch (_: IOException) {
+                // 测试结束时关掉了。
+            }
+        }
+        return server
+    }
+
+    /** 原样送回的服务器: 对方说完了，它也说完。 */
+    private fun echoServer(): ServerSocket = server { socket ->
+        val buffer = ByteArray(8192)
+        val input = socket.getInputStream()
+        val output = socket.getOutputStream()
+        var count = input.read(buffer)
+        while (count >= 0) {
+            output.write(buffer, 0, count)
+            count = input.read(buffer)
+        }
+        socket.shutdownOutput()
+    }
+
+    /** 像应用那样连代理: 先在会话表里记一条"这个源端口要去 [remotePort]"，再连。 */
+    private fun connect(proxy: TcpProxy, remotePort: Int?, sessions: NatTable = nat): Socket {
+        val socket = Socket().also { closeables += it }
+        socket.bind(InetSocketAddress(loopback, 0))
+        if (remotePort != null) sessions.record(loopback.address, socket.localPort, remotePort, 0)
+        socket.soTimeout = 5_000
+        try {
+            socket.connect(InetSocketAddress(loopback, proxy.port), 5_000)
+        } catch (_: SocketException) {
+            // 代理复位得很快的时候，有的系统在 connect() 里就把复位报出来了。对测试来说和"连上以后马上被复位"是一回事。
+            resetWhileConnecting += socket
+        }
+        return socket
+    }
+
+    /** 读到对方结束为止。被复位时抛 [IOException]。 */
+    private fun Socket.readAll(): ByteArray = getInputStream().readBytes()
+
+    /**
+     * 等这条连接断开，中间没有收到任何数据: 被复位，或者对方结束。
+     * 收到了数据、或者等了很久还开着，都算失败（消息里写明是哪一种，和两头的端口）。
+     */
+    private fun Socket.assertEndedWithoutData() {
+        if (this in resetWhileConnecting) return
+        val outcome = try {
+            val read = getInputStream().read()
+            if (read < 0) null else "收到了数据（第一个字节是 $read）"
+        } catch (_: SocketTimeoutException) {
+            "等了 $soTimeout 毫秒还开着"
+        } catch (_: IOException) {
+            null
+        }
+        if (outcome != null) fail("连接应该断开，但是$outcome。本机端口 $localPort，对端端口 $port")
+    }
+
+    @Test
+    fun `正常的一条连接 - 两个方向的字节原样搬过去，数对了个数，正常结束`() {
+        val server = echoServer()
+        val proxy = proxy()
+        val client = connect(proxy, server.localPort)
+        val sent = ByteArray(200_000) { (it * 31).toByte() }
+        // 一边发一边收: 服务器是原样送回的，只发不收的话两头的缓冲都会塞满。
+        val received = arrayOfNulls<ByteArray>(1)
+        val reader = thread { received[0] = client.readAll() }
+        client.getOutputStream().write(sent)
+        client.shutdownOutput()
+        reader.join(10_000)
+        assertArrayEquals(sent, received[0])
+
+        await("连接收尾") { proxy.openConnections == 0 }
+        val flow = opened.single()
+        assertTrue(flow.closed)
+        assertEquals(1, protector.tcp)
+        // 会话标成了关闭中，没有删: 收尾的包还查得到。
+        assertEquals(server.localPort, nat.lookup(loopback.address, client.localPort, 0))
+        val row = recorder.collect(final = true).single()
+        assertEquals(FlowProtocol.TCP, row.protocol)
+        assertEquals(server.localPort, row.remotePort)
+        assertEquals(200_000L, row.bytesUp)
+        assertEquals(200_000L, row.bytesDown)
+        assertEquals(1L, row.count)
+        assertEquals(0L, proxy.rejected)
+    }
+
+    @Test
+    fun `应用发出的第一段里的域名 - 看得出来，转发不受影响`() {
+        val server = echoServer()
+        val proxy = proxy()
+        val client = connect(proxy, server.localPort)
+        val request = "GET / HTTP/1.1\r\nHost: Example.COM\r\nAccept: */*\r\n\r\n".toByteArray()
+        client.getOutputStream().write(request)
+        client.shutdownOutput()
+        assertArrayEquals(request, client.readAll())
+        await("连接收尾") { proxy.openConnections == 0 }
+        assertEquals(Sniffed.Found("example.com", HostSource.HTTP_HOST), opened.single().sniffed)
+    }
+
+    @Test
+    fun `半关闭 - 应用说完以后服务器还能接着发`() {
+        val gotAll = CountDownLatch(1)
+        val server = server { socket ->
+            // 读到应用说完，才开始回答。
+            val request = socket.getInputStream().readBytes()
+            gotAll.countDown()
+            socket.getOutputStream().write("got ${request.size}".toByteArray())
+            socket.shutdownOutput()
+        }
+        val proxy = proxy()
+        val client = connect(proxy, server.localPort)
+        client.getOutputStream().write(ByteArray(1234))
+        client.shutdownOutput()
+        assertTrue(gotAll.await(5, TimeUnit.SECONDS))
+        assertEquals("got 1234", String(client.readAll()))
+    }
+
+    @Test
+    fun `往外连不通 - 应用那一头被复位，会话关掉，这一次照样记下来`() {
+        // 开了又关的端口: 现在没有人听。
+        val dead = ServerSocket(0, 1, loopback).let { it.localPort.also { _ -> it.close() } }
+        val proxy = proxy()
+        val client = connect(proxy, dead)
+        client.assertEndedWithoutData()
+        await("连接收尾") { proxy.openConnections == 0 && opened.size == 1 && opened.single().closed }
+        val row = recorder.collect(final = true).single()
+        assertEquals(dead, row.remotePort)
+        assertEquals(1L, row.count)
+        assertEquals(0L, row.bytesUp)
+    }
+
+    @Test
+    fun `protect 失败 - 不往外连，应用那一头被复位`() {
+        val reached = CountDownLatch(1)
+        val server = server { reached.countDown() }
+        protector.allow = false
+        val proxy = proxy()
+        val client = connect(proxy, server.localPort)
+        client.assertEndedWithoutData()
+        await("连接收尾") { proxy.openConnections == 0 && opened.size == 1 }
+        assertEquals(1, protector.tcp)
+        // 服务器那边没有人来连过。
+        assertFalse(reached.await(300, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun `查不到会话的连接 - 马上复位，不往外连，不记`() {
+        val proxy = proxy()
+        val client = connect(proxy, remotePort = null)
+        client.assertEndedWithoutData()
+        await("拒绝计数") { proxy.rejected == 1L }
+        assertEquals(0, protector.tcp)
+        assertTrue(opened.isEmpty())
+        assertEquals(0, proxy.openConnections)
+    }
+
+    @Test
+    fun `超过上限的连接 - 马上复位并关掉它的会话，已有的不受影响`() {
+        val server = echoServer()
+        val proxy = proxy(maxConnections = 2)
+        val first = connect(proxy, server.localPort)
+        val second = connect(proxy, server.localPort)
+        await("两条都接上") { proxy.openConnections == 2 }
+        val third = connect(proxy, server.localPort)
+        third.assertEndedWithoutData()
+        await("拒绝计数") { proxy.rejected == 1L }
+        assertEquals(2, proxy.openConnections)
+        assertEquals(2, opened.size)
+        // 已有的照常能用。
+        for (socket in listOf(first, second)) {
+            socket.getOutputStream().write("ping".toByteArray())
+            socket.shutdownOutput()
+            assertEquals("ping", String(socket.readAll()))
+        }
+    }
+
+    @Test
+    fun `服务器那一头中途断了 - 应用那一头也断`() {
+        val server = server { socket ->
+            socket.getInputStream().read()
+            // 复位，不是正常结束。
+            socket.setSoLinger(true, 0)
+        }
+        val proxy = proxy()
+        val client = connect(proxy, server.localPort)
+        client.getOutputStream().write(1)
+        client.assertEndedWithoutData()
+        await("连接收尾") { proxy.openConnections == 0 }
+    }
+
+    @Test
+    fun `停下 - 所有的连接都断开，会话都关掉，可以重复停`() {
+        val server = echoServer()
+        val proxy = proxy()
+        val clients = List(3) { connect(proxy, server.localPort) }
+        await("都接上") { proxy.openConnections == 3 }
+        proxy.close()
+        proxy.close()
+        for (client in clients) client.assertEndedWithoutData()
+        assertEquals(0, proxy.openConnections)
+        assertTrue(opened.all { it.closed })
+        // 还没开始跑就停的也不出错。
+        TcpProxy(NatSessions(nat), protector, sink, { 0 }, bindAddress = loopback).close()
+    }
+
+    // ---------------------------------------------------------------- 关闭的顺序
+
+    /**
+     * 包在正式的会话表外面: 记下每一次关会话，以及那一刻代理往外连的那个套接字关了没有；
+     * 还可以把代理卡在"关会话"这一步上。
+     */
+    private class WatchedSessions(private val real: ProxySessions, private val upstreamClosed: () -> Boolean?) : ProxySessions {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val closes = CopyOnWriteArrayList<Triple<Int, Int, Boolean>>()
+
+        /** 每次关会话的那一刻，往外连的套接字是不是已经关了。 */
+        val socketClosedFirst = CopyOnWriteArrayList<Boolean?>()
+
+        override fun lookup(remote: ByteArray, sourcePort: Int, nowMs: Long): Int = real.lookup(remote, sourcePort, nowMs)
+
+        override fun close(remote: ByteArray, sourcePort: Int, remotePort: Int, nowMs: Long): Boolean {
+            socketClosedFirst += upstreamClosed()
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            return real.close(remote, sourcePort, remotePort, nowMs).also { closes += Triple(sourcePort, remotePort, it) }
+        }
+    }
+
+    private fun watched(gated: Boolean): WatchedSessions =
+        WatchedSessions(NatSessions(nat)) { protector.lastTcp?.isClosed }.also { if (!gated) it.release.countDown() }
+
+    @Test
+    fun `先关会话、再关套接字 - 正常结束的连接`() {
+        // 代理关一条连接的时候，先把会话标成关闭中。那一刻它自己的套接字必须还没关:
+        // 套接字一关，应用就可以用同一个源端口再连，那时会话表里看到的必须已经是"关闭中"。
+        val server = echoServer()
+        val sessions = watched(gated = false)
+        val proxy = proxy(sessions)
+        val client = connect(proxy, server.localPort)
+        client.getOutputStream().write("bye".toByteArray())
+        client.shutdownOutput()
+        assertEquals("bye", String(client.readAll()))
+        await("连接收尾") { proxy.openConnections == 0 && sessions.closes.size == 1 }
+        assertEquals(listOf<Boolean?>(false), sessions.socketClosedFirst.toList())
+        // 关会话时带着这条连接自己的远端端口。
+        assertEquals(listOf(Triple(client.localPort, server.localPort, true)), sessions.closes.toList())
+        // 关完以后套接字确实关了。
+        await("套接字关掉") { protector.lastTcp?.isClosed == true }
+    }
+
+    @Test
+    fun `先关会话、再关套接字 - 出错的连接`() {
+        // 服务器那一头复位: 代理要把两头都复位。顺序一样。
+        val server = server { socket ->
+            socket.getInputStream().read()
+            socket.setSoLinger(true, 0)
+        }
+        val sessions = watched(gated = false)
+        val proxy = proxy(sessions)
+        val client = connect(proxy, server.localPort)
+        client.getOutputStream().write(1)
+        client.assertEndedWithoutData()
+        await("连接收尾") { proxy.openConnections == 0 && sessions.closes.size == 1 }
+        assertEquals(listOf<Boolean?>(false), sessions.socketClosedFirst.toList())
+    }
+
+    @Test
+    fun `先关会话、再关套接字 - 停下代理时关掉的连接`() {
+        val server = echoServer()
+        val sessions = watched(gated = false)
+        val proxy = proxy(sessions)
+        connect(proxy, server.localPort)
+        await("接上") { proxy.openConnections == 1 }
+        proxy.close()
+        assertEquals(listOf<Boolean?>(false), sessions.socketClosedFirst.toList())
+        assertEquals(1, sessions.closes.size)
+    }
+
+    @Test
+    fun `关会话带着远端端口 - 会话已经换成别的连接时不会关错`() {
+        // 这条连接要关的时候，同一个源端口的会话已经换成了另一条连接的（去另一个端口）。
+        val dead = ServerSocket(0, 1, loopback).let { it.localPort.also { _ -> it.close() } }
+        val sessions = watched(gated = true)
+        val proxy = proxy(sessions)
+        val client = connect(proxy, dead)
+        assertTrue(sessions.entered.await(5, TimeUnit.SECONDS))
+        val other = if (dead == 9) 10 else 9
+        assertTrue(nat.remove(loopback.address, client.localPort))
+        assertEquals(NatTable.Recorded.NEW, nat.record(loopback.address, client.localPort, other, 0))
+        sessions.release.countDown()
+        await("连接收尾") { proxy.openConnections == 0 && sessions.closes.size == 1 }
+        // 没关成，新的会话还是开着的: 过了"关闭中"保留的时间它还在。
+        assertEquals(listOf(Triple(client.localPort, dead, false)), sessions.closes.toList())
+        assertEquals(other, nat.lookup(loopback.address, client.localPort, NatTable.DEFAULT_CLOSE_LINGER_MS + 1))
+    }
+}

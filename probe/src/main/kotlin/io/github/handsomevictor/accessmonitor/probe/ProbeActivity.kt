@@ -36,6 +36,8 @@ import kotlinx.coroutines.withContext
  * - 只读探针: `am start -n <包名>/.ProbeActivity --ez autorun true --es label <名字>`
  * - VPN 探针: `am start -n <包名>/.ProbeActivity --es vpn <模式> --es dns <none|system> --es label <名字> --ei hold <秒>`
  *   模式见 [VpnProbeConfig]。按钮运行的是"只有探针自己的流量进 VPN"的那一种。
+ * - 只当客户端: `am start -n <包名>/.ProbeActivity --ez client true --es label <名字>`
+ *   不建 VPN，只解析一次测试主机的域名、对它发一个 HTTPS 的 HEAD（见 [ClientProbe]）。
  */
 class ProbeActivity : ComponentActivity() {
 
@@ -100,6 +102,8 @@ class ProbeActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             if (vpnMode != null) {
                 runVpnProbe(VpnProbeConfig.of(vpnMode, vpnDns, label, intent.getIntExtra(VpnProbeConfig.EXTRA_HOLD, 0)))
+            } else if (intent.getBooleanExtra(EXTRA_CLIENT, false)) {
+                runClient(label)
             } else if (intent.getBooleanExtra(EXTRA_AUTORUN, false)) {
                 runProbes(label)
             }
@@ -120,6 +124,22 @@ class ProbeActivity : ComponentActivity() {
         } else {
             pendingVpn = config
             vpnConsent.launch(consent)
+        }
+    }
+
+    /** 只当客户端: 解析一次域名、发一个 HEAD。联网放到后台线程。 */
+    private fun runClient(label: String) {
+        if (running) return
+        running = true
+        lifecycleScope.launch {
+            output = withContext(Dispatchers.IO) {
+                try {
+                    ClientProbe.run(applicationContext, label)
+                } catch (e: Exception) {
+                    "${e.javaClass.name}: ${e.message}"
+                }
+            }
+            running = false
         }
     }
 
@@ -147,6 +167,7 @@ class ProbeActivity : ComponentActivity() {
 
     private companion object {
         const val EXTRA_AUTORUN = "autorun"
+        const val EXTRA_CLIENT = "client"
         const val EXTRA_LABEL = "label"
         const val DEFAULT_LABEL = "manual"
         const val MAX_LABEL_LENGTH = 48

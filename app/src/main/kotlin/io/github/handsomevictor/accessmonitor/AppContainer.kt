@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.database.SQLException
 import android.os.Build
 import coil3.ImageLoader
+import io.github.handsomevictor.accessmonitor.capture.CaptureSessions
+import io.github.handsomevictor.accessmonitor.capture.RepositoryCaptureStore
 import io.github.handsomevictor.accessmonitor.core.update.UpdateClient
 import io.github.handsomevictor.accessmonitor.core.update.UpdateDownloader
 import io.github.handsomevictor.accessmonitor.core.update.UpdateSource
@@ -87,6 +89,24 @@ class AppContainer(context: Context) {
 
     /** 抓包记录的读写（会话和连接记录）。 */
     val captures: CaptureRepository by lazy { CaptureRepository(database) }
+
+    /** 抓包的服务开始、结束会话和写记录用的那一个。和下面的"给上一次收尾"共用一把锁，所以整个 App 只能有一个。 */
+    val captureSessions: CaptureSessions by lazy { CaptureSessions(RepositoryCaptureStore(captures)) }
+
+    /**
+     * 上一次抓包进行到一半时进程被结束掉的话，库里那次会话没有结束时间: 在这里补上。App 启动时调一次。
+     *
+     * 进程刚启动时一定没有抓包在跑；这之后才开始的抓包不会被它收尾掉（见 [CaptureSessions]）。在后台线程做。
+     */
+    fun closeUnfinishedCaptures() {
+        val _ = appScope.launch(Dispatchers.IO) {
+            try {
+                val _ = captureSessions.closeLeftovers()
+            } catch (_: SQLException) {
+                // 补不上（比如空间满了）: 下次启动再试。界面上这一次显示成"没有正常结束"。
+            }
+        }
+    }
 
     /** 跟着整个 App 走的协程范围。只给界面触发的刷新用: 页面关了，已经开始的刷新照常跑完。 */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -218,7 +238,7 @@ class AppContainer(context: Context) {
 
     private val apkInspector by lazy { ApkInspector(appContext) }
 
-    /** App 里唯一会联网的东西。只有 [updates] 用它。 */
+    /** 本应用自己发起连接的唯一出口。只有 [updates] 用它。（抓包转发的是别的应用的连接，不经过这里。） */
     private val transport by lazy { UrlConnectionTransport() }
 
     /** 下载的安装包放在缓存目录下的这个子目录里。用完就删。 */
@@ -237,7 +257,7 @@ class AppContainer(context: Context) {
         }
     }
 
-    /** 更新的流程。调试版和性能基准用的版本（包名带后缀）没有这个功能: 它们永远不联网。 */
+    /** 更新的流程。调试版和性能基准用的版本（包名带后缀）没有这个功能: 它们自己不发起任何连接。 */
     val updates: UpdateController by lazy {
         UpdateController(
             scope = appScope,

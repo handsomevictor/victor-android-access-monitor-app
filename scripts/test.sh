@@ -4,7 +4,7 @@
 #   scripts/test.sh quick       约 2 分钟。日常提交前跑。不需要手机。只跑 :core 和最近改动过的模块的测试。
 #   scripts/test.sh quick all   同上，但跑每个模块的测试。GitHub Actions 的 ci.yml 用（那里看不出"最近改动过哪些模块"）。
 #   scripts/test.sh extensive   约 15 分钟。全部电脑上的测试。发布前由 CI 跑，也可以在本地跑。
-#   scripts/test.sh emulator    约 10 分钟。在仓库内的模拟器上跑。不需要手机。
+#   scripts/test.sh emulator    约 10 分钟。在仓库内的模拟器上跑。不需要手机。抓包的端到端检查要电脑能连上 github.com。
 #   scripts/test.sh device      需要手机连 USB。开始前先告诉用户。
 #
 # 结束时打印一行汇总和 USB 状态。退出码 0 = 全部通过。
@@ -93,6 +93,7 @@ tier_quick() {
   step "静态检查（只看源码的四项）" "$STATIC" fast
   step "隐私检查的自测" "$AM_ROOT/scripts/check-no-private-data.sh" --selftest
   step "冒烟判定的自测" python3 "$AM_ROOT/scripts/smoke.py" selftest
+  step "抓包端到端判定的自测" python3 "$AM_ROOT/scripts/capture_check.py" selftest
   step "稳定性检查的自测" python3 "$AM_ROOT/scripts/compose_stability.py" selftest
   step "版本号和更新日志检查的自测" python3 "$AM_ROOT/scripts/release_meta.py" selftest
   step "版本号和更新日志" python3 "$AM_ROOT/scripts/release_meta.py" check
@@ -153,6 +154,7 @@ tier_emulator() {
     step "在模拟器上装调试版并跑仪器测试" "$AM_ROOT/scripts/instrument" emulator
     step "签名密钥轮换检查（RS-01 到 RS-03）" "$AM_ROOT/scripts/signer-rotation-check"
     step "数据源冒烟测试和耗电静态检查（BT-01 到 BT-05）" "$AM_ROOT/scripts/smoke" emulator
+    step "抓包的端到端检查（CC-01 到 CC-13）" "$AM_ROOT/scripts/capture-check" emulator
   fi
   step "关闭模拟器" "$AM_ROOT/scripts/emu" stop
 }
