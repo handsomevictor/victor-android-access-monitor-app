@@ -196,6 +196,59 @@ class FlowMergeTest {
         sample(up = 0, down = 0, first = 5, last = 5, uid = -1, packageName = null, connections = 0)
     }
 
+    private fun row(
+        host: String? = "example.com",
+        source: HostSource = if (host == null) HostSource.NONE else HostSource.SNI,
+        up: Long = 100,
+        down: Long = 1000,
+        first: Long = 1_000,
+        last: Long = 2_000,
+        count: Long = 1,
+    ) = MergedFlow(10123, "com.example.app", FlowProtocol.TCP, ip("192.0.2.10"), 443, host, source, up, down, first, last, count)
+
+    @Test
+    fun `合并以后的一行内容不合理 - 构造时就拒绝`() {
+        assertThrows(IllegalArgumentException::class.java) { row(host = null, source = HostSource.SNI) }
+        assertThrows(IllegalArgumentException::class.java) { row(host = "example.com", source = HostSource.NONE) }
+        assertThrows(IllegalArgumentException::class.java) { row(up = -1) }
+        assertThrows(IllegalArgumentException::class.java) { row(down = -1) }
+        assertThrows(IllegalArgumentException::class.java) { row(count = -1) }
+        assertThrows(IllegalArgumentException::class.java) { row(first = 2_000, last = 1_999) }
+        row(host = null, up = 0, down = 0, first = 5, last = 5, count = 0)
+    }
+
+    @Test
+    fun `同一行的两份合成一份 - 数量相加到上限为止，时间取最早和最晚，来源取更直接的`() {
+        val combined = FlowMerge.combine(
+            row(source = HostSource.DNS, up = 1, down = 2, first = 300, last = 400, count = 2),
+            row(source = HostSource.SNI, up = 10, down = 20, first = 100, last = 350, count = 3),
+        )
+        assertEquals(row(source = HostSource.SNI, up = 11, down = 22, first = 100, last = 400, count = 5), combined)
+
+        val full = FlowMerge.combine(
+            row(up = Long.MAX_VALUE - 1, down = Long.MAX_VALUE, count = Long.MAX_VALUE),
+            row(up = 5, down = 5, count = 5),
+        )
+        assertEquals(Long.MAX_VALUE, full.bytesUp)
+        assertEquals(Long.MAX_VALUE, full.bytesDown)
+        assertEquals(Long.MAX_VALUE, full.count)
+    }
+
+    @Test
+    fun `合并过的行再合并 - 键一样的合成一行，别的不动`() {
+        val rows = FlowMerge.mergeRows(
+            listOf(
+                row(host = "b.example.com", first = 500, last = 600),
+                row(host = "a.example.com", first = 300, last = 400, count = 2),
+                row(host = "a.example.com", first = 100, last = 200, count = 3),
+                row(host = null, first = 700, last = 800),
+            ),
+        )
+        assertEquals(listOf("a.example.com", "b.example.com", null), rows.map { it.host })
+        assertEquals(row(host = "a.example.com", up = 200, down = 2000, first = 100, last = 400, count = 5), rows.first())
+        assertTrue(FlowMerge.mergeRows(emptyList()).isEmpty())
+    }
+
     // ---------------------------------------------------------------- 性质
 
     /** 从很少的几种 App、目的、域名里挑，这样随机出来的连接经常落在同一行。 */
@@ -259,6 +312,25 @@ class FlowMergeTest {
                 )
             }
             assertEquals(expected, FlowMerge.merge(head + samples.drop(cut)))
+        }
+    }
+
+    @Test
+    fun `分几批合并再把结果合起来 - 和一次合并全部一样，不管怎么分批、批里重不重复`() {
+        PropTest.forAll(Arb.list(anySample, 0..40), Arb.list(Arb.int(0..40), 0..5)) { samples, cuts ->
+            val expected = FlowMerge.merge(samples)
+            // 在 cuts 给的位置切成几批（可以有空的批）。
+            val bounds = (cuts.map { minOf(it, samples.size) } + listOf(0, samples.size)).sorted()
+            val batches = bounds.zipWithNext { from, to -> samples.subList(from, to) }
+            assertEquals(expected, FlowMerge.mergeRows(batches.flatMap { FlowMerge.merge(it) }))
+
+            // 一行一行加上去（数据库里已有的那一行加上新的一批）也一样。
+            var rows = emptyList<MergedFlow>()
+            for (batch in batches) rows = FlowMerge.mergeRows(rows + FlowMerge.merge(batch))
+            assertEquals(expected, rows)
+
+            // 已经合并好的再合并一次不变。
+            assertEquals(expected, FlowMerge.mergeRows(expected))
         }
     }
 }

@@ -180,3 +180,52 @@ data class ReadStateEntity(
     @ColumnInfo(name = "reason") val reason: String?,
     val detail: String?,
 )
+
+/** 一次抓包（会话）。 */
+@Entity(tableName = "capture_session", indices = [Index(value = ["startedAt"])])
+data class CaptureSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val startedAt: Long,
+    /** 什么时候结束的。还没结束时是 NULL。 */
+    val endedAt: Long?,
+    /** 抓哪些 App: `CaptureScope.encode` 的写法（全部是 `*`，选中的是用逗号连起来的包名）。 */
+    val scope: String,
+)
+
+/**
+ * 一次抓包里的一行连接记录: 同一个 App、同一个目的、同一个域名的全部连接合成一行（规则见 `FlowMerge`）。
+ * 只有"谁连了哪里、多少字节、什么时候"，没有任何负载内容。
+ *
+ * [packageName] 和 [host] 是合并条件的一部分，不知道时存空字符串，不存 NULL:
+ * 唯一索引里 NULL 和 NULL 不算相等，存 NULL 的话"同一行只有一条"就守不住了。
+ */
+@Entity(
+    tableName = "capture_flow",
+    indices = [
+        Index(value = ["sessionId", "uid", "packageName", "proto", "dstIp", "dstPort", "host"], unique = true),
+        Index(value = ["packageName", "lastSeen"]),
+    ],
+)
+data class CaptureFlowEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sessionId: Long,
+    /** 所属 App 的 UID。查不到是 -1。 */
+    val uid: Int,
+    /** 所属 App 的包名。不知道是空字符串。 */
+    val packageName: String,
+    /** `FlowProtocol` 的名字。 */
+    val proto: String,
+    /** 目的地址的文字写法（`IpAddress.toString`，同一个地址只有一种写法）。 */
+    val dstIp: String,
+    val dstPort: Int,
+    /** 域名。只有 IP、不知道域名时是空字符串。 */
+    val host: String,
+    /** `HostSource` 的名字。没有域名时是 `NONE`。 */
+    val hostSource: String,
+    val bytesUp: Long,
+    val bytesDown: Long,
+    val firstSeen: Long,
+    val lastSeen: Long,
+    /** 一共几条连接。 */
+    val count: Long,
+)

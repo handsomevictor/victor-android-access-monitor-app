@@ -46,7 +46,7 @@ data class ExportSummary(
  *   "formatVersion": 1,
  *   "exportedAt": <毫秒>,
  *   "appVersion": "...",
- *   "databaseVersion": 1,
+ *   "databaseVersion": <数据库的版本>,
  *   "rowCounts": { "<表名>": <行数>, ... },
  *   "settings": { ... },
  *   "tables": { "<表名>": [ { "<列名>": <值>, ... }, ... ], ... }
@@ -192,6 +192,13 @@ class DataExporter(
             ),
             table("trust", "packageName" to TEXT, "ruleId" to TEXT, "createdAt" to INT),
             table("read_state", "source" to TEXT, "lastAttempt" to INT, "lastOk" to INT, "okSince" to INT, "reason" to TEXT, "detail" to TEXT),
+            table("capture_session", "id" to INT, "startedAt" to INT, "endedAt" to INT, "scope" to TEXT),
+            table(
+                "capture_flow",
+                "id" to INT, "sessionId" to INT, "uid" to INT, "packageName" to TEXT, "proto" to TEXT, "dstIp" to TEXT, "dstPort" to INT,
+                "host" to TEXT, "hostSource" to TEXT, "bytesUp" to INT, "bytesDown" to INT, "firstSeen" to INT, "lastSeen" to INT,
+                "count" to INT,
+            ),
         )
     }
 }

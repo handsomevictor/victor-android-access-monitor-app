@@ -38,7 +38,12 @@ data class FlowSample(
     }
 }
 
-/** 合并以后的一行: 同一个 App、同一个目的、同一个域名的全部连接。 */
+/**
+ * 合并以后的一行: 同一个 App、同一个目的、同一个域名的全部连接。
+ *
+ * 和 [FlowSample] 守同样的规矩: 没有域名时来源是 [HostSource.NONE]，反过来也一样；数量不是负数；开始不晚于结束。
+ * 存进数据库和从数据库读出来的都是这种行，所以构造时就查，不合规矩的行进不了库。
+ */
 data class MergedFlow(
     val uid: Int,
     val packageName: String?,
@@ -54,7 +59,13 @@ data class MergedFlow(
 
     /** 一共几条连接。 */
     val count: Long,
-)
+) {
+    init {
+        require((host == null) == (hostSource == HostSource.NONE)) { "没有域名时来源必须是 NONE，有域名时不能是 NONE" }
+        require(bytesUp >= 0 && bytesDown >= 0 && count >= 0) { "字节数和次数不能是负数" }
+        require(firstSeen <= lastSeen) { "开始时间不能晚于结束时间" }
+    }
+}
 
 /**
  * 把一次抓包里的连接合并成行。
@@ -111,13 +122,43 @@ object FlowMerge {
         }
         return row.copy(
             hostSource = stronger(row.hostSource, sample.hostSource),
-            bytesUp = plus(row.bytesUp, sample.bytesUp),
-            bytesDown = plus(row.bytesDown, sample.bytesDown),
+            bytesUp = saturatingPlus(row.bytesUp, sample.bytesUp),
+            bytesDown = saturatingPlus(row.bytesDown, sample.bytesDown),
             firstSeen = minOf(row.firstSeen, sample.firstSeen),
             lastSeen = maxOf(row.lastSeen, sample.lastSeen),
-            count = plus(row.count, sample.connections.toLong()),
+            count = saturatingPlus(row.count, sample.connections.toLong()),
         )
     }
+
+    /**
+     * 把已经合并过的行再合并一次: 键一样的合成一行，规则和 [merge] 一样，排序也一样。
+     *
+     * 分几批合并、再把各批的结果合起来，和一次合并全部是同一个结果:
+     * `mergeRows(merge(a) + merge(b)) == merge(a + b)`。分批写进数据库靠的就是这一条。
+     */
+    fun mergeRows(rows: Collection<MergedFlow>): List<MergedFlow> {
+        val merged = HashMap<Key, MergedFlow>()
+        for (row in rows) {
+            val key = Key(row.uid, row.packageName, row.protocol, row.remoteAddress, row.remotePort, row.host)
+            val existing = merged[key]
+            merged[key] = if (existing == null) row else combine(existing, row)
+        }
+        return merged.values.sortedWith(ORDER)
+    }
+
+    /**
+     * 把同一行的两份合成一份: 字节数和次数相加（加到上限为止），时间取最早和最晚，来源取更直接的。
+     * 调用方保证两者的键一样（合并条件见 [FlowMerge]）；这里不检查，键按 [row] 的走。
+     * 把新的一批加到数据库里已有的那一行上时用。
+     */
+    fun combine(row: MergedFlow, other: MergedFlow): MergedFlow = row.copy(
+        hostSource = stronger(row.hostSource, other.hostSource),
+        bytesUp = saturatingPlus(row.bytesUp, other.bytesUp),
+        bytesDown = saturatingPlus(row.bytesDown, other.bytesDown),
+        firstSeen = minOf(row.firstSeen, other.firstSeen),
+        lastSeen = maxOf(row.lastSeen, other.lastSeen),
+        count = saturatingPlus(row.count, other.count),
+    )
 
     /** 两个来源里更直接的那个: SNI、HTTP 的 Host、DNS、没有。 */
     fun stronger(a: HostSource, b: HostSource): HostSource = if (rank(a) <= rank(b)) a else b
@@ -129,17 +170,18 @@ object FlowMerge {
         HostSource.NONE -> 3
     }
 
-    /** 两个非负数相加，超过 Long 的上限时停在上限。 */
-    private fun plus(a: Long, b: Long): Long {
-        val sum = a + b
-        return if (sum < 0) Long.MAX_VALUE else sum
-    }
-
-    private val ORDER: Comparator<MergedFlow> = compareBy<MergedFlow> { it.firstSeen }
+    /** [merge] 给出的行的顺序: 最早出现的时间，然后 UID、包名、协议、地址、端口、域名。键不同的两行不会排成一样。 */
+    val ORDER: Comparator<MergedFlow> = compareBy<MergedFlow> { it.firstSeen }
         .thenBy { it.uid }
         .thenBy(nullsFirst<String>()) { it.packageName }
         .thenBy { it.protocol }
         .thenBy { it.remoteAddress.toString() }
         .thenBy { it.remotePort }
         .thenBy(nullsFirst<String>()) { it.host }
+}
+
+/** 两个非负数相加，超过 Long 的上限时停在上限。 */
+internal fun saturatingPlus(a: Long, b: Long): Long {
+    val sum = a + b
+    return if (sum < 0) Long.MAX_VALUE else sum
 }

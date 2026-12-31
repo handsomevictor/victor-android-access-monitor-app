@@ -17,6 +17,8 @@ import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets.DAY
 import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets.HOUR
+import io.github.handsomevictor.accessmonitor.data.db.CaptureFlowEntity
+import io.github.handsomevictor.accessmonitor.data.db.CaptureSessionEntity
 import io.github.handsomevictor.accessmonitor.data.db.MonitorDatabase
 import io.github.handsomevictor.accessmonitor.data.db.TrustEntity
 import io.github.handsomevictor.accessmonitor.data.gateway.FakeAppOpsGateway
@@ -102,7 +104,7 @@ class LocalDataTest {
 
     private fun rowsInAllTables(): Int = DataExporter.TABLES.sumOf { countOf(it.name) }
 
-    /** 攒一些数据: 两个应用、一次变化、一条提示、一个信任标记、一条"通知过"。 */
+    /** 攒一些数据: 两个应用、一次变化、一条提示、一个信任标记、一条"通知过"、一次抓包和它的一行连接记录。 */
     private fun seed(pipeline: RefreshPipeline) {
         packages.result = Reading.Ok(listOf(app(a, mapOf(camera to false))))
         refresh(pipeline)
@@ -111,8 +113,18 @@ class LocalDataTest {
         refresh(pipeline)
         db.feedDao().insertTrust(TrustEntity(a, "R05", now))
         runBlocking { notices.setNotified(setOf("R19|1|$a")) }
+        val session = db.captureDao().insertSession(CaptureSessionEntity(startedAt = now, endedAt = null, scope = "*"))
+        db.captureDao().insertFlows(
+            listOf(
+                CaptureFlowEntity(
+                    sessionId = session, uid = 10_097, packageName = a, proto = "TCP", dstIp = "192.0.2.10", dstPort = 443,
+                    host = "example.com", hostSource = "SNI", bytesUp = 1, bytesDown = 2, firstSeen = now, lastSeen = now, count = 1,
+                ),
+            ),
+        )
         check(changes().any { it is ChangeEvent.Installed })
         check(db.feedDao().findings().isNotEmpty())
+        check(countOf("capture_session") == 1 && countOf("capture_flow") == 1)
     }
 
     // ---------------------------------------------------------------- 清除
@@ -128,6 +140,7 @@ class LocalDataTest {
         assertNull(db.feedDao().latestSnapshot())
         assertEquals(emptySet<String>(), notices.notified())
         assertEquals(1, alsoCleared)
+        assertEquals("抓包的会话也没有了，包括还没结束的那个", 0, db.captureDao().unfinishedSessions().size)
 
         // 空的时候再清一次也没事。
         local(pipeline).clear()

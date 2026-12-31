@@ -31,6 +31,7 @@ import io.github.handsomevictor.accessmonitor.data.notify.NotifyingSnapshot
 import io.github.handsomevictor.accessmonitor.data.notify.SnapshotNoticePlanner
 import io.github.handsomevictor.accessmonitor.data.refresh.RefreshPipeline
 import io.github.handsomevictor.accessmonitor.data.refresh.RetentionCleaner
+import io.github.handsomevictor.accessmonitor.data.repo.CaptureRepository
 import io.github.handsomevictor.accessmonitor.data.repo.MonitorRepository
 import io.github.handsomevictor.accessmonitor.data.settings.DataStoreSettings
 import io.github.handsomevictor.accessmonitor.data.settings.SettingsStore
@@ -83,6 +84,9 @@ class AppContainer(context: Context) {
     val pipeline: RefreshPipeline by lazy { RefreshPipeline(database, packages, special, appOps, net, usage) }
 
     val repository: MonitorRepository by lazy { MonitorRepository(database, pipeline, SystemComponentGateway(appContext)) }
+
+    /** 抓包记录的读写（会话和连接记录）。 */
+    val captures: CaptureRepository by lazy { CaptureRepository(database) }
 
     /** 跟着整个 App 走的协程范围。只给界面触发的刷新用: 页面关了，已经开始的刷新照常跑完。 */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

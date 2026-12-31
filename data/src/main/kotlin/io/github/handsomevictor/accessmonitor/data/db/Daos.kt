@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -265,4 +266,61 @@ interface FeedDao {
     /** App 被卸载时清掉它的信任标记: 以后同名的包再装上，不该自动被信任。 */
     @Query("DELETE FROM trust WHERE packageName = :packageName")
     fun deleteTrustsOf(packageName: String): Int
+}
+
+/** 抓包的会话和连接记录。 */
+@Dao
+interface CaptureDao {
+
+    @Insert
+    fun insertSession(session: CaptureSessionEntity): Long
+
+    @Query("SELECT * FROM capture_session WHERE id = :id")
+    fun session(id: Long): CaptureSessionEntity?
+
+    @Query("SELECT * FROM capture_session WHERE id = :id")
+    fun observeSession(id: Long): Flow<CaptureSessionEntity?>
+
+    /** 全部会话，新的在前。 */
+    @Query("SELECT * FROM capture_session ORDER BY startedAt DESC, id DESC")
+    fun observeSessions(): Flow<List<CaptureSessionEntity>>
+
+    /** 没有结束时间的会话。 */
+    @Query("SELECT * FROM capture_session WHERE endedAt IS NULL ORDER BY id")
+    fun unfinishedSessions(): List<CaptureSessionEntity>
+
+    /** 写上结束时间。已经结束的不改（保留原来的结束时间）。返回改了几行。 */
+    @Query("UPDATE capture_session SET endedAt = :time WHERE id = :id AND endedAt IS NULL")
+    fun endSession(id: Long, time: Long): Int
+
+    @Query("DELETE FROM capture_session WHERE id = :id")
+    fun deleteSession(id: Long): Int
+
+    /** 按合并条件找一行。走唯一索引，最多一行。 */
+    @Query(
+        "SELECT * FROM capture_flow WHERE sessionId = :sessionId AND uid = :uid AND packageName = :packageName " +
+            "AND proto = :proto AND dstIp = :dstIp AND dstPort = :dstPort AND host = :host",
+    )
+    fun flow(sessionId: Long, uid: Int, packageName: String, proto: String, dstIp: String, dstPort: Int, host: String): CaptureFlowEntity?
+
+    @Insert
+    fun insertFlows(rows: List<CaptureFlowEntity>)
+
+    @Update
+    fun updateFlows(rows: List<CaptureFlowEntity>)
+
+    /** 一次会话的连接记录，先出现的在前。 */
+    @Query("SELECT * FROM capture_flow WHERE sessionId = :sessionId ORDER BY firstSeen, id")
+    fun observeFlowsOf(sessionId: Long): Flow<List<CaptureFlowEntity>>
+
+    /** 一个 App 在所有会话里的连接记录，最近连过的在前。 */
+    @Query("SELECT * FROM capture_flow WHERE packageName = :packageName ORDER BY lastSeen DESC, id DESC")
+    fun observeFlowsOfPackage(packageName: String): Flow<List<CaptureFlowEntity>>
+
+    /** 一次会话里最晚的一条记录的时间。一行都没有时是 null。 */
+    @Query("SELECT MAX(lastSeen) FROM capture_flow WHERE sessionId = :sessionId")
+    fun lastFlowTime(sessionId: Long): Long?
+
+    @Query("DELETE FROM capture_flow WHERE sessionId = :sessionId")
+    fun deleteFlowsOf(sessionId: Long): Int
 }

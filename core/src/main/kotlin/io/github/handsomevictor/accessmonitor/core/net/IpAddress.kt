@@ -87,5 +87,79 @@ class IpAddress private constructor(private val bytes: ByteArray) {
             if (!inRange(bytes, offset, length)) return null
             return IpAddress(bytes.copyOfRange(offset, offset + length))
         }
+
+        /**
+         * 读文字写法的地址。[toString] 写出来的都读得回来（连接记录存进数据库的就是那种写法）。
+         * 读不懂的返回 null，不抛异常；只看字符，不查 DNS。
+         *
+         * - IPv4: 四段十进制，每段 0 到 255，不能有多余的前导 0。
+         * - IPv6: 十六进制的组（大小写都行，每组 1 到 4 位），最多一处 `::`。
+         *   不认末尾带 IPv4 的写法、带 `%` 的范围和方括号: [toString] 不会写出这些。
+         */
+        fun parse(text: String): IpAddress? = if (text.indexOf(':') >= 0) parseIpv6(text) else parseIpv4(text)
+
+        private fun parseIpv4(text: String): IpAddress? {
+            if (text.length > IPV4_MAX_TEXT) return null
+            val bytes = ByteArray(IPV4_LENGTH)
+            var index = 0
+            // 当前这一段的值。-1: 这一段还没有数字。
+            var value = -1
+            for (c in text) {
+                if (c == '.') {
+                    if (value < 0 || index == IPV4_LENGTH - 1) return null
+                    bytes[index++] = value.toByte()
+                    value = -1
+                } else {
+                    if (c !in '0'..'9') return null
+                    // 已经是 0 了后面还有数字: 多余的前导 0。
+                    if (value == 0) return null
+                    value = (if (value < 0) 0 else value * 10) + (c - '0')
+                    if (value > 0xFF) return null
+                }
+            }
+            if (value < 0 || index != IPV4_LENGTH - 1) return null
+            bytes[index] = value.toByte()
+            return IpAddress(bytes)
+        }
+
+        private fun parseIpv6(text: String): IpAddress? {
+            if (text.length > IPV6_MAX_TEXT) return null
+            val gap = text.indexOf("::")
+            // 第二处 `::`（三个冒号连着也算）。
+            if (gap >= 0 && text.indexOf("::", gap + 1) >= 0) return null
+            val head = groups(if (gap < 0) text else text.substring(0, gap)) ?: return null
+            val tail = if (gap < 0) IntArray(0) else groups(text.substring(gap + 2)) ?: return null
+            val written = head.size + tail.size
+            // 没有 `::` 时必须正好 8 组；有的话它至少顶一组。
+            if (if (gap < 0) written != IPV6_GROUPS else written >= IPV6_GROUPS) return null
+            val bytes = ByteArray(IPV6_LENGTH)
+            for (i in head.indices) putU16(bytes, i * 2, head[i])
+            for (i in tail.indices) putU16(bytes, (IPV6_GROUPS - tail.size + i) * 2, tail[i])
+            return IpAddress(bytes)
+        }
+
+        /** 用冒号隔开的几组十六进制数。空的文字是 0 组；有一组读不懂就是 null。 */
+        private fun groups(text: String): IntArray? {
+            if (text.isEmpty()) return IntArray(0)
+            val parts = text.split(':')
+            val values = IntArray(parts.size)
+            for (i in parts.indices) {
+                val part = parts[i]
+                if (part.isEmpty() || part.length > IPV6_GROUP_DIGITS) return null
+                var value = 0
+                for (c in part) {
+                    val digit = Character.digit(c, 16)
+                    // 只认 ASCII 的十六进制数字: Character.digit 也认全角数字。
+                    if (digit < 0 || c.code > 0x7F) return null
+                    value = (value shl 4) or digit
+                }
+                values[i] = value
+            }
+            return values
+        }
+
+        private const val IPV4_MAX_TEXT = 15
+        private const val IPV6_MAX_TEXT = 39
+        private const val IPV6_GROUP_DIGITS = 4
     }
 }

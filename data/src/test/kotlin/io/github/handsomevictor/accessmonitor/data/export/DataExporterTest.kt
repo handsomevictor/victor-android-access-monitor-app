@@ -9,6 +9,8 @@ import io.github.handsomevictor.accessmonitor.core.json.JsonValue
 import io.github.handsomevictor.accessmonitor.core.notify.NoticeKind
 import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import io.github.handsomevictor.accessmonitor.data.db.AppEntity
+import io.github.handsomevictor.accessmonitor.data.db.CaptureFlowEntity
+import io.github.handsomevictor.accessmonitor.data.db.CaptureSessionEntity
 import io.github.handsomevictor.accessmonitor.data.db.ChangeEventEntity
 import io.github.handsomevictor.accessmonitor.data.db.FindingEntity
 import io.github.handsomevictor.accessmonitor.data.db.MonitorDatabase
@@ -106,6 +108,21 @@ class DataExporterTest {
         db.feedDao().upsertFindings(listOf(FindingEntity(a, "R05", "HIGH", "[{\"kind\":\"special\"}]", firstSeen = 20, lastSeen = 21)))
         db.feedDao().insertTrust(TrustEntity(a, "R05", createdAt = 22))
         db.stateDao().upsertReadStates(listOf(ReadStateEntity("packages", lastAttempt = 20, lastOk = 20, okSince = 1, reason = null, detail = null)))
+        val capture = db.captureDao().insertSession(CaptureSessionEntity(startedAt = 30, endedAt = 40, scope = "$a,$b"))
+        val _ = db.captureDao().insertSession(CaptureSessionEntity(startedAt = 50, endedAt = null, scope = "*"))
+        db.captureDao().insertFlows(
+            listOf(
+                CaptureFlowEntity(
+                    sessionId = capture, uid = 10_001, packageName = a, proto = "TCP", dstIp = "192.0.2.10", dstPort = 443,
+                    host = "example.com", hostSource = "SNI", bytesUp = 100, bytesDown = Long.MAX_VALUE, firstSeen = 31, lastSeen = 39, count = 2,
+                ),
+                // 不知道是哪个应用、只有 IP 的一行: 包名和域名是空字符串。
+                CaptureFlowEntity(
+                    sessionId = capture, uid = -1, packageName = "", proto = "UDP", dstIp = "2001:db8::53", dstPort = 53,
+                    host = "", hostSource = "NONE", bytesUp = 1, bytesDown = 2, firstSeen = 32, lastSeen = 32, count = 1,
+                ),
+            ),
+        )
     }
 
     private fun countOf(table: String): Int = db.query("SELECT COUNT(*) FROM `$table`", null).use {
@@ -178,6 +195,35 @@ class DataExporterTest {
         assertEquals(json.rows("snapshot").single().field("id"), changes[0].field("snapshotId"))
         assertEquals(JsonValue.Arr(listOf(JsonValue.Obj(linkedMapOf("kind" to str("special"))))), json.rows("finding").single().field("evidenceJson"))
         assertEquals(listOf(str(a), str("R05"), num(22)), json.rows("trust").single().fields.values.toList())
+    }
+
+    @Test
+    fun `抓包的两张表 - 会话和连接记录原样导出，只有地址、域名、字节数和时间，没有内容`() {
+        seed()
+        val (_, json) = export()
+        assertEquals(
+            listOf(
+                listOf(num(1), num(30), num(40), str("$a,$b")),
+                listOf(num(2), num(50), JsonValue.Null, str("*")),
+            ),
+            json.rows("capture_session").map { it.fields.values.toList() },
+        )
+        val flows = json.rows("capture_flow")
+        assertEquals(
+            listOf(
+                num(1), num(1), num(10_001), str(a), str("TCP"), str("192.0.2.10"), num(443), str("example.com"), str("SNI"),
+                num(100), num(Long.MAX_VALUE), num(31), num(39), num(2),
+            ),
+            flows[0].fields.values.toList(),
+        )
+        assertEquals(
+            listOf(num(2), num(1), num(-1), str(""), str("UDP"), str("2001:db8::53"), num(53), str(""), str("NONE"), num(1), num(2), num(32), num(32), num(1)),
+            flows[1].fields.values.toList(),
+        )
+        assertEquals(
+            listOf("id", "sessionId", "uid", "packageName", "proto", "dstIp", "dstPort", "host", "hostSource", "bytesUp", "bytesDown", "firstSeen", "lastSeen", "count"),
+            flows[0].fields.keys.toList(),
+        )
     }
 
     @Test
