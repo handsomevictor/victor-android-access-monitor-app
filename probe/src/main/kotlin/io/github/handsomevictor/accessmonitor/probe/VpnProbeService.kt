@@ -324,6 +324,7 @@ class VpnProbeService : VpnService() {
         active.phase = "done"
         active.stop()
         root.put("counters", active.countersJson())
+        root.put("sessionTable", active.sessionTableJson())
         root.put("allTcpFlows", active.tcpFlowsJson())
         root.put("allDnsOnTun", active.dnsJson())
     }
