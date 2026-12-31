@@ -56,6 +56,33 @@ object TestTags {
     /** 抓包页的列表，和"以前的抓包"里的每一行。 */
     const val CAPTURE_LIST: String = "capture_list"
     const val CAPTURE_SESSION: String = "capture_session"
+    /**
+     * 抓包页上开始和停止用到的东西: 开始按钮、停止按钮、时长的每个选项（后面接分钟数，比如 `capture_duration_30`）、
+     * 范围的两个选项、去挑应用的那一行、"没能开始"的说明、"上一次是怎么结束的"的说明和它里面的"查看这次的结果"、
+     * 系统询问之前的说明、正在抓的那一块、"查看目前记到的连接"、关于通知的说明、"抓包要知道的几件事"。
+     */
+    const val CAPTURE_START: String = "capture_start"
+    const val CAPTURE_STOP: String = "capture_stop"
+    const val CAPTURE_DURATION: String = "capture_duration_"
+    const val CAPTURE_SCOPE_ALL: String = "capture_scope_all"
+    const val CAPTURE_SCOPE_SELECTED: String = "capture_scope_selected"
+    const val CAPTURE_PICK: String = "capture_pick"
+    const val CAPTURE_PROBLEM: String = "capture_problem"
+    const val CAPTURE_ENDED: String = "capture_ended"
+    const val CAPTURE_VIEW_RESULT: String = "capture_view_result"
+    const val CAPTURE_CONSENT: String = "capture_consent"
+    const val CAPTURE_RUNNING: String = "capture_running"
+    const val CAPTURE_VIEW_LIVE: String = "capture_view_live"
+    const val CAPTURE_NOTIFY: String = "capture_notify"
+    const val CAPTURE_LIMITS: String = "capture_limits"
+    /** 挑应用的页面: 列表、搜索框、每个应用的那一行、"全部取消"、"完成"。 */
+    const val PICKER_LIST: String = "picker_list"
+    const val PICKER_SEARCH: String = "picker_search"
+    const val PICKER_APP: String = "picker_app"
+    const val PICKER_CLEAR: String = "picker_clear"
+    const val PICKER_DONE: String = "picker_done"
+    /** 底部导航里抓包标签上的小点（正在抓包时才有）。 */
+    const val TAB_CAPTURE_DOT: String = "tab_capture_dot"
     /** 抓包结果页: 列表、顶上的概况、每个应用的那一行、应用下面的每个域名或地址、展开后的每个具体地址、删除按钮。 */
     const val SESSION_LIST: String = "session_list"
     const val SESSION_OVERVIEW: String = "session_overview"
@@ -63,6 +90,10 @@ object TestTags {
     const val SESSION_LINE: String = "session_line"
     const val SESSION_ENDPOINT: String = "session_endpoint"
     const val SESSION_DELETE: String = "session_delete"
+    /** 抓包结果页上"几个应用共用一个身份"那一组展开以后的说明。 */
+    const val SESSION_SHARED_NOTE: String = "session_shared_note"
+    /** 详情页"连接记录"还是空的时候，去抓包页的按钮。 */
+    const val DETAIL_CONNECTIONS_GO: String = "detail_connections_go"
 
     /** 选时间范围的按钮: [section] 是它管的那张卡片的名字，[range] 是范围的名字，比如 `detail_timeline:range_WEEK`。 */
     fun rangeChip(section: String, range: String): String = "$section:range_$range"

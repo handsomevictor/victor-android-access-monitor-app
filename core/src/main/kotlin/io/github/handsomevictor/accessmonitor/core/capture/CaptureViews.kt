@@ -92,9 +92,14 @@ data class ConnectionLine(
     val endpoints: List<Endpoint>,
 )
 
-/** 一次会话里一个应用的全部连接。 */
+/**
+ * 一次会话里一个应用的全部连接。三种:
+ * - 知道是哪个应用: [packageName] 不是 null。
+ * - 知道是哪个 UID，但这个 UID 是几个应用共用的，分不清是其中哪一个: [packageName] 是 null，[sharedUid] 不是 null。
+ * - 认不出是哪个应用: 两个都是 null。全部归在一组。
+ */
 data class AppGroup(
-    /** 包名。null 是"认不出是哪个应用"的那一组。 */
+    /** 包名。不知道是哪一个应用时是 null。 */
     val packageName: String?,
     val traffic: Traffic,
 
@@ -103,13 +108,25 @@ data class AppGroup(
 
     /** 不知道域名的连接，每个地址一行，流量多的在前。 */
     val addresses: List<ConnectionLine>,
-)
+
+    /** 这一组的连接来自几个应用共用的这个 UID。不是这种情况时是 null。 */
+    val sharedUid: Int? = null,
+
+    /** 共用 [sharedUid] 的应用（包名，按字母排，不重复）。[sharedUid] 不是 null 时至少两个。 */
+    val sharedBy: List<String> = emptyList(),
+) {
+    /** 认不出是哪个应用的那一组。 */
+    val unknown: Boolean get() = packageName == null && sharedUid == null
+}
 
 /** 一次会话的结果。 */
 data class SessionResult(
     val session: SessionLine,
 
-    /** 按应用分组，流量多的在前。认不出是哪个应用的那一组（如果有）排在最后。 */
+    /**
+     * 按应用分组，流量多的在前。后面是几个应用共用一个 UID 的那些组（也是流量多的在前），
+     * 认不出是哪个应用的那一组（如果有）排在最后。
+     */
     val apps: List<AppGroup>,
 )
 
@@ -185,25 +202,41 @@ object CaptureViews {
     /**
      * 一次会话的结果: 按应用分组，每个应用下面每个域名一行，不知道域名的每个地址一行。
      *
-     * - 同一个应用按包名认（包名一样、UID 不同的算同一个应用）。包名不知道的全部归到一组，排在最后。
+     * - 同一个应用按包名认（包名一样、UID 不同的算同一个应用）。
+     * - 包名不知道、但 UID 在 [sharers] 里查得到至少两个应用的: 每个这样的 UID 一组，
+     *   带着共用它的应用（[AppGroup.sharedBy]）。记录的时候就是因为分不清是其中哪一个，才没有记包名。
+     * - 其余包名不知道的（查不到 UID，或者这个 UID 下面查不到两个以上的应用）全部归到一组，排在最后。
+     *   只查得到一个应用时也归在这里: 记录的时候系统没有说它就是那一个，这里不替它认。
      * - 同一个域名连过的几个地址、几个端口合成一行；具体连了哪些地址在 [ConnectionLine.endpoints] 里。
      * - 每条记录正好落在一个组的一行的一个地址上，一条不丢，一条不重。
      *
      * @param flows 连接记录。不是这一次会话的（[CaptureFlow.sessionId] 对不上）不算。
+     * @param sharers 每个 UID 下面现在有哪些应用（包名）。不给时没有"共用"的组。
      */
-    fun result(session: CaptureSession, flows: Collection<CaptureFlow>): SessionResult {
+    fun result(
+        session: CaptureSession,
+        flows: Collection<CaptureFlow>,
+        sharers: Map<Int, Collection<String>> = emptyMap(),
+    ): SessionResult {
         val own = flows.filter { it.sessionId == session.id }.map { it.flow }
-        val groups = own.groupBy { it.packageName }.map { (packageName, rows) ->
+        val shared = HashMap<Int, List<String>>()
+        fun sharedBy(uid: Int): List<String>? = shared.getOrPut(uid) { sharers[uid].orEmpty().distinct().sorted() }.takeIf { it.size >= 2 }
+        val groups = own.groupBy { Owner(it.packageName, if (it.packageName == null && sharedBy(it.uid) != null) it.uid else null) }.map { (owner, rows) ->
             val (named, bare) = rows.partition { it.host != null }
             AppGroup(
-                packageName = packageName,
+                packageName = owner.packageName,
                 traffic = total(rows),
                 hosts = named.groupBy { it.host.orEmpty() }.map { (host, same) -> line(host, same) }.sortedWith(LINE_ORDER),
                 addresses = bare.groupBy { it.remoteAddress.toString() }.map { (address, same) -> line(address, same) }.sortedWith(LINE_ORDER),
+                sharedUid = owner.sharedUid,
+                sharedBy = owner.sharedUid?.let(::sharedBy).orEmpty(),
             )
         }
         return SessionResult(sessionLine(session, own), groups.sortedWith(GROUP_ORDER))
     }
+
+    /** 一组连接算在谁头上: 一个应用、几个应用共用的一个 UID，或者（两个都是 null）认不出。 */
+    private data class Owner(val packageName: String?, val sharedUid: Int?)
 
     /**
      * 一个应用在所有会话里连过的域名和地址，合并去重，最近连过的在前。
@@ -257,10 +290,14 @@ object CaptureViews {
 
     private val SESSION_ORDER: Comparator<CaptureSession> = compareByDescending<CaptureSession> { it.startedAt }.thenByDescending { it.id }
 
-    /** 流量多的在前，一样多时按包名；认不出是哪个应用的那一组在最后。 */
-    private val GROUP_ORDER: Comparator<AppGroup> = compareBy<AppGroup> { it.packageName == null }
+    /**
+     * 先是知道是哪个应用的，再是几个应用共用一个 UID 的，认不出是哪个应用的那一组在最后。
+     * 每一段里流量多的在前，一样多时按包名（共用的按 UID）。
+     */
+    private val GROUP_ORDER: Comparator<AppGroup> = compareBy<AppGroup> { if (it.packageName != null) 0 else if (it.sharedUid != null) 1 else 2 }
         .thenByDescending { it.traffic.bytes }
         .thenBy { it.packageName.orEmpty() }
+        .thenBy { it.sharedUid ?: 0 }
 
     private val LINE_ORDER: Comparator<ConnectionLine> = compareByDescending<ConnectionLine> { it.traffic.bytes }.thenBy { it.name }
 

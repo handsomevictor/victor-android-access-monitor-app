@@ -5,6 +5,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import io.github.handsomevictor.accessmonitor.captureScreen
 import io.github.handsomevictor.accessmonitor.data.gateway.Grants
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureActions
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureSamples
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureScreen
 import io.github.handsomevictor.accessmonitor.ui.nav.Navigator
 import io.github.handsomevictor.accessmonitor.ui.nav.Route
 import io.github.handsomevictor.accessmonitor.ui.overview.OverviewActions
@@ -43,10 +46,13 @@ class ShellScreenshotTest {
     @After
     fun restoreZone() = TimeZone.setDefault(zone)
 
-    private fun capture(name: String, dark: Boolean, vararg stack: Route) {
+    /** @param capturing 正在抓包: 抓包页是正在抓的样子，底部的抓包标签上有小点。 */
+    private fun capture(name: String, dark: Boolean, vararg stack: Route, capturing: Boolean = false) {
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = dark, dynamicColor = false) {
                 AppShell(
+                    capturing = capturing,
+                    capture = { CaptureScreen(state = if (capturing) CaptureSamples.running() else CaptureSamples.ready(), actions = CaptureActions()) },
                     navigator = Navigator(stack.toList()),
                     runSelfCheck = { error("截图里不进诊断页") },
                     overview = { OverviewScreen(state = OverviewSamples.state(), actions = OverviewActions()) },
@@ -96,4 +102,13 @@ class ShellScreenshotTest {
     @Test
     @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
     fun capture_light_zh_font200() = capture("shell_capture_light_zh_font200", dark = false, Route.Overview, Route.Capture)
+
+    /** 正在抓包时: 抓包页是正在抓的样子，底部的抓包标签上有小点。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun capture_running_light_zh() = capture("shell_capture_running_light_zh", dark = false, Route.Overview, Route.Capture, capturing = true)
+
+    /** 正在抓包时在别的页面上: 只有底部的小点说明抓包还开着。 */
+    @Test
+    fun capture_running_elsewhere_dark_en() = capture("shell_capture_running_elsewhere_dark_en", dark = true, Route.Overview, capturing = true)
 }

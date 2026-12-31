@@ -44,6 +44,9 @@ sealed interface Route {
      */
     data class CaptureSession(val id: Long, val focusApp: String? = null) : Route
 
+    /** 挑要抓哪些应用（从抓包页进）。 */
+    data object CapturePicker : Route
+
     /** 引导。[start] 是打开时停在第几步（从 0 数）: 第一次打开是 0，从横幅和设置页进来是缺授权的那一步。 */
     data class Onboarding(val start: Int = 0) : Route
 
@@ -58,6 +61,7 @@ sealed interface Route {
         TrustList -> "trust"
         About -> "about"
         Update -> "update"
+        CapturePicker -> "capture-apps"
         is AppDetail -> APP_PREFIX + packageName
         is CaptureSession -> SESSION_PREFIX + id + focusApp?.let { FOCUS_SEPARATOR + it }.orEmpty()
         is Onboarding -> ONBOARDING_PREFIX + start
@@ -90,6 +94,7 @@ sealed interface Route {
             text == "trust" -> TrustList
             text == "about" -> About
             text == "update" -> Update
+            text == "capture-apps" -> CapturePicker
             text.startsWith(APP_PREFIX) && text.length > APP_PREFIX.length -> AppDetail(text.removePrefix(APP_PREFIX))
             text.startsWith(SESSION_PREFIX) -> session(text.removePrefix(SESSION_PREFIX))
             text.startsWith(ONBOARDING_PREFIX) -> text.removePrefix(ONBOARDING_PREFIX).toIntOrNull()?.takeIf { it >= 0 }?.let(::Onboarding)

@@ -19,10 +19,10 @@ class ScreenshotCoverageTest {
         "onboarding", "overview", "apps", "feed", "detail", "settings", "trust", "about", "diagnostics", "components", "update",
         // 三种图表单独摆出来拍的。
         "charts",
-        // 带着外壳（顶栏和底部导航）拍的两个标签页各算一个页面: 总览，和还没做的抓包。
+        // 带着外壳（顶栏和底部导航）拍的两个标签页各算一个页面: 总览，和抓包。
         "shell_overview", "shell_capture",
-        // 有记录时的抓包页，和一次抓包的结果页。
-        "capture", "session",
+        // 抓包页（开始之前、正在抓、停了以后、以前的抓包），挑应用的页面，和一次抓包的结果页。
+        "capture", "picker", "session",
     )
 
     private val pattern = Regex("""^(.+)_(light|dark)_(en|zh)(_font200)?$""")

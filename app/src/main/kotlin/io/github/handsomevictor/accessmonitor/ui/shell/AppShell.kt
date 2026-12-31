@@ -14,7 +14,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -29,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -52,6 +56,8 @@ import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingStep
  * App 的外壳: 底部四个标签，加上中间那块"现在显示哪个页面"。
  *
  * 页面需要的东西从参数传进来，这里不碰数据层。
+ *
+ * @param capturing 现在正在抓包: 抓包标签上多一个小点，在别的页面上也看得出来。
  */
 @Composable
 fun AppShell(
@@ -68,6 +74,8 @@ fun AppShell(
     // 不给时画的是"一次都没抓过"的抓包页。
     capture: @Composable (nav: ShellNav) -> Unit = { CaptureScreen(state = CaptureUiState(loading = false), actions = CaptureActions()) },
     captureSession: @Composable (sessionId: Long, focusApp: String?, nav: ShellNav) -> Unit = { _, _, _ -> },
+    capturePicker: @Composable (nav: ShellNav) -> Unit = {},
+    capturing: Boolean = false,
 ) {
     val nav = remember(navigator) {
         ShellNav(
@@ -81,6 +89,7 @@ fun AppShell(
             openSettings = { navigator.open(Route.Settings) },
             openTab = navigator::selectTab,
             openSession = { id, focusApp -> navigator.open(Route.CaptureSession(id, focusApp)) },
+            openCapturePicker = { navigator.open(Route.CapturePicker) },
         )
     }
     Scaffold(
@@ -96,7 +105,7 @@ fun AppShell(
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
-                TabBar(current = navigator.currentTab, onSelect = navigator::selectTab)
+                TabBar(current = navigator.currentTab, capturing = capturing, onSelect = navigator::selectTab)
             }
         },
     ) { padding ->
@@ -122,6 +131,7 @@ fun AppShell(
                 entry<Route.Diagnostics> { DiagnosticsRoute(run = runSelfCheck, onBack = nav.back) }
                 entry<Route.AppDetail> { route -> detail(route.packageName, nav) }
                 entry<Route.CaptureSession> { route -> captureSession(route.id, route.focusApp, nav) }
+                entry<Route.CapturePicker> { capturePicker(nav) }
                 entry<Route.Onboarding> { route -> onboarding(OnboardingStep.of(route.start), nav) }
             },
         )
@@ -147,6 +157,9 @@ class ShellNav(
 
     /** 打开一次抓包的结果。参数是那次会话的编号，和打开时要展开并滚到的应用（包名；null 是全部收着）。 */
     val openSession: (Long, String?) -> Unit = { _, _ -> },
+
+    /** 去挑要抓哪些应用。 */
+    val openCapturePicker: () -> Unit = {},
 )
 
 /**
@@ -181,20 +194,40 @@ private val TabTransitions: Map<String, Any> =
 private const val TAB_FADE_MS = 200
 private const val TAB_LABEL_MAX_FONT_SCALE = 1.3f
 
+/**
+ * @param capturing 现在正在抓包: 抓包标签的图标右上角多一个小点。它不是"有几条未读"，所以没有数字，也不用红色。
+ */
 @Composable
-private fun TabBar(current: Route.Tab, onSelect: (Route.Tab) -> Unit) {
+private fun TabBar(current: Route.Tab, capturing: Boolean, onSelect: (Route.Tab) -> Unit) {
     // 底部导航的文字最多放大到 130%: 四个标签并排，每个的宽度是固定的，再大就会被截断（docs/DESIGN.md）。
     val density = LocalDensity.current
     val capped = remember(density) { Density(density.density, density.fontScale.coerceAtMost(TAB_LABEL_MAX_FONT_SCALE)) }
     CompositionLocalProvider(LocalDensity provides capped) {
         NavigationBar {
+            val running = stringResource(R.string.tab_capture_running)
             for (tab in Route.tabs) {
+                val marked = capturing && tab == Route.Capture
                 NavigationBarItem(
                     selected = tab == current,
                     onClick = { onSelect(tab) },
-                    modifier = Modifier.testTag(TestTags.TAB_PREFIX + tab.encode()),
+                    modifier = Modifier
+                        .testTag(TestTags.TAB_PREFIX + tab.encode())
+                        // 小点只是画出来的，读屏时在标签的名字后面念"正在抓包"。
+                        .then(if (marked) Modifier.semantics { stateDescription = running } else Modifier),
                     // 文字已经说明了这个标签是什么，图标不用再读一遍。
-                    icon = { Icon(tab.icon, contentDescription = null) },
+                    icon = {
+                        if (marked) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(containerColor = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag(TestTags.TAB_CAPTURE_DOT))
+                                },
+                            ) {
+                                Icon(tab.icon, contentDescription = null)
+                            }
+                        } else {
+                            Icon(tab.icon, contentDescription = null)
+                        }
+                    },
                     label = { Text(stringResource(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }

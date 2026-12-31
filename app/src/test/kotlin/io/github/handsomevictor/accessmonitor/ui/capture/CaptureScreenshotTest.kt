@@ -3,12 +3,14 @@ package io.github.handsomevictor.accessmonitor.ui.capture
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import io.github.handsomevictor.accessmonitor.capture.StopReason
 import io.github.handsomevictor.accessmonitor.captureDialog
 import io.github.handsomevictor.accessmonitor.captureScreen
 import io.github.handsomevictor.accessmonitor.ui.TestTags
@@ -23,8 +25,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 有记录时的抓包页，和抓包结果页的截图。图标是占位块（截图里不加载真的图标）。
- * 例子里的应用、域名和地址都是编的。一次都没抓过时的抓包页带着外壳拍，在 ShellScreenshotTest 里。
+ * 抓包页（开始之前、系统询问之前的说明、没能开始、正在抓、正在停止、停了以后、以前的抓包）、挑应用的页面和抓包结果页的截图。
+ * 图标是占位块（截图里不加载真的图标）。例子里的应用、域名和地址都是编的。带着外壳（底部导航）的抓包页在 ShellScreenshotTest 里。
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -48,12 +50,42 @@ class CaptureScreenshotTest {
         const val GAP_BELOW_BAR = 40f
     }
 
-    private fun history(name: String, dark: Boolean) {
+    /** 拍之前把列表（[listTag]）里符合 [top] 的那一项滚到顶栏的下沿。 */
+    private fun scrollToTop(listTag: String, top: SemanticsMatcher) {
+        val list = composeRule.onNodeWithTag(listTag)
+        list.performScrollToNode(top)
+        val bar = composeRule.onNodeWithTag(TestTags.TOP_BAR).fetchSemanticsNode().boundsInRoot.bottom
+        val y = composeRule.onNode(top).fetchSemanticsNode().boundsInRoot.top
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> val _ = scroll(0f, y - bar - GAP_BELOW_BAR) }
+    }
+
+    /**
+     * 拍抓包页。
+     *
+     * @param top 拍之前把符合它的那一项滚到顶栏的下沿。不给就从页面最上面拍。
+     */
+    private fun page(name: String, dark: Boolean, state: CaptureUiState, initial: CaptureExpansion = CaptureExpansion(), top: SemanticsMatcher? = null) {
         composeRule.setContent {
-            AccessMonitorTheme(darkTheme = dark, dynamicColor = false) { CaptureScreen(state = CaptureSamples.history(), actions = CaptureActions()) }
+            AccessMonitorTheme(darkTheme = dark, dynamicColor = false) { CaptureScreen(state = state, actions = CaptureActions(), initial = initial) }
         }
+        if (top != null) scrollToTop(TestTags.CAPTURE_LIST, top)
         composeRule.captureScreen(name)
     }
+
+    /** 以前的抓包: 从它的标题拍起（上面的开始区另外拍）。 */
+    private fun history(name: String, dark: Boolean) =
+        page(name, dark, CaptureSamples.history(), top = isHeading() and (says("Earlier captures", exact = true) or says("以前的抓包", exact = true)))
+
+    /** 拍挑应用的页面。 */
+    private fun picker(name: String, dark: Boolean, state: PickerUiState = CaptureSamples.picker(), query: String = "", top: SemanticsMatcher? = null) {
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = dark, dynamicColor = false) { CapturePickerScreen(state = state, query = query, actions = PickerActions()) }
+        }
+        if (top != null) scrollToTop(TestTags.PICKER_LIST, top)
+        composeRule.captureScreen(name)
+    }
+
+    private fun tagged(tag: String) = hasTestTag(tag)
 
     /** 聊天这个应用展开着，它下面的 example.com 也展开着。 */
     private val expanded = SessionExpansion(
@@ -76,19 +108,214 @@ class CaptureScreenshotTest {
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = dark, dynamicColor = false) { SessionScreen(state = state, actions = SessionActions(), initial = initial) }
         }
-        if (top != null) {
-            val list = composeRule.onNodeWithTag(TestTags.SESSION_LIST)
-            list.performScrollToNode(top)
-            val bar = composeRule.onNodeWithTag(TestTags.TOP_BAR).fetchSemanticsNode().boundsInRoot.bottom
-            val y = composeRule.onNode(top).fetchSemanticsNode().boundsInRoot.top
-            list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> val _ = scroll(0f, y - bar - GAP_BELOW_BAR) }
-        }
+        if (top != null) scrollToTop(TestTags.SESSION_LIST, top)
         composeRule.captureScreen(name)
     }
 
     private fun app(name: String) = hasTestTag(TestTags.SESSION_APP) and says(name, exact = true)
 
-    // ---------------------------------------------------------------- 抓包页，有以前的抓包
+    // ---------------------------------------------------------------- 抓包页，开始之前
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun ready_light_zh() = page("capture_ready_light_zh", dark = false, state = CaptureSamples.ready())
+
+    @Test
+    fun ready_dark_en() = page("capture_ready_dark_en", dark = true, state = CaptureSamples.ready())
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun ready_light_en_font200() = page("capture_ready_light_en_font200", dark = false, state = CaptureSamples.ready())
+
+    /** 200% 字体下第一屏放不下: 从"抓多久"拍起，看选项、范围和开始按钮。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun ready_lower_dark_zh_font200() = page(
+        "capture_ready_lower_dark_zh_font200",
+        dark = true,
+        state = CaptureSamples.ready().copy(setup = CaptureSetup(durationMinutes = 0)),
+        top = isHeading() and says("抓多久", exact = true),
+    )
+
+    /** 只抓选中的应用，选了两个。 */
+    @Test
+    fun picked_light_en() = page("capture_picked_light_en", dark = false, state = CaptureSamples.picked(2))
+
+    /** 只抓选中的应用，一个都没选: 开始按钮是灰的，上面写着为什么。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun nothing_selected_dark_zh() = page("capture_nothing_selected_dark_zh", dark = true, state = CaptureSamples.picked(0))
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun nothing_selected_light_en_font200() = page(
+        "capture_nothing_selected_light_en_font200",
+        dark = false,
+        state = CaptureSamples.picked(0),
+        top = isHeading() and says("Which apps", exact = true),
+    )
+
+    // ---------------------------------------------------------------- 系统询问之前的说明
+
+    private val consent = CaptureSamples.ready().copy(phase = CapturePhase.Consent)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun consent_light_zh() = page("capture_consent_light_zh", dark = false, state = consent, top = isHeading() and says("抓哪些应用", exact = true))
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun consent_dark_en_font200() = page("capture_consent_dark_en_font200", dark = true, state = consent, top = tagged(TestTags.CAPTURE_CONSENT))
+
+    // ---------------------------------------------------------------- 没能开始
+
+    private fun problem(problem: StartProblem) = CaptureSamples.ready().copy(problem = problem)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun problem_vpn_light_zh() =
+        page("capture_problem_vpn_light_zh", dark = false, state = problem(StartProblem.OTHER_VPN_ACTIVE), top = isHeading() and says("抓哪些应用", exact = true))
+
+    @Test
+    fun problem_declined_dark_en() =
+        page("capture_problem_declined_dark_en", dark = true, state = problem(StartProblem.CONSENT_DECLINED), top = isHeading() and says("Which apps", exact = true))
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun problem_network_light_zh_font200() =
+        page("capture_problem_network_light_zh_font200", dark = false, state = problem(StartProblem.NO_NETWORK), top = tagged(TestTags.CAPTURE_PROBLEM))
+
+    /** 最长的那一句，200% 字体。 */
+    @Test
+    @Config(fontScale = 2.0f)
+    fun problem_permission_dark_en_font200() =
+        page("capture_problem_permission_dark_en_font200", dark = true, state = problem(StartProblem.NO_NETWORK_PERMISSION), top = tagged(TestTags.CAPTURE_PROBLEM))
+
+    // ---------------------------------------------------------------- 通知发不出来
+
+    @Test
+    fun notify_blocked_light_en() = page(
+        "capture_notify_blocked_light_en",
+        dark = false,
+        state = CaptureSamples.ready().copy(notification = StopNotification.BLOCKED),
+        top = isHeading() and says("Which apps", exact = true),
+    )
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun notify_channel_dark_zh() = page(
+        "capture_notify_channel_dark_zh",
+        dark = true,
+        state = CaptureSamples.ready().copy(notification = StopNotification.CHANNEL_OFF),
+        top = isHeading() and says("抓哪些应用", exact = true),
+    )
+
+    // ---------------------------------------------------------------- 正在抓
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun running_light_zh() = page("capture_running_light_zh", dark = false, state = CaptureSamples.running())
+
+    @Test
+    fun running_dark_en() = page("capture_running_dark_en", dark = true, state = CaptureSamples.running())
+
+    /** 不限时，只抓选中的两个应用。 */
+    @Test
+    @Config(fontScale = 2.0f)
+    fun running_unlimited_light_en_font200() =
+        page("capture_running_unlimited_light_en_font200", dark = false, state = CaptureSamples.running(endsAt = null, selectedApps = 2))
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun running_unlimited_dark_zh_font200() =
+        page("capture_running_unlimited_dark_zh_font200", dark = true, state = CaptureSamples.running(endsAt = null, selectedApps = 2))
+
+    /** 刚开始，一条都还没记到；通知发不出来。 */
+    @Test
+    fun running_empty_light_en() = page(
+        "capture_running_empty_light_en",
+        dark = false,
+        state = CaptureSamples.running(recorded = false).copy(notification = StopNotification.BLOCKED),
+    )
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun stopping_light_zh() = page("capture_stopping_light_zh", dark = false, state = CaptureSamples.history().copy(phase = CapturePhase.Stopping))
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun stopping_dark_en_font200() =
+        page("capture_stopping_dark_en_font200", dark = true, state = CaptureSamples.history().copy(phase = CapturePhase.Stopping))
+
+    // ---------------------------------------------------------------- 停了以后
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun ended_time_up_light_zh() = page("capture_ended_time_up_light_zh", dark = false, state = CaptureSamples.ended(StopReason.TIME_UP))
+
+    @Test
+    fun ended_revoked_dark_en() = page("capture_ended_revoked_dark_en", dark = true, state = CaptureSamples.ended(StopReason.REVOKED))
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun ended_user_light_en_font200() = page("capture_ended_user_light_en_font200", dark = false, state = CaptureSamples.ended(StopReason.USER))
+
+    /** VPN 没建起来: 没有结果可看，只有"关闭"。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun ended_failed_dark_zh_font200() =
+        page("capture_ended_failed_dark_zh_font200", dark = true, state = CaptureSamples.ended(StopReason.START_FAILED, sessionId = null))
+
+    // ---------------------------------------------------------------- 抓包要知道的几件事
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun limits_open_light_zh() = page(
+        "capture_limits_open_light_zh",
+        dark = false,
+        state = CaptureSamples.ready(),
+        initial = CaptureExpansion(limitsOpen = true),
+        top = tagged(TestTags.CAPTURE_LIMITS),
+    )
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun limits_open_dark_en_font200() = page(
+        "capture_limits_open_dark_en_font200",
+        dark = true,
+        state = CaptureSamples.ready(),
+        initial = CaptureExpansion(limitsOpen = true),
+        top = tagged(TestTags.CAPTURE_LIMITS),
+    )
+
+    // ---------------------------------------------------------------- 挑应用的页面
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun picker_list_light_zh() = picker("picker_list_light_zh", dark = false)
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun picker_list_dark_en_font200() = picker("picker_list_dark_en_font200", dark = true)
+
+    /** 桌面上没有图标的那一组，和没有名称、只有包名的应用。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun picker_hidden_dark_zh_font200() =
+        picker("picker_hidden_dark_zh_font200", dark = true, top = tagged(TestTags.PICKER_APP) and says("Suite Mail", exact = true))
+
+    @Test
+    fun picker_hidden_light_en() = picker("picker_hidden_light_en", dark = false, top = tagged(TestTags.PICKER_APP) and says("Suite Calendar", exact = true))
+
+    @Test
+    fun picker_no_match_light_en() =
+        picker("picker_no_match_light_en", dark = false, state = CaptureSamples.picker().copy(apps = emptyList(), hidden = emptyList()), query = "zzz")
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun picker_empty_dark_zh() = picker("picker_empty_dark_zh", dark = true, state = PickerUiState(loading = false))
+
+    // ---------------------------------------------------------------- 抓包页，以前的抓包
 
     @Test
     @Config(qualifiers = "+zh-rCN")
@@ -117,6 +344,28 @@ class CaptureScreenshotTest {
     @Test
     @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
     fun result_light_zh_font200() = session("session_result_light_zh_font200", dark = false)
+
+    /** 还在进行的那一次: 持续时间写还在进行，右上角没有删除。 */
+    @Test
+    fun live_light_en() = session("session_live_light_en", dark = false, state = CaptureSamples.session(CaptureSamples.LIVE, live = true))
+
+    /** 几个应用共用一个身份的那一组展开着: 先说明分不清是哪一个，列出名称，下面是连接。 */
+    private val sharedOpen = SessionExpansion(apps = setOf(SessionExpansion.sharedKey(CaptureSamples.SUITE_UID)))
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun shared_light_zh() =
+        session("session_shared_light_zh", dark = false, state = CaptureSamples.shared(), initial = sharedOpen, top = app("几个应用共用一个身份"))
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun shared_dark_en_font200() =
+        session("session_shared_dark_en_font200", dark = true, state = CaptureSamples.shared(), initial = sharedOpen, top = app("Several apps sharing one identity"))
+
+    /** 收着的时候: 共用身份的那一组排在认得出的应用后面、认不出的前面。 */
+    @Test
+    fun shared_collapsed_light_en() =
+        session("session_shared_collapsed_light_en", dark = false, state = CaptureSamples.shared(), top = app("Example Chat"))
 
     /** 没有正常结束、只抓了选中的应用的那一次。 */
     @Test

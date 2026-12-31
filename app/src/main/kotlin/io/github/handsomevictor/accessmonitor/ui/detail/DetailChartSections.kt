@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -324,7 +325,7 @@ internal fun LazyListScope.usageSection(
 /**
  * 连接记录: 这个应用在以前的抓包里连过的域名和地址，最近连过的在前。
  *
- * - 一条都没有时只放一句说明（要靠抓包才有），用小字，不占一整屏。
+ * - 一条都没有时只放一句说明（要靠抓包才有，去抓一次）和一个去抓包页的按钮，用小字，不占一整屏。
  * - 有记录时先列前几条，下面一行"查看全部"就地展开: 一个应用可能连过上百个地方，全摊开会把下面的分区推得很远。
  * - 每一行各是列表里的一项，展开以后也只画屏幕上看得到的。
  *
@@ -337,12 +338,21 @@ internal fun LazyListScope.connectionsSection(
     text: CaptureText,
     onToggle: () -> Unit,
     onOpenSession: (Long) -> Unit,
+    onOpenCapture: () -> Unit,
 ) {
     item(key = "h-connections", contentType = "heading") { Heading(stringResource(R.string.detail_section_connections)) }
     if (connections.lines.isEmpty()) {
         item(key = "connections", contentType = "note") {
-            Column(modifier = Modifier.testTag(TestTags.DETAIL_CONNECTIONS)) {
-                Note(stringResource(R.string.detail_connections_later), inset = false)
+            // 和上面"需要授权"的说明是同一个样子: 一句话，下面一个去处理的按钮。
+            Column(modifier = Modifier.pageWidth().padding(vertical = Spacing.xs).testTag(TestTags.DETAIL_CONNECTIONS)) {
+                Text(
+                    stringResource(R.string.detail_connections_none),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = onOpenCapture, modifier = Modifier.heightIn(min = Spacing.touch).testTag(TestTags.DETAIL_CONNECTIONS_GO)) {
+                    Text(stringResource(R.string.detail_connections_go))
+                }
             }
         }
         return

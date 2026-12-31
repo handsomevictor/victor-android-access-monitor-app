@@ -62,6 +62,7 @@ class AppDetailChartSectionsTest {
         onTrafficRange = { events += "traffic:$it" },
         onTrafficSplit = { events += "split:$it" },
         onUsageRange = { events += "usage:$it" },
+        onOpenCapture = { events += "capture" },
     )
     private val zone = TimeZone.getDefault()
 
@@ -379,7 +380,11 @@ class AppDetailChartSectionsTest {
         val buttons = composeRule.onAllNodes(hasText("Set up")).fetchSemanticsNodes()
         assertTrue("流量那里的按钮还在", buttons.isNotEmpty())
         assertTrue(buttons.all { it.boundsInRoot.top < heading })
-        composeRule.onAllNodes(hasText("Set up"))[buttons.size - 1].performClick()
+        // 列表是铺到顶栏下面的: 往下挪一点，最靠近"使用时长"的那个按钮才不会被顶栏盖住。
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> val _ = scroll(0f, -CLEAR_OF_TOP_BAR) }
+        composeRule.waitForIdle()
+        val shown = composeRule.onAllNodes(hasText("Set up"))
+        shown[shown.fetchSemanticsNodes().size - 1].performClick()
         assertEquals(listOf("usage"), events)
     }
 
@@ -406,10 +411,16 @@ class AppDetailChartSectionsTest {
     // ---------------------------------------------------------------- 连接记录、卸载了的应用
 
     @Test
-    fun `连接记录 - 只有一句说明`() {
+    fun `连接记录还是空的 - 一句说明写明要去抓一次，下面一个去抓包页的按钮`() {
         show(DetailSamples.state())
         scrollTo(hasTestTag(TestTags.DETAIL_CONNECTIONS))
-        composeRule.onNodeWithText("Connection records come from a capture that you start yourself. Capture is still being built.").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "No connections have been recorded for this app yet. Connection records come from a capture that you start yourself: " +
+                "start one on the Capture tab and use this app while it runs.",
+        ).assertIsDisplayed()
+        scrollTo(hasTestTag(TestTags.DETAIL_CONNECTIONS_GO))
+        composeRule.onNodeWithText("Go to Capture").assertIsDisplayed().performClick()
+        assertEquals(listOf("capture"), events)
     }
 
     @Test

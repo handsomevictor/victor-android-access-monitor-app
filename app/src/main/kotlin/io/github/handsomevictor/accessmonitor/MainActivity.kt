@@ -33,6 +33,7 @@ import io.github.handsomevictor.accessmonitor.ui.shell.AppDetailPage
 import io.github.handsomevictor.accessmonitor.ui.shell.AppShell
 import io.github.handsomevictor.accessmonitor.ui.shell.AppsPage
 import io.github.handsomevictor.accessmonitor.ui.shell.CapturePage
+import io.github.handsomevictor.accessmonitor.ui.shell.CapturePickerPage
 import io.github.handsomevictor.accessmonitor.ui.shell.CaptureSessionPage
 import io.github.handsomevictor.accessmonitor.ui.shell.FeedPage
 import io.github.handsomevictor.accessmonitor.ui.shell.OnboardingPage
@@ -65,7 +66,16 @@ class MainActivity : ComponentActivity() {
     // 动态页的筛选也在这里面，转屏不丢。
     private val feedViewModel: FeedViewModel by viewModels { FeedViewModel.factory(container.repository, container.refresher) }
     private val detailViewModel: AppDetailViewModel by viewModels { AppDetailViewModel.factory(container.repository, container.captures) }
-    private val captureViewModel: CaptureViewModel by viewModels { CaptureViewModel.factory(container.captures, container.repository) }
+    // 开始之前选的时长、范围、选中的应用在这里面，转屏和切到别的标签再回来都不丢。
+    private val captureViewModel: CaptureViewModel by viewModels {
+        CaptureViewModel.factory(
+            captures = container.captures,
+            repository = container.repository,
+            control = container.captureControl,
+            grants = container.grantMonitor.state,
+            channelOn = container::captureChannelOn,
+        )
+    }
     private val settingsViewModel: SettingsViewModel by viewModels {
         SettingsViewModel.factory(
             store = container.settings,
@@ -123,6 +133,8 @@ class MainActivity : ComponentActivity() {
                 }
                 val navigator = rememberNavigator(start)
                 FinishOnboardingWhenLeft(navigator, container::finishOnboarding)
+                // 抓包现在是不是开着: 开着时底部的抓包标签上有一个小点。状态变了才重画，没有定时去看。
+                val captureState by container.captureControl.state.collectAsStateWithLifecycle()
                 CompositionLocalProvider(LocalAppIconLoader provides container.iconLoader) {
                     AppShell(
                         navigator = navigator,
@@ -147,6 +159,8 @@ class MainActivity : ComponentActivity() {
                         update = { nav -> UpdatePage(viewModel = updateViewModel, nav = nav) },
                         capture = { nav -> CapturePage(viewModel = captureViewModel, nav = nav) },
                         captureSession = { id, focusApp, nav -> CaptureSessionPage(viewModel = captureViewModel, sessionId = id, focusApp = focusApp, nav = nav) },
+                        capturePicker = { nav -> CapturePickerPage(viewModel = captureViewModel, nav = nav) },
+                        capturing = captureState.busy,
                     )
                 }
             }

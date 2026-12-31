@@ -113,6 +113,9 @@ class DetailActions(
 
     /** 点了"连接记录"里的一行: 去看记到它的那次抓包的结果。参数是那次会话的编号。 */
     val onOpenSession: (Long) -> Unit = {},
+
+    /** 还没有连接记录时点了"去抓包页"。 */
+    val onOpenCapture: () -> Unit = {},
 )
 
 /** 页面刚打开时哪些地方是展开的。平时都收着；截图测试用它直接拍展开的样子。 */
@@ -249,6 +252,7 @@ private fun DetailList(
                 text = captureText,
                 onToggle = { connectionsOpen = !connectionsOpen },
                 onOpenSession = actions.onOpenSession,
+                onOpenCapture = actions.onOpenCapture,
             )
         }
 

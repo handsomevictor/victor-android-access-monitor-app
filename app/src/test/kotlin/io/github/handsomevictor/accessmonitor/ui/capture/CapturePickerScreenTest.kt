@@ -1,0 +1,159 @@
+package io.github.handsomevictor.accessmonitor.ui.capture
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.handsomevictor.accessmonitor.ui.TestTags
+import io.github.handsomevictor.accessmonitor.ui.theme.AccessMonitorTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** 挑应用的页面: 列表、勾选、搜索、选了几个、空的时候。状态是直接给的。 */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h914dp-xxhdpi")
+class CapturePickerScreenTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val events = ArrayList<String>()
+    private val actions = PickerActions(
+        onBack = { events += "back" },
+        onQuery = { events += "query:$it" },
+        onToggle = { events += "toggle:$it" },
+        onClear = { events += "clear" },
+    )
+
+    private fun show(state: PickerUiState = CaptureSamples.picker(), query: String = "") {
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { CapturePickerScreen(state = state, query = query, actions = actions) }
+        }
+    }
+
+    private val list get() = composeRule.onNodeWithTag(TestTags.PICKER_LIST)
+
+    private fun app(name: String) = hasTestTag(TestTags.PICKER_APP) and says(name)
+
+    private fun scrollTo(matcher: SemanticsMatcher) = composeRule.onNode(matcher).also { val _ = list.performScrollToNode(matcher) }
+
+    @Test
+    fun `列表 - 每个应用一行，能勾选；选上的是勾着的；上面写着选了几个`() {
+        show()
+        composeRule.onNode(says("Choose apps to capture", exact = true)).assertIsDisplayed()
+        composeRule.onNode(says("2 apps chosen", exact = true)).assertIsDisplayed()
+        composeRule.onNode(app("Example Chat")).assertIsDisplayed().assertIsOn().assertHeightIsAtLeast(48.dp)
+        composeRule.onNode(app("Example Maps")).assertIsDisplayed().assertIsOff()
+        scrollTo(app("Suite Calendar")).assertIsOn()
+        scrollTo(app("Suite Mail")).assertIsOff()
+        // 读屏时是一个能勾选的项，念的是名称。
+        assertEquals(listOf("Example Chat"), spoken(composeRule.onNode(app("Example Chat")).fetchSemanticsNode().config))
+    }
+
+    @Test
+    fun `点一行 - 选上或者取消的是那个应用`() {
+        show()
+        composeRule.onNode(app("Example Maps")).performClick()
+        composeRule.onNode(app("Example Chat")).performClick()
+        assertEquals(listOf("toggle:${CaptureSamples.MAPS}", "toggle:${CaptureSamples.CHAT}"), events)
+    }
+
+    @Test
+    fun `同名的应用 - 名称下面写包名，分得清是哪一个；读屏念原来的包名`() {
+        show()
+        val notes = composeRule.onAllNodes(hasTestTag(TestTags.PICKER_APP) and says("Notes", exact = true))
+        notes.assertCountEquals(2)
+        val spoken = notes.fetchSemanticsNodes().map { spoken(it.config) }
+        assertTrue(spoken.any { "Notes\ncom.example.notes" in it })
+        assertTrue(spoken.any { "Notes\ncom.example.vendor.notes.workprofile" in it })
+        // 不同名的不写包名。
+        assertEquals(listOf("Example Maps"), spoken(composeRule.onNode(app("Example Maps")).fetchSemanticsNode().config))
+    }
+
+    @Test
+    fun `桌面上没有图标的应用 - 单独一组放在后面，写明多半是系统自带的；没有名称的写包名`() {
+        show()
+        scrollTo(says("Apps without a home screen icon", exact = true) and isHeading()).assertIsDisplayed()
+        scrollTo(says("These are mostly parts of the system.", exact = true)).assertIsDisplayed()
+        scrollTo(app("System WebView")).assertIsDisplayed()
+        scrollTo(app("com.example.system.provider.downloads")).assertIsDisplayed()
+        val index = { key: String -> list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key) }
+        assertTrue(index("app:${CaptureSamples.SUITE_MAIL}") < index("h-hidden"))
+        assertTrue(index("h-hidden") < index("app:com.example.system.webview"))
+    }
+
+    @Test
+    fun `搜索 - 打的字交出去；全部取消、完成和返回各是各的`() {
+        show()
+        composeRule.onNodeWithTag(TestTags.PICKER_SEARCH).performTextInput("map")
+        composeRule.onNodeWithTag(TestTags.PICKER_CLEAR).performClick()
+        composeRule.onNodeWithTag(TestTags.PICKER_DONE).assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNode(says("Back", exact = true) and hasClickAction()).performClick()
+        assertEquals(listOf("query:map", "clear", "back", "back"), events)
+    }
+
+    @Test
+    fun `一个都没选 - 写还没有选，没有全部取消`() {
+        show(CaptureSamples.picker().let { state -> state.copy(apps = state.apps.map { it.copy(selected = false) }, selected = 0) })
+        composeRule.onNode(says("No apps chosen yet", exact = true)).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(TestTags.PICKER_CLEAR).assertCountEquals(0)
+    }
+
+    @Test
+    fun `搜不到 - 写明没有搜到什么；搜索框和选了几个还在`() {
+        show(CaptureSamples.picker().copy(apps = emptyList(), hidden = emptyList()), query = " zzz ")
+        composeRule.onNode(says("No app matches “zzz”.", exact = true)).assertIsDisplayed()
+        composeRule.onNodeWithTag(TestTags.PICKER_SEARCH).assertIsDisplayed()
+        composeRule.onNode(says("2 apps chosen", exact = true)).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(TestTags.PICKER_APP).assertCountEquals(0)
+    }
+
+    @Test
+    fun `应用列表是空的 - 写明还没读到、去哪里刷新；不是搜不到`() {
+        show(PickerUiState(loading = false))
+        composeRule.onNode(says("The app list hasn't been read yet", exact = true) and isHeading()).assertIsDisplayed()
+        composeRule.onNode(says("Open the Apps tab and refresh, then come back to choose.", exact = true)).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(TestTags.PICKER_SEARCH).assertCountEquals(0)
+        composeRule.onAllNodes(says("No app matches")).assertCountEquals(0)
+    }
+
+    @Test
+    fun `还在读 - 不说空，也不说搜不到`() {
+        show(PickerUiState())
+        composeRule.onAllNodes(says("The app list hasn't been read yet")).assertCountEquals(0)
+        composeRule.onAllNodes(says("No app matches")).assertCountEquals(0)
+        composeRule.onNodeWithTag(TestTags.PICKER_SEARCH).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 标题、选了几个、没有图标的那一组`() {
+        show()
+        composeRule.onNode(says("选择要抓的应用", exact = true)).assertIsDisplayed()
+        composeRule.onNode(says("已选 2 个应用", exact = true)).assertIsDisplayed()
+        composeRule.onNode(says("全部取消", exact = true) and hasClickAction()).assertIsDisplayed()
+        composeRule.onNode(says("完成", exact = true) and hasClickAction()).assertIsDisplayed()
+        scrollTo(says("桌面上没有图标的应用", exact = true) and isHeading()).assertIsDisplayed()
+        scrollTo(says("多半是系统自带的部件。", exact = true)).assertIsDisplayed()
+    }
+}

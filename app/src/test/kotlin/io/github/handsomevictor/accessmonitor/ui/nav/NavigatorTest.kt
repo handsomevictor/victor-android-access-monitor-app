@@ -11,7 +11,7 @@ import org.junit.Test
 class NavigatorTest {
 
     private val everyRoute = Route.tabs +
-        listOf(Route.Settings, Route.Diagnostics, Route.TrustList, Route.About, Route.Update, Route.AppDetail("com.example.app"), Route.CaptureSession(7), Route.CaptureSession(7, "com.example.app"), Route.CaptureSession(8, "com.example.app"), Route.Onboarding(), Route.Onboarding(2))
+        listOf(Route.Settings, Route.Diagnostics, Route.TrustList, Route.About, Route.Update, Route.CapturePicker, Route.AppDetail("com.example.app"), Route.CaptureSession(7), Route.CaptureSession(7, "com.example.app"), Route.CaptureSession(8, "com.example.app"), Route.Onboarding(), Route.Onboarding(2))
 
     @Test
     fun `每个页面存下来再读回来还是它`() {

@@ -3,6 +3,7 @@ package io.github.handsomevictor.accessmonitor.ui.capture
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.handsomevictor.accessmonitor.capture.CaptureDefaults
 import io.github.handsomevictor.accessmonitor.core.capture.SeenLine
 import io.github.handsomevictor.accessmonitor.core.capture.SessionLine
 import io.github.handsomevictor.accessmonitor.core.capture.Traffic
@@ -48,6 +49,61 @@ class CaptureTextTest {
         bareAddresses: Int = 0,
         traffic: Traffic = Traffic(5, 1_000, 2_000),
     ) = SessionLine(1, NOW - HOUR, durationMs, selectedApps, apps, unknownOwner, hosts, bareAddresses, traffic)
+
+    @Test
+    fun `时长的选项 - 几分钟，或者不限时；数字和单位不在中间断行`() {
+        assertEquals("10\u00A0min", text.durationOption(10))
+        assertEquals("60 min", text.durationOption(60).plain())
+        assertEquals("No time limit", text.durationOption(CaptureDefaults.UNLIMITED))
+    }
+
+    @Test
+    fun `选了哪些应用 - 没选、选了一个、选了几个、名称没写全`() {
+        assertEquals("No apps chosen yet", text.picked(0, emptyList()))
+        assertEquals("1 app chosen\nChat", text.picked(1, listOf("Chat")).plain())
+        assertEquals("3 apps chosen\nChat, Maps, Notes", text.picked(3, listOf("Chat", "Maps", "Notes")).plain())
+        assertEquals("4 apps chosen\nChat, Maps, Notes and 1 more", text.picked(4, listOf("Chat", "Maps", "Notes")).plain())
+        // 名称还没读出来: 只写数目。
+        assertEquals("2 apps chosen", text.picked(2, emptyList()).plain())
+        assertEquals("No apps chosen yet", text.pickedCount(0))
+        assertEquals("5\u00A0apps chosen", text.pickedCount(5))
+    }
+
+    @Test
+    fun `几个名称连成一句 - 没有名称是空的；写不全的写还有几个`() {
+        assertNull(text.names(emptyList()))
+        assertEquals("Chat", text.names(listOf("Chat")))
+        assertEquals("Chat, Maps", text.names(listOf("Chat", "Maps")))
+        assertEquals("Chat, Maps and 40 more", text.names(listOf("Chat", "Maps"), total = 42)?.plain())
+        assertEquals("", text.sharedList(emptyList()))
+    }
+
+    @Test
+    fun `正在抓 - 什么时候自己停、目前记到了什么`() {
+        assertEquals("Today at 12:10 PM", text.stops(NOW + 10 * MINUTE, TODAY).plain())
+        // 跨到明天的也说得清是哪一天。
+        assertEquals("Jun 16 at 12:30 AM", text.stops(NOW + 12 * HOUR + 30 * MINUTE, TODAY).plain())
+        assertEquals("No time limit. It keeps running, and keeps using battery, until you stop it.", text.stops(null, TODAY))
+        assertEquals("Today at 11:00 AM", text.moment(NOW - HOUR, TODAY).plain())
+
+        assertEquals("Nothing yet", text.recorded(null))
+        assertEquals("Nothing yet", text.recorded(line(apps = 0, hosts = 0, traffic = Traffic(0, 0, 0))))
+        assertEquals("2 apps · 3 domain names", text.recorded(line()).plain())
+        assertEquals("All apps", text.scope(null))
+        assertEquals("1 selected app", text.scope(1).plain())
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun `中文 - 时长的选项、选了哪些应用、什么时候自己停`() {
+        assertEquals("30 分钟", text.durationOption(30).plain())
+        assertEquals("不限时", text.durationOption(CaptureDefaults.UNLIMITED))
+        assertEquals("还没有选", text.picked(0, emptyList()))
+        assertEquals("已选 4 个应用\n甲、乙、丙，还有 1 个", text.picked(4, listOf("甲", "乙", "丙")).plain())
+        assertEquals("今天 12:10", text.stops(NOW + 10 * MINUTE, TODAY).plain())
+        assertEquals("不限时。在你手动停止之前会一直运行、一直耗电。", text.stops(null, TODAY))
+        assertEquals("还没有记到连接", text.recorded(null))
+    }
 
     @Test
     fun `从什么时候到什么时候 - 同一分钟只写一个；同一天后一个只写几点；跨天两个都写全`() {

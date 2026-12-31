@@ -48,6 +48,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onNodeWithTag
+import io.github.handsomevictor.accessmonitor.ui.TestTags
 
 /** 外壳: 点标签真的换页，进设置底部导航收起，诊断页打开时才去跑诊断。 */
 @RunWith(AndroidJUnit4::class)
@@ -74,6 +79,7 @@ class AppShellTest {
         apps: @Composable () -> Unit = { Text("apps page") },
         feed: @Composable (ShellNav) -> Unit = { Text("feed page") },
         detail: @Composable (String) -> Unit = { packageName -> Text("detail of $packageName") },
+        capturing: Boolean = false,
     ) {
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = false, dynamicColor = false) {
@@ -88,6 +94,7 @@ class AppShellTest {
                             notice = { TextButton(onClick = nav.openUpdate) { Text("update notice") } },
                         )
                     },
+                    capturing = capturing,
                     apps = { apps() },
                     feed = { nav -> feed(nav) },
                     detail = { packageName, _ -> detail(packageName) },
@@ -273,8 +280,41 @@ class AppShellTest {
         tab("Capture").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(Route.Overview, Route.Capture), navigator.backStack)
-        composeRule.onNodeWithText("Capture isn't ready yet").assertIsDisplayed()
-        composeRule.onNodeWithText("which servers each app connects to", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("See where your apps connect").assertIsDisplayed()
+        composeRule.onNodeWithText("Start capture").assertIsDisplayed()
+    }
+
+    @Test
+    fun `正在抓包 - 抓包标签上有一个小点，在别的页面上也看得到；读屏时念正在抓包`() {
+        val navigator = Navigator()
+        show(navigator, capturing = true)
+        assertEquals(Route.Overview, navigator.current)
+        composeRule.onNodeWithTag(TestTags.TAB_CAPTURE_DOT, useUnmergedTree = true).assertIsDisplayed()
+        assertEquals("Capture in progress", tab("Capture").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        // 别的标签上没有。
+        for (label in listOf("Overview", "Apps", "Activity")) {
+            assertEquals(null, tab(label).fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+        }
+    }
+
+    @Test
+    fun `没有在抓包 - 抓包标签上没有小点`() {
+        show(Navigator())
+        composeRule.onAllNodesWithTag(TestTags.TAB_CAPTURE_DOT, useUnmergedTree = true).assertCountEquals(0)
+        assertEquals(null, tab("Capture").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+    }
+
+    @Test
+    fun `挑应用的页面 - 是抓包页上面的一页，底部导航收起，返回回到抓包页`() {
+        val navigator = Navigator(listOf(Route.Overview, Route.Capture))
+        show(navigator)
+        navigator.open(Route.CapturePicker)
+        composeRule.waitForIdle()
+        assertEquals(Route.CapturePicker, navigator.current)
+        assertFalse(navigator.showsTabs)
+        assertTrue(navigator.back())
+        composeRule.waitForIdle()
+        assertEquals(listOf(Route.Overview, Route.Capture), navigator.backStack)
     }
 
     @Test

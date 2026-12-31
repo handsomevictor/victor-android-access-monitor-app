@@ -5,6 +5,7 @@ import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
 import io.github.handsomevictor.accessmonitor.R
+import io.github.handsomevictor.accessmonitor.capture.CaptureDefaults
 import io.github.handsomevictor.accessmonitor.core.capture.AppGroup
 import io.github.handsomevictor.accessmonitor.core.capture.ConnectionLine
 import io.github.handsomevictor.accessmonitor.core.capture.Endpoint
@@ -17,7 +18,7 @@ import io.github.handsomevictor.accessmonitor.ui.components.WhenText
 import java.time.ZoneId
 
 /**
- * 抓包记录要写成文字的地方都在这里: 抓包页的"以前的抓包"、抓包结果页、详情页的"连接记录"。
+ * 抓包要写成文字的地方都在这里: 抓包页（开始之前的选择、正在抓的样子、"以前的抓包"）、抓包结果页、详情页的"连接记录"。
  *
  * 时间、时长、字节数的写法和别的页面用同一套（[WhenText]、[ChartText]）。
  * 不是 Composable，所以可以直接在测试里用，也可以在 `remember` 里用。
@@ -44,6 +45,46 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
 
     fun bytes(value: Long): String = chartText.bytes(value)
 
+    // ---------------------------------------------------------------- 开始之前、正在抓
+
+    /** 时长的选项上写什么: "30 分钟""不限时"。 */
+    fun durationOption(minutes: Int): String =
+        if (minutes == CaptureDefaults.UNLIMITED) text(R.string.capture_option_unlimited) else text(R.string.capture_option_minutes, minutes)
+
+    /**
+     * 选了哪些应用，两行: "已选 5 个应用"，下面是名称"甲、乙、丙，还有 2 个"。一个都没选时是"还没有选"。
+     *
+     * @param names 要写出来的那几个名称。比 [count] 少时，后面写还有几个。
+     */
+    fun picked(count: Int, names: List<String>): String {
+        if (count <= 0) return text(R.string.capture_pick_none)
+        return lines(plural(R.plurals.capture_pick_count, count.toLong()), names(names, count))
+    }
+
+    /** "已选 5 个应用"。一个都没选时是"还没有选"。 */
+    fun pickedCount(count: Int): String = if (count <= 0) text(R.string.capture_pick_none) else plural(R.plurals.capture_pick_count, count.toLong())
+
+    /**
+     * 几个名称连成一句: "甲、乙、丙"。一共有 [total] 个而只写出来一部分时: "甲、乙、丙，还有 2 个"。
+     * 一个名称都没有时是 null。
+     */
+    fun names(names: List<String>, total: Int = names.size): String? {
+        if (names.isEmpty()) return null
+        val listed = names.reduce { all, name -> text(R.string.list_join, all, name) }
+        val more = total - names.size
+        return if (more > 0) plural(R.plurals.capture_pick_more, more.toLong(), listed) else listed
+    }
+
+    /** 正在抓的这一次什么时候会自己停: "今天 10:30"。不限时的写明要手动停、在那之前一直耗电。 */
+    fun stops(endsAt: Long?, today: Long): String =
+        if (endsAt == null) text(R.string.capture_stops_unlimited) else whenText.moment(endsAt, today, sentenceStart = true)
+
+    /** 一个时刻单独成行: "今天 10:00"。 */
+    fun moment(time: Long, today: Long): String = whenText.moment(time, today, sentenceStart = true)
+
+    /** 正在抓的这一次目前记到了什么。库里还没有它的记录、或者一条连接都还没有时是"还没有记到连接"。 */
+    fun recorded(line: SessionLine?): String = if (line == null || line.empty) text(R.string.capture_recorded_none) else found(line)
+
     // ---------------------------------------------------------------- 一次抓包
 
     /** 什么时候开始的，单独成行: "今天 09:00"。 */
@@ -59,8 +100,11 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
     fun duration(line: SessionLine): String? = line.durationMs?.let { chartText.duration(it.coerceAtLeast(1)) }
 
     /** 抓了哪些应用: "全部应用""选中的 3 个应用"。放在写着"抓了哪些应用"的小标题下面。 */
-    fun scope(line: SessionLine): String {
-        val selected = line.selectedApps ?: return text(R.string.capture_scope_all)
+    fun scope(line: SessionLine): String = scope(line.selectedApps)
+
+    /** 同上。[selectedApps] 是选中了几个应用，null 是全部应用。 */
+    fun scope(selectedApps: Int?): String {
+        val selected = selectedApps ?: return text(R.string.capture_scope_all)
         return plural(R.plurals.capture_scope_selected, selected.toLong())
     }
 
@@ -110,9 +154,11 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
      * 应用那一行的摘要: 第一行"4 个域名 · 1 个不知道域名的地址"，第二行"流量：3.1 MB"。
      *
      * @param unnamed 应用列表里查不到它的名称，标题写的是包名: 最前面加一行说明。
+     * @param sharedNames 这一组是几个应用共用一个身份的: 最前面写它们的名称，多了只写前几个。
      */
-    fun groupSummary(group: AppGroup, unnamed: Boolean = false): String = lines(
+    fun groupSummary(group: AppGroup, unnamed: Boolean = false, sharedNames: List<String> = emptyList()): String = lines(
         if (unnamed) text(R.string.session_unnamed_app) else null,
+        names(sharedNames.take(SHARED_NAMES_IN_SUMMARY), sharedNames.size),
         joined(hosts(group.hosts.size), addresses(group.addresses.size)).ifEmpty { null },
         trafficLine(group.traffic),
     )
@@ -192,7 +238,16 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
 
     private fun addresses(count: Int): String? = if (count > 0) plural(R.plurals.capture_count_addresses, count.toLong()) else null
 
+    /** 共用一个身份的应用，展开以后列出来的名称。很多时只列前面的一部分，后面写还有几个。 */
+    fun sharedList(names: List<String>): String = names(names.take(SHARED_NAMES_LISTED), names.size).orEmpty()
+
     companion object {
+        /** 共用一个身份的那一组，收着的时候摘要里写几个名称。 */
+        const val SHARED_NAMES_IN_SUMMARY: Int = 3
+
+        /** 展开以后最多列几个名称。系统自己的那个身份下面可以有几十个应用，全列出来是一整屏的名字。 */
+        const val SHARED_NAMES_LISTED: Int = 20
+
         /**
          * 几项并排写时中间的分隔点。点后面是不断行的空格: 一行放不下时点跟着后一项到下一行，不单独挂在行尾。
          */

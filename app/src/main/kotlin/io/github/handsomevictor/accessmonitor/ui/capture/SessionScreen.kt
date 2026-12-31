@@ -83,7 +83,7 @@ class SessionActions(
  * 页面刚打开时哪些地方是展开的、停在哪。从抓包页进来时都收着，从最上面看起；
  * 从一个应用的详情页进来时那个应用展开着，列表停在它那里。截图测试也用它直接拍展开的样子。
  *
- * @param apps 展开的应用（包名）。"认不出是哪个应用"的那一组用 [UNKNOWN_APP]。
+ * @param apps 展开的应用（包名）。"认不出是哪个应用"的那一组用 [UNKNOWN_APP]，几个应用共用一个身份的组用 [sharedKey]。
  * @param lines 展开的域名或地址，写法见 [lineKey]。
  * @param deleting 删除的确认框开着。
  * @param focus 打开时把这个应用（写法同 [apps]）那一行滚到列表的最上面。这次抓包里没有它时不滚。
@@ -99,9 +99,16 @@ data class SessionExpansion(
         /** "认不出是哪个应用"那一组的名字。包名不会是空的，所以不会和真的应用撞上。 */
         const val UNKNOWN_APP: String = ""
 
-        /** 一个应用下面的一个域名（[addressOnly] 时是一个地址）的名字。 */
-        fun lineKey(packageName: String?, name: String, addressOnly: Boolean = false): String =
-            "${packageName ?: UNKNOWN_APP}|${if (addressOnly) "a" else "h"}|$name"
+        /** "几个应用共用一个身份"的一组的名字。包名里不会有冒号，所以不会和真的应用撞上。 */
+        fun sharedKey(uid: Int): String = "uid:$uid"
+
+        /**
+         * 一个应用下面的一个域名（[addressOnly] 时是一个地址）的名字。
+         *
+         * @param owner 它在哪一组下面，写法同 [apps]。null 是"认不出是哪个应用"的那一组。
+         */
+        fun lineKey(owner: String?, name: String, addressOnly: Boolean = false): String =
+            "${owner ?: UNKNOWN_APP}|${if (addressOnly) "a" else "h"}|$name"
     }
 }
 
@@ -111,6 +118,7 @@ data class SessionExpansion(
  * - 点一个应用展开它连过的域名；点一个域名展开它具体连了哪些地址和端口。不知道域名的连接单独列在一起，写明为什么。
  * - 列表可能有几百行: 每个应用、每个域名、每个地址各是列表里的一项，只画屏幕上看得到的。
  * - 只显示和删除这一次的记录，别的什么都不改。
+ * - 这一次还在进行时也能看: 内容跟着新记到的连接变，"持续多久"写"还在进行"，不能删除（先停止抓包）。
  *
  * @param initial 刚打开时哪些地方是展开的、停在哪。
  */
@@ -122,8 +130,8 @@ fun SessionScreen(state: SessionUiState, actions: SessionActions, initial: Sessi
         title = stringResource(R.string.session_title),
         onBack = actions.onBack,
         actions = {
-            // 没有这一次的记录时没有可删的。
-            if (session != null) {
+            // 没有这一次的记录时没有可删的。还在进行的不能删: 先停止抓包。
+            if (session != null && !state.live) {
                 IconButton(onClick = { deleting = true }, modifier = Modifier.testTag(TestTags.SESSION_DELETE)) {
                     Icon(AppIcons.Delete, contentDescription = stringResource(R.string.session_delete))
                 }
@@ -142,7 +150,7 @@ fun SessionScreen(state: SessionUiState, actions: SessionActions, initial: Sessi
             else -> SessionList(state = state, session = session, actions = actions, initial = initial, padding = padding)
         }
     }
-    if (deleting && session != null) {
+    if (deleting && session != null && !state.live) {
         val resources = LocalResources.current
         val text = remember(resources) { CaptureText(resources) }
         DeleteDialog(
@@ -182,7 +190,7 @@ private fun SessionList(state: SessionUiState, session: SessionLine, actions: Se
         }
     }
     LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.SESSION_LIST), state = listState, contentPadding = padding) {
-        item(key = "overview", contentType = "overview") { Overview(session = session, today = state.today, text = text) }
+        item(key = "overview", contentType = "overview") { Overview(session = session, live = state.live, today = state.today, text = text) }
 
         // 一条连接都没有记到时，概况里已经写明了，下面不再放"按应用看"。
         // 这里在应用前面放了几项，要和 ITEMS_ABOVE_APPS 对得上。
@@ -190,7 +198,7 @@ private fun SessionList(state: SessionUiState, session: SessionLine, actions: Se
             item(key = "h-apps", contentType = "heading") { SectionTitle(stringResource(R.string.session_apps_title)) }
             item(key = "apps-note", contentType = "note") { Note(stringResource(R.string.session_apps_note)) }
             for (app in state.apps) {
-                val appKey = app.packageName ?: SessionExpansion.UNKNOWN_APP
+                val appKey = app.key
                 val open = appKey in openApps.value
                 item(key = "app:$appKey", contentType = "app") {
                     AppRow(app = app, open = open, text = text, onToggle = { openApps.toggle(appKey) })
@@ -233,7 +241,7 @@ private const val NOT_LISTED = -1
 private fun appRowIndex(target: String, apps: List<SessionAppUi>, openApps: Set<String>, openLines: Set<String>): Int {
     var index = ITEMS_ABOVE_APPS
     for (app in apps) {
-        val key = app.packageName ?: SessionExpansion.UNKNOWN_APP
+        val key = app.key
         if (key == target) return index
         index += 1 + if (key in openApps) pieces(app, openLines).size else 0
     }
@@ -253,6 +261,11 @@ private sealed interface Piece {
     /** "认不出是哪个应用"那一组的说明。 */
     data object UnknownNote : Piece {
         override val key: String get() = "unknown-note"
+    }
+
+    /** "几个应用共用一个身份"的一组的说明，和共用这个身份的应用的名称。 */
+    data class SharedNote(val owner: String, val names: List<String>) : Piece {
+        override val key: String get() = "shared-note:$owner"
     }
 
     /** "只有地址，不知道域名"的小标题和说明。[owner] 是这一块属于哪个应用。 */
@@ -281,10 +294,14 @@ private fun pieces(app: SessionAppUi, openLines: Set<String>): List<Piece> {
     val packageName = app.packageName
     val pieces = ArrayList<Piece>()
     // 去详情页的入口放在最前面: 一个应用可能连了上百个域名，放在最后要滑很久才够得着。
-    pieces += if (packageName != null) Piece.OpenApp(packageName) else Piece.UnknownNote
+    pieces += when {
+        packageName != null -> Piece.OpenApp(packageName)
+        app.shared -> Piece.SharedNote(app.key, app.sharedNames)
+        else -> Piece.UnknownNote
+    }
     fun add(lines: List<ConnectionLine>, addressOnly: Boolean) {
         for (line in lines) {
-            val id = SessionExpansion.lineKey(packageName, line.name, addressOnly)
+            val id = SessionExpansion.lineKey(app.key, line.name, addressOnly)
             val open = id in openLines
             pieces += Piece.Line(id, line, open)
             if (open) line.endpoints.mapIndexedTo(pieces) { index, endpoint -> Piece.Target(id, endpoint, first = index == 0, addressOnly) }
@@ -292,7 +309,7 @@ private fun pieces(app: SessionAppUi, openLines: Set<String>): List<Piece> {
     }
     add(app.group.hosts, addressOnly = false)
     if (app.group.addresses.isNotEmpty()) {
-        pieces += Piece.AddressesNote(packageName ?: SessionExpansion.UNKNOWN_APP)
+        pieces += Piece.AddressesNote(app.key)
         add(app.group.addresses, addressOnly = true)
     }
     return pieces
@@ -323,6 +340,22 @@ private fun LazyListScope.appPieces(
                     modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
                 )
             }
+            is Piece.SharedNote -> GroupBox(position = position) {
+                Column(
+                    modifier = Modifier
+                        .testTag(TestTags.SESSION_SHARED_NOTE)
+                        .semantics(mergeDescendants = true) {}
+                        .padding(horizontal = Spacing.l, vertical = Spacing.m),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                ) {
+                    Text(
+                        stringResource(R.string.session_shared_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(remember(piece.names, text) { text.sharedList(piece.names) }, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
             is Piece.AddressesNote -> GroupBox(position = position) {
                 Column(
                     modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
@@ -349,7 +382,7 @@ private fun LazyListScope.appPieces(
 
 /** 顶上的概况: 一项一项地写，每一项上面是它叫什么，下面是内容。读屏时每一项读成一句。 */
 @Composable
-private fun Overview(session: SessionLine, today: Long, text: CaptureText) {
+private fun Overview(session: SessionLine, live: Boolean, today: Long, text: CaptureText) {
     GroupBox(position = GroupPosition.ONLY, modifier = Modifier.testTag(TestTags.SESSION_OVERVIEW)) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m),
@@ -358,8 +391,9 @@ private fun Overview(session: SessionLine, today: Long, text: CaptureText) {
             Fact(stringResource(R.string.session_label_started), remember(session.startedAt, today, text) { text.started(session, today) })
             Fact(
                 stringResource(R.string.session_label_duration),
-                // 没有结束时间: 不知道持续了多久。不写成"正在进行"。
-                remember(session, text) { text.duration(session) } ?: stringResource(R.string.session_duration_unknown),
+                // 没有结束时间: 正在抓的这一次是还没结束；别的是被打断了，不知道持续了多久，不写成"正在进行"。
+                remember(session, text) { text.duration(session) }
+                    ?: stringResource(if (live) R.string.session_duration_live else R.string.session_duration_unknown),
             )
             Fact(stringResource(R.string.session_label_scope), remember(session, text) { text.scope(session) })
             if (session.empty) {
@@ -374,7 +408,7 @@ private fun Overview(session: SessionLine, today: Long, text: CaptureText) {
 }
 
 @Composable
-private fun Fact(label: String, value: String) {
+internal fun Fact(label: String, value: String) {
     Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyLarge.tabularNumbers())
@@ -385,6 +419,7 @@ private fun Fact(label: String, value: String) {
  * 一个应用: 图标、名称、连了几个域名和多少流量。点一下展开或收起。每个应用自己是一张卡片。
  *
  * 应用列表里查不到名称的（比如已经卸载）: 标题写包名，用等宽字，下面先写一行"查不到名称"。
+ * 几个应用共用一个身份的一组: 标题写"几个应用共用一个身份"，下面先写是哪几个。
  */
 @Composable
 private fun AppRow(app: SessionAppUi, open: Boolean, text: CaptureText, onToggle: () -> Unit) {
@@ -392,9 +427,10 @@ private fun AppRow(app: SessionAppUi, open: Boolean, text: CaptureText, onToggle
     val packageName = app.packageName
     val name = app.name
     val unnamed = packageName != null && name == null
-    val summary = remember(app.group, unnamed, text) { text.groupSummary(app.group, unnamed) }
+    val summary = remember(app.group, unnamed, app.sharedNames, text) { text.groupSummary(app.group, unnamed, app.sharedNames) }
     ListRow(
         title = when {
+            app.shared -> stringResource(R.string.session_shared_title)
             packageName == null -> stringResource(R.string.capture_unknown_app)
             name != null -> name
             // 包名里没有空格，一行放不下时在点后面断。
@@ -485,7 +521,7 @@ private fun TargetRow(piece: Piece.Target, position: GroupPosition, today: Long,
 
 /** 能展开的行右边的小箭头。只是装饰: 展开还是收起由这一行自己读出来。 */
 @Composable
-private fun ExpandIcon(open: Boolean) {
+internal fun ExpandIcon(open: Boolean) {
     Icon(
         AppIcons.ExpandMore,
         contentDescription = null,

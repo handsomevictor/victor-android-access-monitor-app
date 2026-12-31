@@ -1,6 +1,7 @@
 package io.github.handsomevictor.accessmonitor.ui.shell
 
 import android.Manifest
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -51,12 +52,15 @@ import io.github.handsomevictor.accessmonitor.ui.apps.AppsActions
 import io.github.handsomevictor.accessmonitor.ui.apps.AppsScreen
 import io.github.handsomevictor.accessmonitor.ui.apps.AppsViewModel
 import io.github.handsomevictor.accessmonitor.ui.capture.CaptureActions
+import io.github.handsomevictor.accessmonitor.ui.capture.CapturePickerScreen
 import io.github.handsomevictor.accessmonitor.ui.capture.CaptureScreen
 import io.github.handsomevictor.accessmonitor.ui.capture.CaptureViewModel
+import io.github.handsomevictor.accessmonitor.ui.capture.PickerActions
 import io.github.handsomevictor.accessmonitor.ui.capture.SessionActions
 import io.github.handsomevictor.accessmonitor.ui.capture.SessionExpansion
 import io.github.handsomevictor.accessmonitor.ui.capture.SessionScreen
 import io.github.handsomevictor.accessmonitor.ui.capture.SessionUiState
+import io.github.handsomevictor.accessmonitor.ui.capture.StopNotification
 import io.github.handsomevictor.accessmonitor.ui.components.Banner
 import io.github.handsomevictor.accessmonitor.ui.detail.AppDetailScreen
 import io.github.handsomevictor.accessmonitor.ui.detail.AppDetailUiState
@@ -196,12 +200,63 @@ fun FeedPage(viewModel: FeedViewModel, nav: ShellNav) {
     FeedScreen(state = state, actions = actions)
 }
 
-/** 抓包页接上 ViewModel。点以前的一次抓包去看它的结果。 */
+/**
+ * 抓包页接上 ViewModel 和系统的"允许建 VPN"确认框。
+ *
+ * 确认框只在用户看完页面上的说明、点了"继续"以后才弹。它关掉以后把结果交给 ViewModel: 同意了接着开始，没同意就在页面上说明。
+ * 通知发不出来时的入口: 整个通知权限没给的去引导里"允许通知"那一步；只是"正在抓包"这一类被关掉的去系统的通知设置。
+ */
 @Composable
 fun CapturePage(viewModel: CaptureViewModel, nav: ShellNav) {
-    val state by viewModel.history.collectAsStateWithLifecycle()
-    val actions = remember(nav) { CaptureActions(onOpenSession = { id -> nav.openSession(id, null) }) }
+    val state by viewModel.page.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val askConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        viewModel.onConsentResult(result.resultCode == Activity.RESULT_OK)
+    }
+    // 用户可能刚从系统设置里改完通知回来: 再看一次。
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refreshChannel()
+        onPauseOrDispose { }
+    }
+    val actions = remember(viewModel, nav, context, askConsent) {
+        CaptureActions(
+            onOpenSession = { id -> nav.openSession(id, null) },
+            onDuration = viewModel::setDuration,
+            onSelectedOnly = viewModel::setSelectedOnly,
+            onPickApps = nav.openCapturePicker,
+            onStart = viewModel::start,
+            onStop = viewModel::stop,
+            onConsentContinue = {
+                val intent = viewModel.consentIntent()
+                if (intent == null) {
+                    // 这期间已经允许过了（比如在另一个窗口里）: 不用再问。
+                    viewModel.onConsentResult(true)
+                } else {
+                    try {
+                        askConsent.launch(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        viewModel.onConsentUnavailable()
+                    }
+                }
+            },
+            onConsentCancel = viewModel::cancelConsent,
+            onDismiss = viewModel::dismiss,
+            onSetUpNotifications = { why ->
+                if (why == StopNotification.CHANNEL_OFF) openNotificationSettings(context) else nav.openOnboarding(OnboardingStep.NOTIFICATIONS)
+            },
+        )
+    }
     CaptureScreen(state = state, actions = actions)
+}
+
+/** 挑应用的页面接上 ViewModel。选了什么点一下就记在 ViewModel 里，返回就行。 */
+@Composable
+fun CapturePickerPage(viewModel: CaptureViewModel, nav: ShellNav) {
+    val state by viewModel.picker.collectAsStateWithLifecycle()
+    val actions = remember(viewModel, nav) {
+        PickerActions(onBack = nav.back, onQuery = viewModel::onPickerQuery, onToggle = viewModel::toggleApp, onClear = viewModel::clearSelection)
+    }
+    CapturePickerScreen(state = state, query = viewModel.pickerQuery, actions = actions)
 }
 
 /**
@@ -257,6 +312,7 @@ fun AppDetailPage(viewModel: AppDetailViewModel, packageName: String, nav: Shell
             onOpenSettings = { name -> openAppSettings(context, name) },
             // 进去以后把这个应用展开并滚到它那里: 点的是它的一条连接，不该落在一个全部收着的页面上。
             onOpenSession = { id -> nav.openSession(id, packageName) },
+            onOpenCapture = { nav.openTab(Route.Capture) },
         )
     }
     AppDetailScreen(state = state, actions = actions)

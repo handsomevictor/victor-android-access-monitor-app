@@ -277,7 +277,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 | S4 | 访问的时间线 | 没有接口，由前后两次 S3 推断 | 同 S3 |
 | S5 | 流量 | `NetworkStatsManager` | "使用情况访问"，用户在系统设置里开 |
 | S6 | 使用时长 | `UsageStatsManager` | 同 S5 |
-| S7 | 连接记录（抓包） | 本地 `VpnService`，见"抓包"。开始抓包的界面还没做 | 用户在系统的确认框里允许本 App 建 VPN |
+| S7 | 连接记录（抓包） | 本地 `VpnService`，见"抓包"。由用户在抓包页手动开始 | 用户在系统的确认框里允许本 App 建 VPN |
 
 ### 应用列表和单个应用的权限（S1）
 
@@ -636,7 +636,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - 图上"放大到哪、选中了哪个、隐藏了哪个系列"放在页面这一层记着（`DetailChartStates`），不放在各张图里面: 图滚出屏幕、或者暂时换成"正在加载"时，这些状态不能丢。
   - 读不到某项数据时: 没授权的说清楚授权以后能看到什么，给一个去引导的入口；别的原因写明原因。同一屏上两个分区因为同一项授权读不到时，第二个只说一句"同上"，不再放一个指向同一处的按钮。
   - 一条提示展开以后从上到下是: 这个级别是什么意思、这条提示是什么意思、可以怎么做、依据，然后是去系统设置的按钮和"我信任"的开关。
-  - 连接记录: 要靠抓包才有（`connectionsSection`）。开始抓包的界面还没做，库里没有记录，所以现在是一句说明；有记录时的样子见"抓包"的"已经实现的界面"。
+  - 连接记录: 要靠抓包才有（`connectionsSection`）。库里还没有这个应用的记录时是一句说明（去抓包页抓一次，抓的时候用一用这个应用）和一个去抓包页的按钮；有记录时的样子见"抓包"的"已经实现的界面"。
 - 文字: `DetailText`（`app/…/ui/detail/DetailText.kt`）把数据写成句子: 权限状态、访问记录、每种依据、每条规则的三段说明。普通的类，直接测。
 - "在系统设置中打开": 打开系统设置里这个 App 的"应用信息"页（`Pages.kt` 的 `openAppSettings`）。这是用户自己去改东西的唯一出口。
 - 测试: `PermissionSectionsTest`、`DetailSummaryTest`（`:core`）；`AppDetailViewModelTest`、`AppDetailChartsViewModelTest`、`AppDetailChartSectionsTest`、`AppDetailScreenTest`、`DetailTextTest`、`AppDetailScreenshotTest`（`:app`）；`ScrollBenchmark.detailOpenAndReturn` 量进出详情页。
@@ -889,15 +889,16 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - 设置、详情这些页面接在后面，按返回一层一层退。
   - 导航状态存成字符串（`Route.encode`、`Route.decode`），App 被系统回收再回来能回到原来的页面。
 - `AppShell`（`app/…/ui/shell/AppShell.kt`）: `Scaffold` 加底部四个标签，中间是 Navigation 3 的 `NavDisplay`。进出页面是横向滑动，切标签是淡入淡出，都很短。
-- `Pages.kt`: 把每个页面接上它的 ViewModel 和导航。抓包页也在这里（`CapturePage`）: 库里没有会话时是一个整页的说明（见"抓包"的"已经实现的界面"）。
+- `Pages.kt`: 把每个页面接上它的 ViewModel 和导航。抓包页（`CapturePage`）和挑应用的页面（`CapturePickerPage`）也在这里；系统的"允许建 VPN"确认框是从 `CapturePage` 弹的（见"抓包"的"已经实现的界面"）。
+- 正在抓包时，底部"抓包"标签的图标上有一个小点（`AppShell` 的 `capturing` 参数，`MainActivity` 从 `CaptureControl.state` 收来）。状态变了才重画，没有定时去看。
 - `PageScaffold`（`ui/components/PageScaffold.kt`）: 一个页面的框。四个标签页用固定的小标题（搜索框和筛选标签不会被大标题挤走）；别的页面用大标题，往上滑时收起，左上角有返回箭头。
 - 一开始显示什么（`MainActivity`）: 没看过引导 → [总览, 引导]；点通知进来 → [总览, 动态]；别的 → [总览]。
 - `MainActivity.onStart` 里做四件事，都是"看一次"，不是轮询: `refresher.onForeground()`、`grantMonitor.check()`、`cleanHistoryIfDue()`、`updates.onForeground()`。
 - 测试: `NavigatorTest`、`AppShellTest`、`MainActivityTest`、`ShellScreenshotTest`。
 
-### 抓包（S7）: 转发、记录和结果界面已实现；开始抓包的界面还没做
+### 抓包（S7）: 已实现
 
-- 现状: 抓包的服务、转发、记录都已经实现，在 `:capture` 模块里；要用的纯逻辑在 `:core` 的 `net` 包（见"已经实现的纯逻辑"）；记录存在哪见"已经实现的存储"；把结果显示出来的界面见"已经实现的界面"。**还没做的是开始抓包的界面**（选范围和时长、开始和停止按钮、进行中的显示）: 现在 App 里没有任何地方调用 `CaptureController.start`，所以用户还开始不了抓包，抓包页顶上仍然是原来的说明。
+- 现状: 抓包的服务、转发、记录都已经实现，在 `:capture` 模块里；要用的纯逻辑在 `:core` 的 `net` 包（见"已经实现的纯逻辑"）；记录存在哪见"已经实现的存储"；开始、停止和显示结果的界面见"已经实现的界面"。App 里只有一处调用 `CaptureController.start`: 抓包页的"开始抓包"按钮（经过 `CaptureViewModel.start`）。
 - 目的: 用户手动开一小段时间，看每个 App 连了哪些域名和 IP。不是常驻功能。
 - 做法: 本地 `VpnService`。流量不离开手机，不解密内容。
   - 能看到: 目的 IP 和端口、DNS 查询的域名、TLS 握手里的域名（SNI）、明文 HTTP 的 Host、每条连接的字节数、所属 App。
@@ -1119,21 +1120,35 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 - 导出带着这两张表；清除全部数据会清掉它们。保留期清理按整次抓包删（见“保留期和清理”）。
 - 测试: `CaptureRecordsTest`、`IpAddressParseTest`（`:core`）；`CaptureRepositoryTest`、`MigrationTest`、`DataExporterTest`、`LocalDataTest`（`:data`）。
 
-#### 已经实现的界面（只有"读"的一半）
+#### 已经实现的界面
 
-- 开始抓包的界面还没做，App 里没有地方能开始一次抓包，库里也就没有记录，所以用户看到的和以前一样: 抓包页是整页的说明，详情页的"连接记录"是一句说明。下面这些只在库里有记录时出现，现在由测试和截图里的样例数据守着。开始抓包的整个流程（选时长和范围、开始按钮、进行中的界面）还没做。
+- 开始和停止（`app/…/ui/capture/`）:
+  - `CaptureControl`（接口）是界面看到的"抓包的服务": 现在的状态、开始、停止、系统的确认框。App 里用 `SystemCaptureControl`，它只是把调用转给 `CaptureController.instance`；测试里换成假的，不建 VPN。
+  - `CaptureViewModel` 把三样东西合成抓包页的状态（`CaptureUiState`）: `CaptureControl.state`（现在是哪个阶段）、数据库（以前的抓包，和正在进行的那一次目前记到了什么）、用户在页面上的选择（时长、范围、选中的应用）。全部是"有变化才发新的内容"，**没有任何定时刷新**。
+    - 阶段（`CapturePhase`）: 可以开始、等用户看说明（系统还没允许建 VPN）、正在开始、正在抓、正在停止。
+    - 没能开始的原因（`StartProblem`）: `StartRefusal` 的六种，加上"在系统的确认框里没同意"和"系统的确认框打不开"。当场知道的（`start` 的返回值）和服务后来才说的（状态变成 `Refused`）都算。
+    - 上一次是怎么结束的（`CaptureEnded`）: 状态是 `Stopped` 时带着原因和会话编号。`CaptureController` 的状态不会自己回到 `Idle`，所以用户点"关闭"以后 ViewModel 记着"这个状态已经看过了"，不再显示；下一次开始时清掉。
+    - 只抓选中的应用而一个都没选时，`start()` 什么都不做（页面上那时按钮是灰的，并写着原因）。选了以后又卸载掉的应用不算在内，也不交给抓包。
+    - 正在进行的那一次也在库里、也没有结束时间。它不算"以前的抓包": 抓包正在进行时，库里没有结束时间的会话单独拿出来放在 `live` 里（同一时间只有一次抓包在跑；上一次被打断留下的会话在 App 启动时已经补上了结束时间）。
+    - 通知栏里那条带"停止"按钮的通知显示得出来吗（`StopNotification`）: 看通知权限（`GrantMonitor`）和"正在抓包"这一类通知有没有被关掉（页面回到前台时问一次系统）。发不出来不拦着开始，只在页面上写明要回到这一页来停。
+  - 系统的"允许建 VPN"确认框: `start` 返回"要先同意"时不直接弹，页面先原地说明接下来系统会问什么（`CapturePhase.Consent`）；用户点"继续"以后 `CapturePage` 才用 `CaptureController.consentIntent` 的 Intent 去弹（Activity Result）。同意了 ViewModel 接着再开始一次；没同意就在页面上写明。`VpnService.prepare` 只在这一步才调（见"入口和状态"）。
+  - `CaptureScreen`（抓包页）从上到下: 上一次是怎么结束的（有的话）→ 没有在抓时是说明、时长、范围、"开始抓包"，正在抓时是开始时间、自动停止的时刻、范围、目前记到了什么、"停止抓包" → 抓包做不到的事（收着）→ 以前的抓包。没能开始的原因写在开始按钮上面，不弹窗。"正在抓包"和上一次是怎么结束的刚出现时，列表自己回到最上面（只滚这一次，从别的页面回来不再滚）。开始区不等数据库。
+  - `CapturePickerScreen`（挑应用，`Route.CapturePicker`）: 应用列表来自 `MonitorRepository.apps`，桌面上有图标的在前，按名称排；可以搜索、多选。选了什么直接记在 ViewModel 里。
+- 下面这些是显示结果的部分。
 - 整理: `CaptureViews`（`core/…/core/capture/CaptureViews.kt`），纯函数。界面和 ViewModel 不做判断，只画它算好的结果。
   - 会话列表的一行: 什么时候开始、持续多久（没有结束时间的写"没有正常结束"）、范围、涉及几个应用、几个域名、几个不知道域名的地址、总流量。
-  - 一次会话的结果: 按应用分组，流量多的在前；认不出是哪个应用的归成一组，排在最后。每个应用下面按域名合并，同一个域名的几个地址和端口合成一行，可以展开看每一个。只有地址、不知道域名的单独一段。
+  - 一次会话的结果: 按应用分组，流量多的在前；认不出是哪个应用的归成一组，排在最后。记录里只有 UID、没有包名的连接（那个 UID 是几个应用共用的，见 `OwnerResolver`），拿应用列表去对: 这个 UID 下面有两个以上应用时，每个这样的 UID 自己成一组，带着共用它的应用的包名，排在认得出的应用后面；对不上的才归进"认不出"。只是显示时现算，库里的结构没有变。每个应用下面按域名合并，同一个域名的几个地址和端口合成一行，可以展开看每一个。只有地址、不知道域名的单独一段。
   - 一个应用的连接记录（给详情页）: 这个应用在所有会话里连过的域名和地址，合并去重，最近连过的在前，标出最近是在哪一次抓包里见到的。
   - 守着的性质: 记录不丢不多，每条恰好落在一个组里；每一层的合计等于输入的合计；输入的顺序不影响结果。
 - 界面（`app/…/ui/capture/`）: `CaptureViewModel`、`CaptureScreen`（抓包页）、`SessionScreen`（一次抓包的结果页）、`CaptureText`（文字）。
-  - 抓包页: 库里没有会话时（包括还在加载时）是原来的整页说明。有会话时说明留在上面，下面是"以前的抓包"列表，点一行进结果页。
+  - 抓包页下面的"以前的抓包": 有会话时才有这一段，新的在前，点一行进结果页。
+  - 结果页上"几个应用共用一个身份"的一组: 标题就是这句话，下面写是哪几个应用（收着时只写前三个）；展开以后先说明分不清是其中哪一个，再列名称（最多 20 个，后面写还有几个），没有去应用详情的入口。
+  - 还在进行的那一次也能打开结果页: "持续时间"写"还在进行"，没有删除按钮。
   - 结果页是一个新的目的地 `Route.CaptureSession(id)`: 概况（开始时间、持续时间、范围、流量、记到了什么）、按应用的卡片（能展开，展开后第一行是去这个应用的详情页）、最下面用白话写明抓包看得到什么、看不到什么。右上角可以删除这一次的记录，先弹确认框。
   - 详情页的"连接记录"（`ui/detail/`）: 有记录时列前 5 条，"查看全部"就地展开；点一行去它最近出现的那一次抓包。
   - 域名是怎么知道的，界面上用白话写: 从连接握手里看到的、从抓包期间的域名查询推断的、从没加密的网页请求里看到的。
 - 读的接口: 除了"已经实现的存储"里列的，`CaptureRepository.allFlows`（全部连接记录）给会话列表算每一行的合计。合计在 Kotlin 里算，代价是全部连接记录要读进内存。
-- 测试: `CaptureViewsTest`（`:core`）；`CaptureViewModelTest`、`CaptureScreenTest`、`SessionScreenTest`、`CaptureTextTest`、`DetailConnectionsTest`、`CapturePagesTest`、`CaptureScreenshotTest`（`:app`）。
+- 测试: `CaptureViewsTest`（`:core`）；`CaptureViewModelTest`、`CaptureScreenTest`、`CapturePickerScreenTest`、`SessionScreenTest`、`CaptureTextTest`、`DetailConnectionsTest`、`CapturePagesTest`、`CaptureScreenshotTest`（`:app`）。
 
 ### 探针 App（`:probe`）
 

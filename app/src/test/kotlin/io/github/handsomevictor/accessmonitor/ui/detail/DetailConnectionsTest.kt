@@ -120,7 +120,9 @@ class DetailConnectionsTest {
         scrollTo(says("Only connections recorded during a capture are listed here, not everything this app connects to.", exact = true)).assertIsDisplayed()
 
         assertEquals(-1, indexOf("connections"))
-        nowhere(says("Capture is still being built"))
+        // 有记录了: 没有"还没有记录、去抓一次"的那一句，也没有那个按钮。
+        nowhere(says("No connections have been recorded for this app yet"))
+        nowhere(hasTestTag(TestTags.DETAIL_CONNECTIONS_GO))
         // 分区还在原来的位置: 使用时长后面、应用信息前面。
         assertTrue(indexOf("h-usage") < indexOf("h-connections"))
         assertTrue(indexOf("h-connections") < indexOf("h-info"))

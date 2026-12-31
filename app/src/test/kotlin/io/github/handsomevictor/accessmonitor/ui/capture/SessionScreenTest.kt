@@ -172,6 +172,94 @@ class SessionScreenTest {
     }
 
     @Test
+    fun `还在进行的这一次 - 持续时间写还在进行，不写成被打断；不能删除`() {
+        show(CaptureSamples.session(CaptureSamples.LIVE, live = true))
+        composeRule.onNode(says("Duration", exact = true) and says("Still running. The duration is known once the capture stops.", exact = true)).assertIsDisplayed()
+        nowhere(says("This capture was cut off"))
+        composeRule.onAllNodesWithTag(TestTags.SESSION_DELETE).assertCountEquals(0)
+        // 已经记到的照常列出来。
+        scrollTo(hasTestTag(TestTags.SESSION_APP) and says("Example Maps", exact = true)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `还在进行的这一次 - 就算删除的确认框本来开着也不显示`() {
+        show(CaptureSamples.session(CaptureSamples.LIVE, live = true), initial = SessionExpansion(deleting = true))
+        composeRule.onAllNodes(isDialog()).assertCountEquals(0)
+    }
+
+    @Test
+    fun `几个应用共用一个身份 - 单独一组，写着是哪几个；排在认得出的应用后面、认不出的前面`() {
+        show(CaptureSamples.shared())
+        val shared = hasTestTag(TestTags.SESSION_APP) and says("Several apps sharing one identity", exact = true)
+        val row = scrollTo(shared).assertIsDisplayed()
+        assertEquals(
+            listOf("Several apps sharing one identity", "Suite Calendar, Suite Mail, Suite Tasks\n2 domain names · 1 address without a domain name\nData: 334 KB"),
+            spoken(row.fetchSemanticsNode().config),
+        )
+        val index = { key: String -> list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key) }
+        val key = SessionExpansion.sharedKey(CaptureSamples.SUITE_UID)
+        assertTrue(index("app:${CaptureSamples.OLD}") < index("app:$key"))
+        assertTrue(index("app:$key") < index("app:${SessionExpansion.UNKNOWN_APP}"))
+        // 认不出的那一组还在，它里面没有这几条。
+        scrollTo(hasTestTag(TestTags.SESSION_APP) and says("App not identified", exact = true)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `几个应用共用一个身份 - 展开以后先说明分不清是哪一个，列出名称；没有去详情页的入口；下面是连接`() {
+        val key = SessionExpansion.sharedKey(CaptureSamples.SUITE_UID)
+        show(CaptureSamples.shared(), initial = SessionExpansion(apps = setOf(key), focus = key))
+        val note = composeRule.onNodeWithTag(TestTags.SESSION_SHARED_NOTE).assertIsDisplayed()
+        assertEquals(
+            listOf(
+                "These apps share one identity on the phone. The phone only told Watchful that the connections came from that identity, " +
+                    "so there is no telling which of these apps made them:",
+                "Suite Calendar, Suite Mail, Suite Tasks",
+            ),
+            spoken(note.fetchSemanticsNode().config),
+        )
+        scrollTo(hasTestTag(TestTags.SESSION_LINE) and says("sync.example.org", exact = true)).assertIsDisplayed()
+        scrollTo(hasTestTag(TestTags.SESSION_LINE) and says("198.51.100.50", exact = true)).assertIsDisplayed()
+        // 这一组不是一个应用，没有"查看这个应用的详情"。
+        composeRule.onAllNodes(says("See this app's details", exact = true)).assertCountEquals(0)
+        // 也不是"手机没有告诉是哪个应用"的那种。
+        composeRule.onAllNodes(says("The phone didn't tell Watchful which app made these connections")).assertCountEquals(0)
+    }
+
+    @Test
+    fun `共用一个身份的应用很多 - 收着时只写前三个，展开以后最多列二十个，后面写还有几个`() {
+        val names = (1..30).map { "Part %02d".format(it) }
+        val state = CaptureSamples.shared().let { state ->
+            state.copy(apps = state.apps.map { if (it.shared) it.copy(sharedNames = names) else it })
+        }
+        val key = SessionExpansion.sharedKey(CaptureSamples.SUITE_UID)
+        show(state, initial = SessionExpansion(apps = setOf(key), focus = key))
+        val row = composeRule.onNode(hasTestTag(TestTags.SESSION_APP) and says("Several apps sharing one identity", exact = true))
+        assertEquals("Part 01, Part 02, Part 03 and 27 more", spoken(row.fetchSemanticsNode().config)[1].substringBefore("\n"))
+        val listed = spoken(composeRule.onNodeWithTag(TestTags.SESSION_SHARED_NOTE).fetchSemanticsNode().config)[1]
+        assertEquals(names.take(20).joinToString(", ") + " and 10 more", listed)
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 还在进行的那一次`() {
+        show(CaptureSamples.session(CaptureSamples.LIVE, live = true))
+        composeRule.onNode(says("持续时间", exact = true) and says("还在进行。停止以后才知道持续了多久。", exact = true)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 共用一个身份的那一组`() {
+        val key = SessionExpansion.sharedKey(CaptureSamples.SUITE_UID)
+        show(CaptureSamples.shared(), initial = SessionExpansion(apps = setOf(key)))
+        val row = scrollTo(hasTestTag(TestTags.SESSION_APP) and says("几个应用共用一个身份", exact = true))
+        assertEquals("Suite Calendar、Suite Mail、Suite Tasks", spoken(row.fetchSemanticsNode().config)[1].substringBefore("\n"))
+        assertEquals(
+            listOf("这几个应用在手机上共用一个身份。手机只告诉访问监控连接来自这个身份，分不清是其中哪一个应用发起的：", "Suite Calendar、Suite Mail、Suite Tasks"),
+            spoken(scrollTo(hasTestTag(TestTags.SESSION_SHARED_NOTE)).fetchSemanticsNode().config),
+        )
+    }
+
+    @Test
     fun `库里没有这一次 - 整页的空状态写明找不到，没有删除按钮`() {
         show(SessionUiState(sessionId = 9, loading = false))
         val title = composeRule.onNode(says("This capture's record can't be found", exact = true) and isHeading())

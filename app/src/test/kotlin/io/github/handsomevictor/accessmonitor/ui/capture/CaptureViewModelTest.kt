@@ -4,6 +4,12 @@ import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.handsomevictor.accessmonitor.capture.CaptureDefaults
+import io.github.handsomevictor.accessmonitor.capture.CaptureRequest
+import io.github.handsomevictor.accessmonitor.capture.CaptureState
+import io.github.handsomevictor.accessmonitor.capture.StartRefusal
+import io.github.handsomevictor.accessmonitor.capture.StartResult
+import io.github.handsomevictor.accessmonitor.capture.StopReason
 import io.github.handsomevictor.accessmonitor.core.capture.Traffic
 import io.github.handsomevictor.accessmonitor.core.model.AppRecord
 import io.github.handsomevictor.accessmonitor.core.model.AppState
@@ -20,6 +26,7 @@ import io.github.handsomevictor.accessmonitor.data.gateway.FakeNetStatsGateway
 import io.github.handsomevictor.accessmonitor.data.gateway.FakePackageGateway
 import io.github.handsomevictor.accessmonitor.data.gateway.FakeSpecialAccessGateway
 import io.github.handsomevictor.accessmonitor.data.gateway.FakeUsageGateway
+import io.github.handsomevictor.accessmonitor.data.gateway.Grants
 import io.github.handsomevictor.accessmonitor.data.refresh.RefreshPipeline
 import io.github.handsomevictor.accessmonitor.data.refresh.RefreshTrigger
 import io.github.handsomevictor.accessmonitor.data.repo.CaptureRepository
@@ -29,6 +36,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -44,9 +52,11 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 
 /**
- * 抓包页和抓包结果页的状态: 记录来自数据库，整理成一次一次的抓包、按应用分组的结果。
+ * 抓包页、挑应用的页面和抓包结果页的状态: 开始之前的选择、开始和停止的每一步、没能开始和结束的每一种原因；
+ * 记录来自数据库，整理成一次一次的抓包、按应用分组的结果。
  *
  * 用内存里的数据库和真的 [CaptureRepository] 测: 记录是照正常的写法存进去的，不是手写的状态。
+ * 抓包的服务用 [FakeCaptureControl] 顶替: 不建 VPN，状态由测试摆。
  */
 @RunWith(AndroidJUnit4::class)
 class CaptureViewModelTest {
@@ -62,6 +72,9 @@ class CaptureViewModelTest {
     private lateinit var repository: MonitorRepository
     private lateinit var captures: CaptureRepository
     private lateinit var viewModel: CaptureViewModel
+    private val control = FakeCaptureControl()
+    private val grants = MutableStateFlow<Grants?>(null)
+    private var channelOn: Boolean? = null
 
     private val chat = "com.example.chat"
     private val maps = "com.example.maps"
@@ -77,9 +90,13 @@ class CaptureViewModelTest {
         )
         repository = MonitorRepository(db.database, pipeline, FakeComponentGateway(), clock = { now })
         captures = CaptureRepository(db.database, clock = { now })
-        viewModel = CaptureViewModel(captures, repository, clock = { now }, zone = { zone }, started = SharingStarted.Eagerly)
+        viewModel = CaptureViewModel(
+            captures, repository, control, grants,
+            channelOn = { channelOn }, clock = { now }, zone = { zone }, started = SharingStarted.Eagerly,
+        )
         // 页面在的时候一直有人订阅；这里模拟它。
-        scope.launch(Dispatchers.Main) { viewModel.history.collect { } }
+        scope.launch(Dispatchers.Main) { viewModel.page.collect { } }
+        scope.launch(Dispatchers.Main) { viewModel.picker.collect { } }
         scope.launch(Dispatchers.Main) { viewModel.session.collect { } }
     }
 
@@ -102,14 +119,27 @@ class CaptureViewModelTest {
         throw AssertionError("等不到: $what。现在是 ${read()}")
     }
 
-    private fun history(what: String, done: (CaptureUiState) -> Boolean) = await(what, { viewModel.history.value }, done)
+    private fun history(what: String, done: (CaptureUiState) -> Boolean) = await(what, { viewModel.page.value }, done)
+
+    private fun picker(what: String, done: (PickerUiState) -> Boolean) = await(what, { viewModel.picker.value }, done)
 
     private fun session(what: String, done: (SessionUiState) -> Boolean) = await(what, { viewModel.session.value }, done)
 
-    private fun app(name: String, uid: Int, label: String, version: Long) = AppState(
-        AppRecord(name, uid, label, version, "1", isSystem = false, hasLauncher = true, installer = null, signingSha256 = setOf("aa11"), targetSdk = 35, firstInstall = 1, lastUpdate = 1),
+    private fun app(name: String, uid: Int, label: String, version: Long, launcher: Boolean = true) = AppState(
+        AppRecord(name, uid, label, version, "1", isSystem = !launcher, hasLauncher = launcher, installer = null, signingSha256 = setOf("aa11"), targetSdk = 35, firstInstall = 1, lastUpdate = 1),
         emptyMap(),
     )
+
+    /** 应用列表里放进这些应用。 */
+    private fun install(vararg apps: AppState) = runBlocking {
+        packages.result = Reading.Ok(apps.toList())
+        val _ = repository.refresh(RefreshTrigger.MANUAL)
+    }
+
+    /** 抓包的服务那边说"开始抓了"。 */
+    private fun running(sessionId: Long, endsAt: Long? = now + 30 * minute, scope: CaptureScope = CaptureScope.All) {
+        control.current.value = CaptureState.Running(sessionId, now, endsAt, scope)
+    }
 
     private fun row(
         packageName: String?,
@@ -255,5 +285,515 @@ class CaptureViewModelTest {
         assertEquals(listOf(second), left.sessions.map { it.id })
         assertFalse(left.sessions.single().empty)
         assertEquals(listOf(second), runBlocking { captures.allFlows.first() }.map { it.sessionId }.distinct())
+    }
+
+    // ---------------------------------------------------------------- 开始之前
+
+    @Test
+    fun `一打开 - 可以开始，30 分钟，全部应用，没有要说的事`() {
+        val state = history("第一批结果") { !it.loading }
+        assertEquals(CapturePhase.Ready, state.phase)
+        assertEquals(CaptureDefaults.DEFAULT_DURATION_MINUTES, state.setup.durationMinutes)
+        assertEquals(30, state.setup.durationMinutes)
+        assertFalse(state.setup.unlimited)
+        assertFalse(state.setup.selectedOnly)
+        assertTrue(state.setup.canStart)
+        assertNull(state.problem)
+        assertNull(state.ended)
+        assertNull(state.live)
+        assertEquals(StopNotification.SHOWN, state.notification)
+    }
+
+    @Test
+    fun `开始区不等数据库 - 第一批结果还没到时已经是可以开始的样子`() {
+        // 刚建出来、什么都还没读: 页面拿到的第一个状态。
+        val first = CaptureViewModel(captures, repository, control, grants, started = SharingStarted.Lazily).page.value
+        assertTrue(first.loading)
+        assertEquals(CapturePhase.Ready, first.phase)
+        assertTrue(first.setup.canStart)
+    }
+
+    @Test
+    fun `正在抓的时候打开页面 - 第一眼就是正在抓，不会先闪一下开始按钮`() {
+        running(sessionId = 7, endsAt = null)
+        val first = CaptureViewModel(captures, repository, control, grants, started = SharingStarted.Lazily).page.value
+        assertEquals(CapturePhase.Running(sessionId = 7, startedAt = now, endsAt = null, selectedApps = null), first.phase)
+    }
+
+    @Test
+    fun `选时长 - 四个选项都能选，不在选项里的不理`() {
+        for (minutes in listOf(10, 60, CaptureDefaults.UNLIMITED, 30)) {
+            viewModel.setDuration(minutes)
+            val state = history("选了 $minutes") { it.setup.durationMinutes == minutes }
+            assertEquals(minutes == CaptureDefaults.UNLIMITED, state.setup.unlimited)
+        }
+        viewModel.setDuration(45)
+        viewModel.setDuration(-1)
+        viewModel.setDuration(10)
+        assertEquals(10, history("最后选的 10") { it.setup.durationMinutes == 10 }.setup.durationMinutes)
+    }
+
+    @Test
+    fun `点开始 - 照选的时长和全部应用去开始，页面变成正在开始，然后正在抓`() {
+        viewModel.setDuration(60)
+        viewModel.start()
+        assertEquals(listOf(CaptureRequest(CaptureScope.All, 60)), control.requests)
+        val _ = history("正在开始") { it.phase == CapturePhase.Starting }
+
+        running(sessionId = 5, endsAt = now + hour)
+        val state = history("正在抓") { it.phase is CapturePhase.Running }
+        assertEquals(CapturePhase.Running(sessionId = 5, startedAt = now, endsAt = now + hour, selectedApps = null), state.phase)
+        assertNull(state.problem)
+        assertNull(state.ended)
+    }
+
+    @Test
+    fun `不限时 - 请求里是不限时，正在抓时没有自动停止的时刻`() {
+        viewModel.setDuration(CaptureDefaults.UNLIMITED)
+        viewModel.start()
+        assertEquals(listOf(CaptureRequest(CaptureScope.All, CaptureDefaults.UNLIMITED)), control.requests)
+        assertNull(control.requests.single().durationMs)
+        running(sessionId = 5, endsAt = null)
+        val phase = history("正在抓") { it.phase is CapturePhase.Running }.phase as CapturePhase.Running
+        assertNull(phase.endsAt)
+    }
+
+    // ---------------------------------------------------------------- 系统的同意
+
+    @Test
+    fun `系统还没允许 - 先停在说明上，不算出错；取消就回到可以开始`() {
+        control.answer = StartResult.NeedsConsent
+        viewModel.start()
+        val state = history("等着看说明") { it.phase == CapturePhase.Consent }
+        assertNull("这不是错误", state.problem)
+        assertEquals(control.consent, viewModel.consentIntent())
+
+        viewModel.cancelConsent()
+        val back = history("取消以后") { it.phase == CapturePhase.Ready }
+        assertNull(back.problem)
+        assertEquals("取消不会再去开始一次", 1, control.requests.size)
+    }
+
+    @Test
+    fun `在系统的确认框里同意了 - 接着开始，用的还是原来选的`() {
+        viewModel.setDuration(10)
+        control.answer = StartResult.NeedsConsent
+        viewModel.start()
+        val _ = history("等着看说明") { it.phase == CapturePhase.Consent }
+
+        control.answer = StartResult.Started
+        viewModel.onConsentResult(granted = true)
+        assertEquals(listOf(CaptureRequest(CaptureScope.All, 10), CaptureRequest(CaptureScope.All, 10)), control.requests)
+        val state = history("正在开始") { it.phase == CapturePhase.Starting }
+        assertNull(state.problem)
+    }
+
+    @Test
+    fun `在系统的确认框里没同意 - 回到可以开始，写明原因；再点一次开始就不提了`() {
+        control.answer = StartResult.NeedsConsent
+        viewModel.start()
+        viewModel.onConsentResult(granted = false)
+        val state = history("没同意") { it.problem != null }
+        assertEquals(StartProblem.CONSENT_DECLINED, state.problem)
+        assertEquals(CapturePhase.Ready, state.phase)
+        assertEquals("没同意不会自己再去开始", 1, control.requests.size)
+
+        // 可以重试。
+        viewModel.start()
+        val again = history("又到了说明") { it.phase == CapturePhase.Consent }
+        assertNull(again.problem)
+    }
+
+    @Test
+    fun `系统的确认框打不开 - 写明原因，不卡在说明上`() {
+        control.answer = StartResult.NeedsConsent
+        viewModel.start()
+        viewModel.onConsentUnavailable()
+        val state = history("打不开") { it.problem != null }
+        assertEquals(StartProblem.CONSENT_UNAVAILABLE, state.problem)
+        assertEquals(CapturePhase.Ready, state.phase)
+    }
+
+    // ---------------------------------------------------------------- 没能开始
+
+    @Test
+    fun `当场被拒绝 - 每一种原因都对得上，页面还是可以开始的样子`() {
+        val expected = mapOf(
+            StartRefusal.ALREADY_RUNNING to StartProblem.ALREADY_RUNNING,
+            StartRefusal.NO_NETWORK_PERMISSION to StartProblem.NO_NETWORK_PERMISSION,
+            StartRefusal.OTHER_VPN_ACTIVE to StartProblem.OTHER_VPN_ACTIVE,
+            StartRefusal.NO_NETWORK to StartProblem.NO_NETWORK,
+            StartRefusal.NO_APP_TO_CAPTURE to StartProblem.NO_APP_TO_CAPTURE,
+            StartRefusal.NOT_IN_FOREGROUND to StartProblem.NOT_IN_FOREGROUND,
+        )
+        assertEquals("每一种拒绝都要有说法", StartRefusal.entries.toSet(), expected.keys)
+        for ((refusal, problem) in expected) {
+            control.answer = StartResult.Refused(refusal)
+            viewModel.start()
+            val state = history("$refusal") { it.problem == problem }
+            assertEquals(CapturePhase.Ready, state.phase)
+            assertNull(state.ended)
+        }
+    }
+
+    @Test
+    fun `抓包的服务后来才说不行 - 也写出原因；关掉以后不再显示`() {
+        viewModel.start()
+        val _ = history("正在开始") { it.phase == CapturePhase.Starting }
+        // 服务起来以后才发现没有网。
+        control.current.value = CaptureState.Refused(StartRefusal.NO_NETWORK)
+        val state = history("没有网") { it.problem != null }
+        assertEquals(StartProblem.NO_NETWORK, state.problem)
+        assertEquals(CapturePhase.Ready, state.phase)
+
+        viewModel.dismiss()
+        val _ = history("关掉了") { it.problem == null }
+    }
+
+    // ---------------------------------------------------------------- 只抓选中的应用
+
+    @Test
+    fun `只抓选中的应用、一个都没选 - 不能开始，点了也不会去开始`() {
+        install(app(chat, 10_002, "Chat", 201), app(maps, 10_001, "Maps", 420))
+        viewModel.setSelectedOnly(true)
+        val state = history("只抓选中的") { it.setup.selectedOnly }
+        assertFalse(state.setup.canStart)
+        assertEquals(0, state.setup.selected)
+
+        viewModel.start()
+        assertEquals(emptyList<CaptureRequest>(), control.requests)
+        assertEquals(CapturePhase.Ready, viewModel.page.value.phase)
+        assertNull(viewModel.page.value.problem)
+
+        // 改回全部应用就能开始了。
+        viewModel.setSelectedOnly(false)
+        assertTrue(history("全部应用") { !it.setup.selectedOnly }.setup.canStart)
+    }
+
+    @Test
+    fun `选了应用 - 页面上有几个、是谁；开始时只抓它们；正在抓时写着选中了几个`() {
+        install(app(chat, 10_002, "Chat", 201), app(maps, 10_001, "Maps", 420))
+        viewModel.toggleApp(maps)
+        viewModel.toggleApp(chat)
+        val state = history("选了两个") { it.setup.selected == 2 && it.setup.selectedNames.size == 2 }
+        assertTrue("在挑应用，范围就是只抓选中的", state.setup.selectedOnly)
+        assertTrue(state.setup.canStart)
+        assertEquals("按名称排", listOf("Chat", "Maps"), state.setup.selectedNames)
+
+        viewModel.start()
+        assertEquals(listOf(CaptureRequest(CaptureScope.Selected(setOf(chat, maps)), 30)), control.requests)
+        running(sessionId = 3, scope = CaptureScope.Selected(setOf(chat, maps)))
+        val phase = history("正在抓") { it.phase is CapturePhase.Running }.phase as CapturePhase.Running
+        assertEquals(2, phase.selectedApps)
+    }
+
+    @Test
+    fun `再点一次是取消；来回切范围不丢选中的；全部取消以后一个都没有`() {
+        install(app(chat, 10_002, "Chat", 201), app(maps, 10_001, "Maps", 420))
+        viewModel.toggleApp(chat)
+        viewModel.toggleApp(maps)
+        viewModel.toggleApp(chat)
+        assertEquals(1, history("只剩地图") { it.setup.selectedNames == listOf("Maps") }.setup.selected)
+
+        viewModel.setSelectedOnly(false)
+        viewModel.setSelectedOnly(true)
+        assertEquals(1, history("切回来还在") { it.setup.selectedOnly }.setup.selected)
+
+        viewModel.clearSelection()
+        val state = history("全部取消") { it.setup.selected == 0 }
+        assertFalse(state.setup.canStart)
+    }
+
+    @Test
+    fun `选了以后又卸载掉的应用 - 不算在选了几个里，也不交给抓包`() {
+        install(app(chat, 10_002, "Chat", 201), app(maps, 10_001, "Maps", 420))
+        viewModel.toggleApp(chat)
+        viewModel.toggleApp(maps)
+        val _ = history("选了两个") { it.setup.selected == 2 }
+
+        install(app(maps, 10_001, "Maps", 420))
+        val state = history("聊天卸载了") { it.setup.selected == 1 && it.setup.selectedNames.size == 1 }
+        assertEquals(listOf("Maps"), state.setup.selectedNames)
+        viewModel.start()
+        assertEquals(listOf(CaptureRequest(CaptureScope.Selected(setOf(maps)), 30)), control.requests)
+    }
+
+    @Test
+    fun `选中的名称很多 - 只带前三个，数目是全部的`() {
+        install(*(1..5).map { app("com.example.app$it", 10_100 + it, "App $it", 1) }.toTypedArray())
+        for (index in 1..5) viewModel.toggleApp("com.example.app$index")
+        val state = history("选了五个") { it.setup.selected == 5 && it.setup.selectedNames.size == CaptureViewModel.NAMES_SHOWN }
+        assertEquals(listOf("App 1", "App 2", "App 3"), state.setup.selectedNames)
+    }
+
+    // ---------------------------------------------------------------- 挑应用的页面
+
+    @Test
+    fun `挑应用 - 桌面上有图标的在前，按名称排；没有图标的单独一组；同名的和没有名称的写包名`() {
+        install(
+            app(maps, 10_001, "maps", 420),
+            app(chat, 10_002, "Chat", 201),
+            app("com.example.notes.b", 10_004, "Notes", 2),
+            app("com.example.notes.a", 10_003, "Notes", 1),
+            app("com.example.sys.part", 1_000, "System Part", 37, launcher = false),
+            app("com.example.sys.nolabel", 1_001, "", 37, launcher = false),
+        )
+        viewModel.toggleApp(chat)
+        val state = picker("应用列表") { !it.loading && it.total == 6 && it.selected == 1 }
+        assertEquals(listOf("Chat", "maps", "Notes", "Notes"), state.apps.map { it.name })
+        assertEquals("同名的按包名排", listOf(chat, maps, "com.example.notes.a", "com.example.notes.b"), state.apps.map { it.packageName })
+        assertEquals(listOf(false, false, true, true), state.apps.map { it.showPackage })
+        assertEquals(listOf(true, false, false, false), state.apps.map { it.selected })
+        assertEquals(listOf(201L, 420L, 1L, 2L), state.apps.map { it.versionCode })
+        // 没有名称的写包名。
+        assertEquals(listOf("com.example.sys.nolabel", "System Part"), state.hidden.map { it.name })
+        assertEquals(listOf(true, false), state.hidden.map { it.showPackage })
+        assertFalse(state.noMatch)
+    }
+
+    @Test
+    fun `挑应用时搜索 - 按名称或者包名找，不分大小写；搜不到时说搜不到；选了几个不跟着搜索变`() {
+        install(
+            app(chat, 10_002, "Chat", 201),
+            app(maps, 10_001, "Maps", 420),
+            app("com.example.sys.part", 1_000, "System Part", 37, launcher = false),
+        )
+        viewModel.toggleApp(chat)
+        val _ = picker("应用列表") { it.total == 3 && it.selected == 1 }
+
+        viewModel.onPickerQuery(" MAP ")
+        assertEquals(" MAP ", viewModel.pickerQuery)
+        val byName = picker("按名称") { it.apps.size == 1 && it.hidden.isEmpty() }
+        assertEquals(listOf(maps), byName.apps.map { it.packageName })
+        assertEquals("选的那个不在搜索结果里，数目照样是 1", 1, byName.selected)
+
+        viewModel.onPickerQuery("example.sys")
+        val byPackage = picker("按包名") { it.apps.isEmpty() && it.hidden.size == 1 }
+        assertEquals(listOf("System Part"), byPackage.hidden.map { it.name })
+
+        viewModel.onPickerQuery("zzz")
+        val none = picker("搜不到") { it.apps.isEmpty() && it.hidden.isEmpty() }
+        assertTrue(none.noMatch)
+        assertEquals(3, none.total)
+
+        viewModel.onPickerQuery("")
+        assertEquals(2, picker("清掉以后") { it.apps.size == 2 }.apps.size)
+    }
+
+    @Test
+    fun `应用列表是空的 - 不是搜不到，也不是一直在加载`() {
+        val state = picker("读完了") { !it.loading }
+        assertEquals(0, state.total)
+        assertFalse(state.noMatch)
+    }
+
+    // ---------------------------------------------------------------- 停止
+
+    @Test
+    fun `点停止 - 请求停止一次；正在停止时再点没有用`() {
+        running(sessionId = 9)
+        val _ = history("正在抓") { it.phase is CapturePhase.Running }
+        viewModel.stop()
+        assertEquals(1, control.stops)
+        val state = history("正在停止") { it.phase == CapturePhase.Stopping }
+        assertNull("还没停完，不说已经停止", state.ended)
+
+        // 这时再请求开始是被拒绝的（已经在抓），页面不会回到可以开始。
+        control.answer = StartResult.Refused(StartRefusal.ALREADY_RUNNING)
+        control.current.value = CaptureState.Stopping(StopReason.USER, 9)
+        assertEquals(CapturePhase.Stopping, viewModel.page.value.phase)
+    }
+
+    @Test
+    fun `没有在抓时点停止 - 什么都不变`() {
+        viewModel.stop()
+        assertEquals(CapturePhase.Ready, history("还是可以开始") { !it.loading }.phase)
+        assertNull(viewModel.page.value.ended)
+    }
+
+    @Test
+    fun `停了以后 - 每一种结束的原因都带出来，连同那一次的编号`() {
+        for (reason in StopReason.entries) {
+            running(sessionId = 40)
+            val _ = history("正在抓") { it.phase is CapturePhase.Running }
+            control.current.value = CaptureState.Stopped(reason, 40)
+            val state = history("$reason") { it.ended?.reason == reason }
+            assertEquals(CaptureEnded(reason, 40), state.ended)
+            assertEquals("停了以后又可以开始", CapturePhase.Ready, state.phase)
+            assertNull(state.problem)
+        }
+    }
+
+    @Test
+    fun `VPN 没建起来 - 没有那一次的编号，也就没有结果可看`() {
+        viewModel.start()
+        control.current.value = CaptureState.Stopped(StopReason.START_FAILED, null)
+        val state = history("没建起来") { it.ended != null }
+        assertEquals(CaptureEnded(StopReason.START_FAILED, null), state.ended)
+    }
+
+    @Test
+    fun `结束的说明 - 关掉以后不再显示；下一次结束照样显示`() {
+        control.current.value = CaptureState.Stopped(StopReason.TIME_UP, 40)
+        val _ = history("到时间") { it.ended != null }
+        viewModel.dismiss()
+        val _ = history("关掉了") { it.ended == null }
+
+        // 再抓一次、再停。
+        viewModel.start()
+        running(sessionId = 41)
+        control.current.value = CaptureState.Stopped(StopReason.USER, 41)
+        assertEquals(CaptureEnded(StopReason.USER, 41), history("第二次停了") { it.ended != null }.ended)
+    }
+
+    @Test
+    fun `重新开始 - 上一次是怎么结束的不再显示`() {
+        control.current.value = CaptureState.Stopped(StopReason.REVOKED, 40)
+        val _ = history("被断开") { it.ended != null }
+        viewModel.start()
+        val state = history("正在开始") { it.phase == CapturePhase.Starting }
+        assertNull(state.ended)
+    }
+
+    // ---------------------------------------------------------------- 正在进行的那一次
+
+    @Test
+    fun `正在抓的那一次 - 不在以前的抓包里，目前记到的跟着库里的记录变；停了以后才进以前的抓包`() {
+        val (first, second) = seed()
+        // 没有在抓: 没有结束时间的那一次是"没有正常结束"，列在以前的抓包里。
+        val idle = history("两次都在") { it.sessions.size == 2 && it.sessions.none { line -> line.empty } }
+        assertNull(idle.live)
+
+        running(sessionId = second, scope = CaptureScope.Selected(setOf(chat)))
+        val live = history("正在抓第二次") { it.live != null && it.sessions.size == 1 }
+        assertEquals(listOf(first), live.sessions.map { it.id })
+        assertEquals(second, live.live?.id)
+        assertEquals(1, live.live?.hosts)
+
+        // 抓包那边又写进来一条: 不用谁去查，页面自己跟着变。
+        runBlocking { check(captures.recordRows(second, listOf(row(chat, "api.example.net", "192.0.2.99", up = 1, down = 1)))) }
+        assertEquals(2, history("多了一个域名") { it.live?.hosts == 2 }.live?.hosts)
+
+        // 正在停止时它也还不算以前的。
+        viewModel.stop()
+        val stopping = history("正在停止") { it.phase == CapturePhase.Stopping }
+        assertEquals(listOf(first), stopping.sessions.map { it.id })
+
+        runBlocking { check(captures.end(second)) }
+        control.current.value = CaptureState.Stopped(StopReason.USER, second)
+        val done = history("停了") { it.ended != null && it.sessions.size == 2 && it.sessions[0].durationMs != null }
+        assertEquals(listOf(second, first), done.sessions.map { it.id })
+        assertNull(done.live)
+        assertTrue("有结束时间了", done.sessions[0].durationMs != null)
+    }
+
+    @Test
+    fun `正在开始、库里还没有这一次 - 没有目前记到的，以前的抓包照常`() {
+        val id = runBlocking { captures.start(CaptureScope.All).also { check(captures.end(it)) } }
+        viewModel.start()
+        val state = history("正在开始") { it.phase == CapturePhase.Starting && it.sessions.size == 1 }
+        assertEquals(listOf(id), state.sessions.map { it.id })
+        assertNull(state.live)
+    }
+
+    // ---------------------------------------------------------------- 通知
+
+    @Test
+    fun `通知 - 没给权限是发不出来；只关了这一类是另一种；不知道的不说成发不出来`() {
+        assertEquals(StopNotification.SHOWN, history("还不知道") { !it.loading }.notification)
+
+        grants.value = Grants(appOpsStats = false, usageAccess = false, notifications = false)
+        assertEquals(StopNotification.BLOCKED, history("没给权限") { it.notification != StopNotification.SHOWN }.notification)
+
+        grants.value = Grants(appOpsStats = false, usageAccess = false, notifications = true)
+        assertEquals(StopNotification.SHOWN, history("给了") { it.notification == StopNotification.SHOWN }.notification)
+
+        channelOn = false
+        viewModel.refreshChannel()
+        assertEquals(StopNotification.CHANNEL_OFF, history("这一类关着") { it.notification != StopNotification.SHOWN }.notification)
+
+        channelOn = true
+        viewModel.refreshChannel()
+        assertEquals(StopNotification.SHOWN, history("打开了") { it.notification == StopNotification.SHOWN }.notification)
+    }
+
+    @Test
+    fun `通知发不出来 - 照样能开始`() {
+        grants.value = Grants(appOpsStats = false, usageAccess = false, notifications = false)
+        val state = history("没给权限") { it.notification == StopNotification.BLOCKED }
+        assertTrue(state.setup.canStart)
+        viewModel.start()
+        assertEquals(1, control.requests.size)
+    }
+
+    // ---------------------------------------------------------------- 几个应用共用一个身份
+
+    @Test
+    fun `不知道包名的连接 - 身份是几个应用共用的，列出是哪几个；查不到的才是认不出`() {
+        install(
+            app(chat, 10_002, "Chat", 201),
+            app("com.example.suite.mail", 10_077, "Suite Mail", 5),
+            app("com.example.suite.calendar", 10_077, "Suite Calendar", 5),
+            app("com.example.suite.nolabel", 10_077, "", 5, launcher = false),
+        )
+        val id = runBlocking {
+            val id = captures.start(CaptureScope.All)
+            check(
+                captures.recordRows(
+                    id,
+                    listOf(
+                        row(chat, "example.com", "192.0.2.10", up = 100, down = 100),
+                        row(null, "sync.example.org", "192.0.2.50", up = 30, down = 300, uid = 10_077),
+                        row(null, null, "198.51.100.50", up = 5, down = 5, uid = 10_077),
+                        // 只有一个应用用的身份、和应用列表里没有的身份: 认不出。
+                        row(null, "one.example.net", "192.0.2.60", up = 1, down = 1, uid = 10_002),
+                        row(null, null, "203.0.113.53", up = 2, down = 2, port = 53, uid = 1_051),
+                    ),
+                ),
+            )
+            check(captures.end(id))
+            id
+        }
+        viewModel.showSession(id)
+        val state = session("结果") { it.sessionId == id && !it.loading && it.apps.size == 3 && it.apps[0].name == "Chat" }
+        assertEquals(listOf(chat, null, null), state.apps.map { it.packageName })
+        assertEquals(listOf(false, true, false), state.apps.map { it.shared })
+        assertEquals(listOf(false, false, true), state.apps.map { it.group.unknown })
+
+        val shared = state.apps[1]
+        assertEquals("按名称排，没有名称的写包名", listOf("com.example.suite.nolabel", "Suite Calendar", "Suite Mail"), shared.sharedNames)
+        assertEquals(10_077, shared.group.sharedUid)
+        assertNull(shared.name)
+        assertEquals(listOf("sync.example.org"), shared.group.hosts.map { it.name })
+        assertEquals(listOf("198.51.100.50"), shared.group.addresses.map { it.name })
+        assertEquals(SessionExpansion.sharedKey(10_077), shared.key)
+
+        val unknown = state.apps[2]
+        assertEquals(emptyList<String>(), unknown.sharedNames)
+        assertEquals(SessionExpansion.UNKNOWN_APP, unknown.key)
+        assertEquals(listOf("one.example.net"), unknown.group.hosts.map { it.name })
+        // 一条都没丢。
+        assertEquals(state.session?.traffic?.bytes, state.apps.sumOf { it.group.traffic.bytes })
+        assertFalse(state.live)
+    }
+
+    @Test
+    fun `看正在抓的那一次的结果 - 标成还在进行；停了以后不是`() {
+        val (first, second) = seed()
+        viewModel.showSession(second)
+        // 没有在抓: 没有结束时间的是被打断的，不是还在进行。
+        assertFalse(session("第二次") { it.sessionId == second && it.session != null }.live)
+
+        running(sessionId = second)
+        assertTrue(session("还在进行") { it.sessionId == second && it.live }.live)
+
+        // 正在抓的时候看以前的一次: 它不是还在进行。
+        viewModel.showSession(first)
+        assertFalse(session("第一次") { it.sessionId == first && it.session != null }.live)
+
+        viewModel.showSession(second)
+        runBlocking { check(captures.end(second)) }
+        control.current.value = CaptureState.Stopped(StopReason.USER, second)
+        assertFalse(session("停了") { it.sessionId == second && !it.live && it.session?.durationMs != null }.live)
     }
 }

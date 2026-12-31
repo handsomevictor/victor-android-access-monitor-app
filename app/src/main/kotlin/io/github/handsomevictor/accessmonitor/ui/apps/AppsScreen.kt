@@ -17,9 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -29,8 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,16 +39,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.core.catalog.OpCatalog
@@ -73,6 +65,7 @@ import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
 import io.github.handsomevictor.accessmonitor.ui.components.ListRow
 import io.github.handsomevictor.accessmonitor.ui.components.PageScaffold
 import io.github.handsomevictor.accessmonitor.ui.components.RowIconSize
+import io.github.handsomevictor.accessmonitor.ui.components.SearchField
 import io.github.handsomevictor.accessmonitor.ui.components.SectionTitle
 import io.github.handsomevictor.accessmonitor.ui.components.SeverityBadge
 import io.github.handsomevictor.accessmonitor.ui.components.SkeletonList
@@ -327,34 +320,6 @@ internal fun rowSummary(
  */
 internal fun grantedSummary(resources: Resources, names: List<String>): String =
     resources.getString(R.string.detail_summary_granted, names.reduce { all, name -> resources.getString(R.string.list_join, all, name) })
-
-@Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit) {
-    val focus = LocalFocusManager.current
-    TextField(
-        value = query,
-        onValueChange = onQuery,
-        modifier = Modifier.pageWidth().padding(top = Spacing.xs),
-        singleLine = true,
-        placeholder = { Text(stringResource(R.string.apps_search_hint)) },
-        leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQuery("") }) {
-                    Icon(AppIcons.Close, contentDescription = stringResource(R.string.apps_search_clear))
-                }
-            }
-        },
-        shape = CircleShape,
-        colors = TextFieldDefaults.colors(
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = Color.Transparent,
-        ),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-    )
-}
 
 @Composable
 private fun FilterChips(filter: AppFilter, actions: AppsActions) {

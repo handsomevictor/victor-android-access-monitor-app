@@ -1,10 +1,13 @@
 package io.github.handsomevictor.accessmonitor
 
 import android.app.Application
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.handsomevictor.accessmonitor.capture.CaptureController
+import io.github.handsomevictor.accessmonitor.capture.CaptureVpnService
 import io.github.handsomevictor.accessmonitor.core.json.Json
 import io.github.handsomevictor.accessmonitor.core.json.JsonValue
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
@@ -52,6 +55,29 @@ class AppContainerTest {
         assertEquals(SelfCheck.toJson(report), text)
         assertTrue(Json.parse(text) is JsonValue.Obj)
         assertTrue("没有包名", !text.contains(app.packageName))
+    }
+
+    @Test
+    fun `正在抓包这一类通知开着没有 - 还没建出来的算开着；在系统设置里关掉了才算关`() = runBlocking {
+        val container = (app as MonitorApp).container
+        val manager = app.getSystemService(NotificationManager::class.java)
+        manager.deleteNotificationChannel(CaptureVpnService.CHANNEL_ID)
+        assertEquals(true, container.captureChannelOn())
+
+        manager.createNotificationChannel(NotificationChannel(CaptureVpnService.CHANNEL_ID, "example", NotificationManager.IMPORTANCE_LOW))
+        assertEquals(true, container.captureChannelOn())
+
+        // 用户在系统设置里关掉这一类: 系统把它的重要程度改成"无"。
+        manager.deleteNotificationChannel(CaptureVpnService.CHANNEL_ID)
+        manager.createNotificationChannel(NotificationChannel(CaptureVpnService.CHANNEL_ID, "example", NotificationManager.IMPORTANCE_NONE))
+        assertEquals(false, container.captureChannelOn())
+        manager.deleteNotificationChannel(CaptureVpnService.CHANNEL_ID)
+    }
+
+    @Test
+    fun `抓包页用的是整个进程只有一个的那个抓包入口`() {
+        val container = (app as MonitorApp).container
+        assertSame(CaptureController.instance.state, container.captureControl.state)
     }
 
     @Test

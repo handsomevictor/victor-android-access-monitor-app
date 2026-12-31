@@ -159,6 +159,58 @@ class CaptureViewsTest {
     }
 
     @Test
+    fun `包名不知道、UID 是几个应用共用的 - 每个这样的 UID 一组，带着共用它的应用，排在认得出的后面、认不出的前面`() {
+        val phone = "com.example.phone"
+        val contacts = "com.example.contacts"
+        val result = CaptureViews.result(
+            session(id = 1),
+            listOf(
+                flow(packageName = chat, up = 10, down = 10),
+                // 共用的两组: 流量多的在前。
+                flow(packageName = null, uid = 1_001, host = "sync.example.net", up = 100, down = 100),
+                flow(packageName = null, uid = 1_001, host = null, address = "198.51.100.7", up = 5, down = 5),
+                flow(packageName = null, uid = 1_000, host = "time.example.net", up = 4_000, down = 4_000),
+                // 查不到 UID 的、这个 UID 下面一个应用都查不到的、只查得到一个的: 都归到认不出。
+                flow(packageName = null, uid = -1, host = "a.example.org", up = 9_000, down = 9_000),
+                flow(packageName = null, uid = 1_051, host = "b.example.org", up = 1, down = 1),
+                flow(packageName = null, uid = 10_077, host = "c.example.org", up = 1, down = 1),
+            ),
+            sharers = mapOf(
+                1_001 to listOf(phone, contacts, phone),
+                1_000 to listOf("com.example.settings", "com.example.system", "com.example.keys"),
+                10_077 to listOf("com.example.alone"),
+                // 认得出的应用自己的 UID 在不在这里面都不影响它。
+                10_001 to listOf(chat, maps),
+            ),
+        )
+        assertEquals(listOf(chat, null, null, null), result.apps.map { it.packageName })
+        assertEquals(listOf(null, 1_000, 1_001, null), result.apps.map { it.sharedUid })
+        assertEquals(listOf(false, false, false, true), result.apps.map { it.unknown })
+        // 共用它的应用: 按字母排，不重复。
+        assertEquals(listOf("com.example.keys", "com.example.settings", "com.example.system"), result.apps[1].sharedBy)
+        assertEquals(listOf(contacts, phone), result.apps[2].sharedBy)
+        assertEquals(emptyList<String>(), result.apps[0].sharedBy)
+        assertEquals(emptyList<String>(), result.apps[3].sharedBy)
+        // 每一组里的行照常: 有域名的和只有地址的分开。
+        assertEquals(listOf("sync.example.net"), result.apps[2].hosts.map { it.name })
+        assertEquals(listOf("198.51.100.7"), result.apps[2].addresses.map { it.name })
+        assertEquals(listOf("a.example.org", "b.example.org", "c.example.org"), result.apps[3].hosts.map { it.name })
+        assertEquals(18_004L, result.apps[3].traffic.bytes)
+        // 概况不变: 共用的不算进"几个应用"。
+        assertEquals(1, result.session.apps)
+        assertTrue(result.session.unknownOwner)
+    }
+
+    @Test
+    fun `不给共用的名单 - 包名不知道的全部归到认不出的那一组`() {
+        val flows = listOf(flow(packageName = null, uid = 1_000), flow(packageName = null, uid = 1_001, host = "www.example.org"))
+        val result = CaptureViews.result(session(), flows)
+        assertEquals(1, result.apps.size)
+        assertTrue(result.apps.single().unknown)
+        assertEquals(result, CaptureViews.result(session(), flows, sharers = mapOf(1_000 to listOf("com.example.only"), 1_001 to emptyList())))
+    }
+
+    @Test
     fun `流量一样多的应用按包名排`() {
         val result = CaptureViews.result(session(), listOf(flow(packageName = "com.example.b"), flow(packageName = "com.example.a"), flow(packageName = "com.example.c")))
         assertEquals(listOf("com.example.a", "com.example.b", "com.example.c"), result.apps.map { it.packageName })
@@ -430,6 +482,49 @@ class CaptureViewsTest {
                 assertEquals(group.hosts.map { it.traffic.bytes }.sortedDescending(), group.hosts.map { it.traffic.bytes })
                 assertEquals(group.addresses.map { it.traffic.bytes }.sortedDescending(), group.addresses.map { it.traffic.bytes })
             }
+        }
+    }
+
+    /** UID 10100、10200 下面各有 0 到 3 个应用。两个以上才算共用。 */
+    private val anySharers: Arb<Map<Int, List<String>>> = arbitrary {
+        val names = listOf("com.example.s1", "com.example.s2", "com.example.s3")
+        listOf(10_100, 10_200, -1).associateWith { names.shuffled(java.util.Random(Arb.long().bind())).take(Arb.int(0..3).bind()) }
+    }
+
+    @Test
+    fun `PT-62 共用 UID 的分组 - 知道包名的不受影响，不知道的按 UID 分到共用的组或认不出的组，不丢不多`() {
+        PropTest.forAll(anyFlows, anySharers, Arb.long(1L..5L)) { flows, sharers, id ->
+            val plain = CaptureViews.result(session(id = id), flows)
+            val result = CaptureViews.result(session(id = id), flows, sharers)
+            val own = flows.filter { it.sessionId == id }.map { it.flow }
+            val shared = sharers.filterValues { it.size >= 2 }.keys
+
+            // 概况和知道包名的那些组，和不给名单时一模一样。
+            assertEquals(plain.session, result.session)
+            assertEquals(plain.apps.filter { it.packageName != null }, result.apps.filter { it.packageName != null })
+            assertTrue(result.apps.filter { it.packageName != null }.all { it.sharedUid == null && it.sharedBy.isEmpty() })
+
+            // 不知道包名的: 每个共用的 UID 正好一组，其余的合成最多一组。
+            val nameless = own.filter { it.packageName == null }
+            val sharedGroups = result.apps.filter { it.sharedUid != null }
+            assertEquals(nameless.map { it.uid }.filter { it in shared }.toSet(), sharedGroups.map { it.sharedUid }.toSet())
+            assertEquals(sharedGroups.size, sharedGroups.map { it.sharedUid }.toSet().size)
+            assertEquals(if (nameless.any { it.uid !in shared }) 1 else 0, result.apps.count { it.unknown })
+            for (group in sharedGroups) {
+                assertNull(group.packageName)
+                assertEquals(sharers.getValue(group.sharedUid!!).sorted(), group.sharedBy)
+                assertEquals(trafficOf(nameless.filter { it.uid == group.sharedUid }), group.traffic)
+                assertEquals(group.traffic, trafficOfParts(group.lines().map { it.traffic }))
+            }
+            result.apps.singleOrNull { it.unknown }?.let { group ->
+                assertEquals(trafficOf(nameless.filter { it.uid !in shared }), group.traffic)
+                assertTrue(group.sharedBy.isEmpty())
+            }
+
+            // 总量守恒，顺序: 认得出的、共用的、认不出的；共用的里流量多的在前。
+            assertEquals(result.session.traffic, trafficOfParts(result.apps.map { it.traffic }))
+            assertEquals(result.apps.sortedBy { if (it.packageName != null) 0 else if (it.sharedUid != null) 1 else 2 }, result.apps)
+            assertEquals(sharedGroups.map { it.traffic.bytes }.sortedDescending(), sharedGroups.map { it.traffic.bytes })
         }
     }
 

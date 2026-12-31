@@ -1,5 +1,6 @@
 package io.github.handsomevictor.accessmonitor.ui.capture
 
+import io.github.handsomevictor.accessmonitor.capture.StopReason
 import io.github.handsomevictor.accessmonitor.core.capture.AppConnections
 import io.github.handsomevictor.accessmonitor.core.capture.CaptureViews
 import io.github.handsomevictor.accessmonitor.core.net.CaptureFlow
@@ -46,8 +47,18 @@ internal object CaptureSamples {
     /** 6 月 6 日的一次，一条连接都没有记到。 */
     const val EMPTY: Long = 1
 
+    /** 今天 11:40 开始，正在进行。不在 [sessions] 里: 只有拍"正在抓"的样子时才用。 */
+    const val LIVE: Long = 4
+
+    /** 三个应用共用的一个身份（应用列表里它们的 UID 一样）。 */
+    const val SUITE_UID: Int = 10_077
+    const val SUITE_MAIL: String = "com.example.suite.mail"
+    const val SUITE_CALENDAR: String = "com.example.suite.calendar"
+    const val SUITE_TASKS: String = "com.example.suite.tasks"
+
     private const val RECENT_START = NOW - 2 * HOUR
     private const val UNFINISHED_START = NOW - DAY - 3 * HOUR
+    const val LIVE_START: Long = NOW - 20 * MINUTE
 
     val sessions: List<CaptureSession> = listOf(
         CaptureSession(RECENT, RECENT_START, RECENT_START + 30 * MINUTE, CaptureScope.All),
@@ -56,7 +67,16 @@ internal object CaptureSamples {
     )
 
     /** 应用列表里查得到的名称和版本。 */
-    private val names: Map<String, Pair<String, Long>> = mapOf(CHAT to ("Example Chat" to 201L), MAPS to ("Example Maps" to 420L))
+    private val names: Map<String, Pair<String, Long>> = mapOf(
+        CHAT to ("Example Chat" to 201L),
+        MAPS to ("Example Maps" to 420L),
+        SUITE_MAIL to ("Suite Mail" to 5L),
+        SUITE_CALENDAR to ("Suite Calendar" to 5L),
+        SUITE_TASKS to ("Suite Tasks" to 5L),
+    )
+
+    /** 应用列表里哪些应用共用一个 UID。 */
+    private val sharers: Map<Int, List<String>> = mapOf(SUITE_UID to listOf(SUITE_MAIL, SUITE_CALENDAR, SUITE_TASKS))
 
     private var nextId = 0L
 
@@ -73,9 +93,14 @@ internal object CaptureSamples {
         port: Int = 443,
         protocol: FlowProtocol = FlowProtocol.TCP,
         source: HostSource = if (host == null) HostSource.NONE else HostSource.SNI,
+        ownerUid: Int? = null,
     ): CaptureFlow {
-        val start = if (session == RECENT) RECENT_START else UNFINISHED_START
-        val uid = when (packageName) {
+        val start = when (session) {
+            RECENT -> RECENT_START
+            LIVE -> LIVE_START
+            else -> UNFINISHED_START
+        }
+        val uid = ownerUid ?: when (packageName) {
             CHAT -> 10_002
             MAPS -> 10_001
             OLD -> 10_050
@@ -114,13 +139,81 @@ internal object CaptureSamples {
         flow(UNFINISHED, CHAT, null, "198.51.100.7", up = 100, down = 100, first = 3, port = 853),
     )
 
-    /** 抓包页: 三次抓包。 */
+    /** 抓包页: 没有在抓，下面是三次以前的抓包。 */
     fun history(sessions: List<CaptureSession> = this.sessions): CaptureUiState =
         CaptureUiState(loading = false, today = TODAY, sessions = CaptureViews.sessionLines(sessions, flows))
 
+    /** 抓包页: 没有在抓，一次都没抓过。 */
+    fun ready(): CaptureUiState = CaptureUiState(loading = false, today = TODAY)
+
+    /** 抓包页: 选了"只抓我选的应用"，挑了 [selected] 个。 */
+    fun picked(selected: Int): CaptureUiState = ready().copy(
+        setup = CaptureSetup(
+            selectedOnly = true,
+            selected = selected,
+            selectedNames = listOf("Example Chat", "Example Maps", "Suite Calendar").take(selected),
+        ),
+    )
+
+    /** 正在进行的那一次到现在记到的: 两个应用，三个域名，一个不知道域名的地址。 */
+    private val liveFlows: List<CaptureFlow> = listOf(
+        flow(LIVE, CHAT, "example.com", "192.0.2.10", up = 30_000, down = 600_000, first = 1, last = 19, count = 6),
+        flow(LIVE, CHAT, "api.example.net", "2001:db8::10", up = 9_000, down = 4_000, first = 2, count = 1, protocol = FlowProtocol.UDP, source = HostSource.DNS),
+        flow(LIVE, CHAT, null, "198.51.100.7", up = 800, down = 1_200, first = 0, port = 853),
+        flow(LIVE, MAPS, "tiles.example.com", "192.0.2.40", up = 12_000, down = 2_100_000, first = 4, last = 12, count = 3),
+    )
+
+    /**
+     * 抓包页: 正在抓，今天 11:40 开始的。下面是三次以前的抓包。
+     *
+     * @param endsAt 什么时候自己停。null 是不限时。
+     * @param selectedApps 只抓选中的几个应用。null 是全部应用。
+     * @param recorded 已经记到了连接。false 是刚开始，一条都还没有。
+     */
+    fun running(endsAt: Long? = LIVE_START + 30 * MINUTE, selectedApps: Int? = null, recorded: Boolean = true): CaptureUiState {
+        val scope = if (selectedApps == null) CaptureScope.All else CaptureScope.Selected((1..selectedApps).mapTo(LinkedHashSet()) { "com.example.app$it" })
+        val live = CaptureViews.sessionLines(listOf(CaptureSession(LIVE, LIVE_START, null, scope)), if (recorded) liveFlows else emptyList()).single()
+        return history().copy(phase = CapturePhase.Running(LIVE, LIVE_START, endsAt, selectedApps), live = live)
+    }
+
+    /** 抓包页: 刚停下来。今天 11:40 开始的那一次也已经在"以前的抓包"里了。 */
+    fun ended(reason: StopReason, sessionId: Long? = LIVE): CaptureUiState {
+        val all = listOf(CaptureSession(LIVE, LIVE_START, NOW - MINUTE, CaptureScope.All)) + sessions
+        return CaptureUiState(
+            loading = false,
+            today = TODAY,
+            sessions = CaptureViews.sessionLines(all, flows + liveFlows),
+            ended = CaptureEnded(reason, sessionId),
+        )
+    }
+
+    /** 挑应用的页面: 六个桌面上有图标的（两个同名），两个没有图标的（一个没有名称）。选了两个。 */
+    fun picker(): PickerUiState {
+        fun app(packageName: String, name: String, selected: Boolean = false, showPackage: Boolean = false) =
+            PickerApp(packageName, name, versionCode = 1, selected = selected, showPackage = showPackage)
+        return PickerUiState(
+            loading = false,
+            apps = listOf(
+                app(CHAT, "Example Chat", selected = true),
+                app(MAPS, "Example Maps"),
+                app("com.example.notes", "Notes", showPackage = true),
+                app("com.example.vendor.notes.workprofile", "Notes", showPackage = true),
+                app(SUITE_CALENDAR, "Suite Calendar", selected = true),
+                app(SUITE_MAIL, "Suite Mail"),
+            ),
+            hidden = listOf(
+                app("com.example.system.provider.downloads", "com.example.system.provider.downloads", showPackage = true),
+                app("com.example.system.webview", "System WebView"),
+            ),
+            selected = 2,
+            total = 8,
+        )
+    }
+
     /** 一次抓包的结果。 */
-    fun session(id: Long = RECENT, flows: List<CaptureFlow> = this.flows): SessionUiState {
-        val result = CaptureViews.result(sessions.single { it.id == id }, flows)
+    fun session(id: Long = RECENT, flows: List<CaptureFlow> = this.flows, live: Boolean = false): SessionUiState {
+        val session = if (id == LIVE) CaptureSession(LIVE, LIVE_START, null, CaptureScope.All) else sessions.single { it.id == id }
+        val result = CaptureViews.result(session, if (id == LIVE) liveFlows else flows, sharers)
         return SessionUiState(
             sessionId = id,
             loading = false,
@@ -128,10 +221,25 @@ internal object CaptureSamples {
             session = result.session,
             apps = result.apps.map { group ->
                 val known = names[group.packageName]
-                SessionAppUi(name = known?.first, versionCode = known?.second ?: 0, group = group)
+                SessionAppUi(
+                    name = known?.first,
+                    versionCode = known?.second ?: 0,
+                    group = group,
+                    sharedNames = group.sharedBy.map { names[it]?.first ?: it }.sorted(),
+                )
             },
+            live = live,
         )
     }
+
+    /** 今天的那一次，多了几条只知道来自"三个应用共用的那个身份"的连接。 */
+    fun shared(): SessionUiState = session(
+        flows = flows + listOf(
+            flow(RECENT, null, "sync.example.org", "192.0.2.50", up = 30_000, down = 300_000, first = 3, last = 22, count = 9, ownerUid = SUITE_UID),
+            flow(RECENT, null, "push.example.net", "192.0.2.51", up = 1_000, down = 2_000, first = 5, ownerUid = SUITE_UID),
+            flow(RECENT, null, null, "198.51.100.50", up = 500, down = 500, first = 6, ownerUid = SUITE_UID),
+        ),
+    )
 
     /** 一个应用在所有抓包里的连接记录。聊天有 6 条，比先列出来的多 1 条。 */
     fun connections(packageName: String = CHAT): AppConnections = CaptureViews.connectionsOf(packageName, flows, sessions)

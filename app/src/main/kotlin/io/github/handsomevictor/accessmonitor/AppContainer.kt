@@ -1,11 +1,13 @@
 package io.github.handsomevictor.accessmonitor
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.database.SQLException
 import android.os.Build
 import coil3.ImageLoader
 import io.github.handsomevictor.accessmonitor.capture.CaptureSessions
+import io.github.handsomevictor.accessmonitor.capture.CaptureVpnService
 import io.github.handsomevictor.accessmonitor.capture.RepositoryCaptureStore
 import io.github.handsomevictor.accessmonitor.core.update.UpdateClient
 import io.github.handsomevictor.accessmonitor.core.update.UpdateDownloader
@@ -45,6 +47,8 @@ import io.github.handsomevictor.accessmonitor.data.update.UpdateStore
 import io.github.handsomevictor.accessmonitor.data.update.UrlConnectionTransport
 import io.github.handsomevictor.accessmonitor.export.UserData
 import io.github.handsomevictor.accessmonitor.notify.SnapshotNotifier
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureControl
+import io.github.handsomevictor.accessmonitor.ui.capture.SystemCaptureControl
 import io.github.handsomevictor.accessmonitor.ui.icons.appIconLoader
 import io.github.handsomevictor.accessmonitor.update.UpdateBackend
 import io.github.handsomevictor.accessmonitor.update.UpdateController
@@ -89,6 +93,19 @@ class AppContainer(context: Context) {
 
     /** 抓包记录的读写（会话和连接记录）。 */
     val captures: CaptureRepository by lazy { CaptureRepository(database) }
+
+    /** 界面开始、停止抓包，和看抓包现在怎么样了，用的那一个。 */
+    val captureControl: CaptureControl by lazy { SystemCaptureControl(appContext) }
+
+    /**
+     * 系统设置里"正在抓包"这一类通知是不是开着（null: 问不到）。类别还没建出来的算开着: 第一次抓包时才建，建的时候默认是开的。
+     * 要问系统服务，在后台线程做。
+     */
+    suspend fun captureChannelOn(): Boolean? = withContext(Dispatchers.IO) {
+        val manager = appContext.getSystemService(NotificationManager::class.java) ?: return@withContext null
+        val channel = manager.getNotificationChannel(CaptureVpnService.CHANNEL_ID) ?: return@withContext true
+        channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
 
     /** 抓包的服务开始、结束会话和写记录用的那一个。和下面的"给上一次收尾"共用一把锁，所以整个 App 只能有一个。 */
     val captureSessions: CaptureSessions by lazy { CaptureSessions(RepositoryCaptureStore(captures)) }

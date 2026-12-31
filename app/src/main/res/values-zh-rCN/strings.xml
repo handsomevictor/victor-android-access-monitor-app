@@ -19,8 +19,6 @@
     <string name="loading">正在加载</string>
     <string name="settings_title">设置</string>
     <string name="settings_diag_summary">看看每类数据现在读不读得到</string>
-    <string name="capture_later_title">抓包还没做好</string>
-    <string name="capture_later">以后可以在这里看每个应用连到了哪些服务器。会在后面的版本里加上。</string>
 
     <!-- 总览页 -->
     <plurals name="overview_monitoring">
@@ -813,7 +811,96 @@
     <string name="detail_usage_needs_grant">要看到这个应用用了多久，需要先给访问监控打开“使用情况访问”。</string>
     <string name="detail_same_grant_usage">同上，需要“使用情况访问”这项授权。</string>
     <string name="unreadable_usage">读不到使用情况：%1$s</string>
-    <string name="detail_connections_later">连接记录要靠你手动开启的抓包才有。抓包功能还在做。</string>
+    <string name="detail_connections_none">还没有这个应用的连接记录。连接记录要靠你手动开启的抓包才有：去抓包页抓一次，抓的时候用一用这个应用。</string>
+    <string name="detail_connections_go">去抓包页</string>
+
+    <!-- 抓包页: 开始之前 -->
+    <string name="capture_intro_title">看看每个应用连到了哪里</string>
+    <string name="capture_intro">抓包开着的时候，各个应用的流量会先经过访问监控。访问监控记一笔“哪个应用连了哪个服务器、用了多少流量”，再把流量原样放行。</string>
+    <string name="capture_intro_private">全程只在这部手机上完成，不发给任何服务器；不解密，也不看内容。</string>
+    <string name="capture_duration_title">抓多久</string>
+    <string name="capture_option_minutes">%1$d\u00A0分钟</string>
+    <string name="capture_option_unlimited">不限时</string>
+    <string name="capture_duration_timed_note">到时间自动停止。</string>
+    <string name="capture_duration_unlimited_note">会一直运行并持续耗电，直到你手动停止。</string>
+    <string name="capture_scope_title">抓哪些应用</string>
+    <string name="capture_scope_option_selected">只抓我选的应用</string>
+    <string name="capture_pick_row">选择应用</string>
+    <string name="capture_pick_none">还没有选</string>
+    <plurals name="capture_pick_count">
+        <item quantity="other">已选 %1$d\u00A0个应用</item>
+    </plurals>
+    <plurals name="capture_pick_more">
+        <item quantity="other">%2$s，还有 %1$d\u00A0个</item>
+    </plurals>
+    <string name="capture_nothing_selected">还没有选应用，所以不能开始。先选至少一个，或者改成“全部应用”。</string>
+    <string name="capture_start">开始抓包</string>
+    <string name="capture_starting">正在开始…</string>
+    <string name="capture_stop">停止抓包</string>
+    <string name="capture_stopping">正在停止…</string>
+    <string name="capture_stopping_note">正在断开并保存最后一批记录。手机的网络马上恢复原样。</string>
+    <string name="capture_consent_title">手机会先问你一次</string>
+    <string name="capture_consent_body">接下来手机会问：是否允许访问监控建立 VPN 连接。抓包靠的是一个只在这部手机上的 VPN：流量从访问监控这里过一下，就照原样发往它本来要去的地方，不会发给任何服务器。</string>
+    <string name="capture_consent_after">在那里点同意，抓包就开始；不同意的话，手机上什么都不会变。</string>
+    <string name="capture_consent_continue">继续</string>
+    <string name="capture_notify_blocked">访问监控现在不能发通知，所以抓包期间通知栏里不会有那条带“停止”按钮的通知。要停止抓包，得回到这一页。</string>
+    <string name="capture_notify_channel_off">“正在抓包”这一类通知在手机的设置里关着，所以抓包期间通知栏里不会有那条带“停止”按钮的通知。要停止抓包，得回到这一页。</string>
+    <string name="capture_notify_allow">去允许通知</string>
+
+    <!-- 抓包页: 没能开始的原因 -->
+    <string name="capture_problem_title">抓包没有开始</string>
+    <string name="capture_problem_already_running">已经有一次抓包在进行。想重新开始，先把它停掉。</string>
+    <string name="capture_problem_no_network_permission">访问监控没有联网的权限，没法替各个应用把流量转发出去。这时开始抓包会让所有应用断网。请在手机的设置里给访问监控重新打开联网权限，再试一次。</string>
+    <string name="capture_problem_other_vpn">有别的 VPN 正连着。手机同一时间只能有一个 VPN，开始抓包会把那一个挤掉。先断开那个 VPN，再试一次。</string>
+    <string name="capture_problem_no_network">手机现在没有连上任何网络，没有东西可抓。连上 Wi-Fi 或移动数据以后再试一次。</string>
+    <string name="capture_problem_no_app">选中的应用现在一个都没装在这部手机上。请重新选择应用，或者改成“全部应用”。</string>
+    <string name="capture_problem_not_in_foreground">开始的那一刻访问监控不在屏幕上，系统没让抓包开始。请停在这一页，再点一次开始。</string>
+    <string name="capture_problem_consent_declined">手机询问是否允许建立 VPN 连接时，没有点同意。手机上什么都没变。想抓包的话，再点一次开始，并在手机询问时点同意。</string>
+    <string name="capture_problem_consent_unavailable">这部手机没有弹出“是否允许建立 VPN 连接”的询问，所以在这里开始不了抓包。</string>
+
+    <!-- 抓包页: 正在抓 -->
+    <string name="capture_running_title">正在抓包</string>
+    <string name="capture_running_hint">现在可以离开这一页，去用一用你想看的应用。抓包会在后台继续。</string>
+    <string name="capture_label_stops">自动停止</string>
+    <string name="capture_stops_unlimited">不限时。在你手动停止之前会一直运行、一直耗电。</string>
+    <string name="capture_label_scope">正在抓哪些应用</string>
+    <string name="capture_label_recorded">目前记到</string>
+    <string name="capture_recorded_none">还没有记到连接</string>
+    <string name="capture_view_live">查看目前记到的连接</string>
+
+    <!-- 抓包页: 停了以后 -->
+    <string name="capture_ended_title">抓包已经停止</string>
+    <string name="capture_ended_user">是你手动停止的。</string>
+    <string name="capture_ended_time_up">到了设定的时长，自动停止了。</string>
+    <string name="capture_ended_revoked">它被系统断开了。通常是因为另一个 VPN 连上了，或者有人在手机的 VPN 设置里把它断开了。手机同一时间只能有一个 VPN。断开之前记到的连接都还在。</string>
+    <string name="capture_ended_start_failed">系统没有让访问监控把 VPN 建起来，所以抓包没能开始。手机上什么都没变，可以再试一次。</string>
+    <string name="capture_ended_tunnel_error">抓包中途出了问题，自己停了。手机的网络已经恢复原样，停下之前记到的连接都还在。</string>
+    <string name="capture_ended_storage_error">记录写不进手机的存储（可能是空间满了），所以抓包停了。之前已经存下来的连接都还在。</string>
+    <string name="capture_ended_record_deleted">这次抓包的记录在抓的时候被删掉了，所以抓包也停了。</string>
+    <string name="capture_ended_service_destroyed">系统把抓包结束了。结束之前记到的连接都还在。</string>
+    <string name="capture_view_result">查看这次的结果</string>
+
+    <!-- 抓包页: 要知道的限制 -->
+    <string name="capture_limits_title">抓包要知道的几件事</string>
+    <string name="capture_limit_one_vpn">手机同一时间只能有一个 VPN。你在用别的 VPN 的话，要先断开它；抓包期间别的 VPN 连上，这次抓包就会结束。</string>
+    <string name="capture_limit_battery">抓包是访问监控里唯一会明显耗电的功能。只有你自己开启时它才运行。</string>
+    <string name="capture_limit_dns">你的网络用加密的方式查域名时（加密 DNS，比如“私人 DNS”），有的连接只显示地址，或者只显示建立加密连接时看到的域名。访问监控不会为了多看到几个域名去干扰它。</string>
+    <string name="capture_limit_shared">几个应用在手机上共用一个身份时，抓包分不清一条连接是其中哪一个发起的，结果里会把它们列在一起。</string>
+    <string name="capture_limit_bypass">系统里有些有特权的部件可以绕过抓包，它们的连接可能看不到。</string>
+    <string name="capture_limit_brief">刚连上就断开的连接，可能来不及查出是哪个应用的，结果里会归在“认不出是哪个应用”下面。</string>
+    <string name="capture_limit_ping">抓包期间“ping”（一些网络工具用的连通性测试）不通。平常上网、用应用不受影响。</string>
+
+    <!-- 挑应用的页面 -->
+    <string name="picker_title">选择要抓的应用</string>
+    <string name="picker_clear">全部取消</string>
+    <string name="picker_hidden_title">桌面上没有图标的应用</string>
+    <string name="picker_hidden_note">多半是系统自带的部件。</string>
+    <string name="picker_no_match">没有搜到“%1$s”。</string>
+    <string name="picker_empty_title">应用列表还没有读到</string>
+    <string name="picker_empty">先去“应用”页刷新一下，再回来选。</string>
+
+    <!-- 底部导航: 抓包标签上的小点 -->
+    <string name="tab_capture_running">正在抓包</string>
 
     <!-- 抓包页: 以前的抓包 -->
     <string name="capture_history_title">以前的抓包</string>
@@ -861,6 +948,7 @@
     <string name="session_label_traffic">流量</string>
     <string name="session_label_found">记到了什么</string>
     <string name="session_duration_unknown">不知道。这次抓包中途被打断了，没来得及记下结束时间，记录可能不完整。</string>
+    <string name="session_duration_live">还在进行。停止以后才知道持续了多久。</string>
     <string name="session_traffic_value">共 %1$s（发出 %2$s，收到 %3$s）</string>
     <string name="session_empty">这次抓包没有记到任何连接。可能是这段时间被抓的应用没有联网，也可能是它们的连接抓包看不到（见下面）。</string>
     <string name="session_apps_title">按应用看</string>
@@ -868,6 +956,8 @@
     <string name="session_unnamed_app">查不到这个应用的名称，可能已经卸载</string>
     <string name="session_open_app">查看这个应用的详情</string>
     <string name="session_unknown_note">手机没有告诉访问监控这些连接是哪个应用发起的。系统自己的连接常常是这样。</string>
+    <string name="session_shared_title">几个应用共用一个身份</string>
+    <string name="session_shared_note">这几个应用在手机上共用一个身份。手机只告诉访问监控连接来自这个身份，分不清是其中哪一个应用发起的：</string>
     <string name="session_addresses_title">只有地址，不知道域名</string>
     <string name="session_addresses_note">这些连接里看不到域名。常见的原因是应用用了加密的域名查询（比如“私人 DNS”），或者它没查域名、直接连的地址。</string>
     <string name="session_endpoint">%1$s，端口 %2$d（%3$s）</string>
