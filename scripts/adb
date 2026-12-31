@@ -5,6 +5,7 @@
 # - 用单独的端口 5038，不影响电脑上别的 adb 服务。
 # - 配对密钥放在仓库内的 .android-home/home/.android/，不用 ~/.android/adbkey。
 #   所以第一次连手机时，手机会弹出一次"允许 USB 调试"，点允许即可。
+# - 默认只连模拟器，不接管 USB 设备。要用真实手机: 先 scripts/adb phone-on，用完 scripts/adb kill-server。
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 
@@ -13,5 +14,15 @@ if [ ! -x "$ADB" ]; then
   echo "找不到仓库内的 adb: $ADB" >&2
   echo "请先把 Android SDK（含 platform-tools）装到仓库内的 .android-sdk/。" >&2
   exit 1
+fi
+
+# scripts/adb phone-on: 重启本项目的 adb 服务，并让它接管 USB 设备。
+# 平时服务不碰 USB（见 scripts/env.sh），所以要用真实手机时先运行这一条；
+# 用完运行 scripts/adb kill-server，下一次自动启动的服务又是不碰 USB 的。
+if [ "${1:-}" = "phone-on" ]; then
+  "$ADB" kill-server > /dev/null 2>&1 || true
+  ADB_USB=1 "$ADB" start-server
+  echo "本项目的 adb 服务已经重启，现在会接管 USB 设备。用完请运行 scripts/adb kill-server。"
+  exit 0
 fi
 exec "$ADB" "$@"

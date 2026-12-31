@@ -43,6 +43,12 @@ export GRADLE_OPTS="-Duser.home=$HOME"
 # 本项目自己的模拟器开机时会主动向本项目的 adb 报到，不靠扫描。
 export ADB_LOCAL_TRANSPORT_MAX_PORT=5553
 
+# 本项目的 adb 服务默认不接管 USB 设备，只连模拟器。
+# 原因: 一台 USB 手机同一时间只归一个 adb 服务。服务一启动就会把插着的手机占住，
+# 电脑上别的 adb 服务就用不了它，而用模拟器根本不需要手机。
+# 要用真实手机时运行 scripts/adb phone-on（它会重启服务并打开 USB）。
+export ADB_USB=0
+
 # 本项目的模拟器: 名字、系统镜像（原生 Android 37，不带 Google 服务）和端口。
 # 端口特意选在默认扫描范围（5554 到 5585）之外，别的 adb 服务也不会自动连上它。
 export AM_AVD_NAME="am-api37"
