@@ -56,7 +56,7 @@ NetworkStatsManager ─┤  Reading  4. 算规则                            ◀
 UsageStatsManager ───┘           5. 在一个事务里写库
                                         │
                                         ▼
-                              Room 数据库 monitor.db（13 张表）
+                              Room 数据库 monitor.db（15 张表）
                                         │ Flow（数据库一变就发新值）
                                         ▼
                               MonitorRepository（行转模型，Dispatchers.IO）
@@ -238,7 +238,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 路径都在 `data/…/data/` 下。
 
 - `gateway/`: 网关的接口（`Gateways.kt`）、真实实现（`System*Gateway.kt`）、整理原始数据的纯函数（`Normalize.kt`）、假实现（`FakeGateways.kt`）。
-- `db/`: `Entities.kt`（13 张表）、`Daos.kt`（`StateDao`、`OpsDao`、`UsageDao`、`FeedDao`）、`MonitorDatabase.kt`。
+- `db/`: `Entities.kt`（15 张表）、`Daos.kt`（`StateDao`、`OpsDao`、`UsageDao`、`FeedDao`、`CaptureDao`）、`MonitorDatabase.kt`。
 - `refresh/`: `RefreshPipeline.kt`、`Rows.kt`（行和模型的互转）、`RetentionCleaner.kt`。
 - `repo/`: `MonitorRepository.kt`，界面唯一的数据入口。
 - `job/`: `SnapshotJob.kt`（定时快照任务的全部: `SnapshotSchedule`、`SnapshotJobService`、`SnapshotRunner`）。
@@ -656,7 +656,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - 一行: 图标、应用名、一句话说发生了什么，右边是时间。有对应提示的变化带级别标记（`FeedLevels`）。点一下去详情页，已经卸载的也能点。
   - "只看一个应用"的选择框是只画看得见的那几行的列表（清单可能有上百项）。
 - 文字: `FeedText` 把一条变化写成一句话。一行只说发生了什么，不摆原始的权限名、包名和签名摘要（那些在详情页的"技术信息"里）。权限的名称用 `DetailText` 的那一套。
-- 测试: `FeedEntriesTest`、`FeedLevelsTest`（`:core`）；`FeedViewModelTest`、`FeedScreenTest`、`FeedTextTest`、`FeedScreenshotTest`（`:app`）。
+- 测试: `FeedEntriesTest`、`FeedLevelsTest`（`:core`）；`FeedViewModelTest`、`FeedScreenTest`、`FeedTextTest`、`FeedScreenshotTest`（`:app`）；`FeedRulesEndToEndTest`（`:app`）用真实的规则引擎、真实的数据库和刷新流程，从"系统里出现一个变化"一路核对到动态页的那一行和它的级别标记，假的只有网关。
 
 ### 图表
 
@@ -792,6 +792,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - 不申请存储权限: 只靠这一次选择给的授权写这一个文件（`DocumentTarget`）。
   - `DataExporter`（`data/…/data/export/DataExporter.kt`）: 把数据库里的每一张表和设置写成一个 JSON 文件，带一个格式版本号。
     - 表和列在 `TABLES` 里逐个写明。测试核对它和数据库的结构一致: 加了表或列而没写明怎么导出时测试不通过。
+    - 格式版本号只在已有的内容换了写法时才加；只是多了表或列不加。所以加了抓包的两张表以后它仍然是 1，文件里另有一项 `databaseVersion` 写着数据库是第几版。
     - 全部在一个数据库事务里读（导出的是同一个时刻的数据），一行一行写进输出流，不先在内存里拼成一整块。
     - 存成 JSON 的列（`detailJson`、`evidenceJson`）嵌进去，不是字符串里套字符串。
   - `UserData`（`app/…/export/UserData.kt`）: 把异常变成界面能说清楚的结果（`ExportFailure`: 打不开、没写完、读不出来）。只有写完并关上才算成功；没成功时把写了一半的文件删掉。
@@ -896,7 +897,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 
 ### 抓包（S7）: 纯逻辑已实现，其余还没实现，下面是设计
 
-- 现状: `:capture` 模块里只有 `CaptureDefaults`（`capture/…/capture/CaptureDefaults.kt`）: 时长选项（10、30、60 分钟、不限时）和默认值（30 分钟）。界面上抓包页是一个空状态，详情页的"连接记录"是一句说明。数据库里没有抓包的表。`:core` 的 `net` 包（数据包的解析和改写）已经实现并有测试，见这一节最后的"已经实现的纯逻辑"。除了那一部分，下面"设计中的结构"里的类名都还不存在。
+- 现状: `:capture` 模块里只有 `CaptureDefaults`（`capture/…/capture/CaptureDefaults.kt`）: 时长选项（10、30、60 分钟、不限时）和默认值（30 分钟）。界面上抓包页是一个空状态，详情页的"连接记录"是一句说明。已经实现并有测试的有两部分: `:core` 的 `net` 包（数据包的解析和改写），见这一节最后的"已经实现的纯逻辑"；抓到的记录存在哪、怎么读写（两张表和 `CaptureRepository`），见"已经实现的存储"。除了这两部分，下面"设计中的结构"里的类名都还不存在，现在也没有任何代码往这两张表里写。
 - 目的: 用户手动开一小段时间，看每个 App 连了哪些域名和 IP。不是常驻功能。
 - 做法: 本地 `VpnService`。流量不离开手机，不解密内容。
   - 能看到: 目的 IP 和端口、DNS 查询的域名、TLS 握手里的域名（SNI）、明文 HTTP 的 Host、每条连接的字节数、所属 App。
@@ -920,7 +921,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   5. 代理回给 App 的包再次进入 VPN: 把源地址改写回原来的目的地，写回。
 - UDP: 每条流用一个不走 VPN 的通道转发。目的端口是 53 的解析 DNS。
 - 归属 App: 每条新连接问一次系统这条连接属于哪个 UID。
-- 计划中的两张表: `capture_session`（一次抓包）和 `capture_flow`（同一次里相同的 App、目的、域名合并成一行）。和抓包一起加，那时写第一个数据库迁移。
+- 两张表: `capture_session`（一次抓包）和 `capture_flow`（同一次里相同的 App、目的、域名合并成一行）。已经加了，见"已经实现的存储"。
 - 已经知道的限制（做出来以后界面上要写明）:
   - 系统同一时间只允许一个 VPN。用户在用别的 VPN 时不能抓包。
   - 系统开了"私人 DNS"时，DNS 域名看不到，只能靠 TLS 握手里的域名。
@@ -969,13 +970,35 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - 域名统一经过 `Hostnames.normalize`（`Hostnames.kt`）: 查长度和字符，转成小写。
   - 取域名只是旁观，转发不等它。
 - 域名的来源: `HostSource`（`DNS`、`SNI`、`HTTP_HOST`、`NONE`）。
-- 连接记录的合并: `FlowMerge`（`FlowMerge.kt`），对应计划中的 `capture_flow` 表。
+- 连接记录的合并: `FlowMerge`（`FlowMerge.kt`），对应 `capture_flow` 表。
   - `FlowSample` 是一次上报，`MergedFlow` 是合并后的一行。键是（UID、包名、协议、远端地址、远端端口、域名）。
   - 字节数相加（加到上限就停在上限，不溢出），次数相加，时间取最早和最晚。
   - 来源不在键里: 同一行有几种来源时取最直接的（`SNI`、`HTTP_HOST`、`DNS`、`NONE` 依次减弱）。
 - 测试（`core/src/test/kotlin/io/github/handsomevictor/accessmonitor/core/net/`）: `PacketCodecTest`、`InternetChecksumTest`、`NatRewriterTest`、`NatTableTest`、`DnsParserTest`、`TlsSniSnifferTest`、`HttpHostSnifferTest`、`HostnamesTest`、`FlowMergeTest`。
   - 守着的性质: 构造、解析、再构造，字节完全相同；增量更新的校验和等于从头算的；出方向改写再入方向改写，地址和端口恢复原样；任意的记录、查询、过期序列下，不同的连接不会查到对方的目的地；DNS 和取域名对任意字节都不抛异常；ClientHello 拆成任意多段，结果和整段到达一样。
   - 例子用手工构造的已知字节核对。写进测试文件的域名只用保留给示例的域名，地址只用保留给文档的网段和私有网段，没有真实抓到的包。
+
+#### 已经实现的存储
+
+- 模型（`core/…/core/net/CaptureRecords.kt`）: `CaptureSession`（一次抓包: 什么时候开始、什么时候结束、范围）、`CaptureScope`（`All` 是全部应用，`Selected(packages)` 是选中的那些）、`CaptureFlow`（会话里的一行连接记录）、`CaptureAppSummary`（一次会话里按应用的汇总）。
+- 两张表（`data/…/data/db/Entities.kt`）:
+  - `capture_session`: 主键 `id`（自增），`startedAt` 上有索引。`endedAt` 是 NULL 表示还没结束。`scope` 是一段文字: 全部应用存 `*`，选中的应用存排好序、用逗号连起来的包名（`CaptureScope.encode`、`decode`）。
+  - `capture_flow`: 主键 `id`（自增）。（`sessionId`、`uid`、`packageName`、`proto`、`dstIp`、`dstPort`、`host`）唯一，这就是 `FlowMerge` 的键加上会话；它的前缀同时用来按会话查。（`packageName`、`lastSeen`）上另有索引，用来按包名查。
+  - `packageName` 和 `host` 不知道时存空字符串，不存 NULL: 唯一索引里 NULL 互不相等，存 NULL 就守不住"同一个键只有一行"。模型里仍然是 null，由仓库互相转换。
+  - 没有外键，和别的表一样；删一次会话时在同一个事务里先删它的连接记录。
+  - 只有这些列，没有任何一列存负载内容。
+- 读写: `CaptureRepository`（`data/…/data/repo/CaptureRepository.kt`），在 `AppContainer` 里是 `captures`（用到时才建）。底下是 `CaptureDao`。
+  - `start(scope)`: 开始一次会话，返回编号。开始之前先给以前没结束的会话收尾，所以库里最多只有一个没结束的。
+  - `end(sessionId)`: 写结束时间。只写一次，不早于开始时间。
+  - `closeUnfinished()`: App 被系统杀掉以后会留下没有结束时间的会话。把它的结束时间补成它最后一条记录的时间；一条记录都没有就补成开始时间。它会把正在进行的会话也收尾，只能在确定没有抓包在跑的时候调。
+  - `record(sessionId, samples)` 和 `recordRows(sessionId, rows)`: 批量写入。在一个事务里和库里已有的同键的行合并（合并的规则就是 `FlowMerge`），不会插出重复的行。分几批写、一条一条写、先合并好再一次写，结果都一样。会话不存在或者已经结束时不写，返回 false。每一批必须是这段时间新增的量，不是累计值。
+  - 读（都是 `Flow`，数据库一变就发新值）: `sessions`（全部会话，新的在前）、`session(sessionId)`、`flows(sessionId)`（一次会话的连接记录）、`flowsOf(packageName)`（一个应用在所有会话里的连接记录，给详情页的"连接记录"用）、`summary(sessionId)`（按应用汇总: 多少行、多少次连接、上行下行各多少、多少个不同的域名和地址）。
+  - 汇总在 Kotlin 里算，不用 SQL 的 `SUM`: 字节数加到上限就停在上限，而 SQLite 对整数求和溢出会直接报错。
+  - `delete(sessionId)`: 删一次会话和它的连接记录。
+  - 库里读不懂的行跳过，和提示、变化记录的做法一样。
+- 为了把库里的文字读回模型，`:core` 多了 `IpAddress.parse`（地址的文字写法读回字节）和 `FlowMerge.combine`、`FlowMerge.mergeRows`（已经合并过的行再合并）。
+- 导出带着这两张表；清除全部数据会清掉它们。抓包记录保留多久还没定，现在的保留期清理不碰这两张表。
+- 测试: `CaptureRecordsTest`、`IpAddressParseTest`（`:core`）；`CaptureRepositoryTest`、`MigrationTest`、`DataExporterTest`、`LocalDataTest`（`:data`）。
 
 ### 探针 App（`:probe`）
 
@@ -1005,7 +1028,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 | `capture_session` | `id`、`startedAt`、`endedAt`、`scope` | 抓包会话 |
 | `capture_flow` | `id`、`sessionId`、`uid`、`packageName`、`proto`、`dstIp`、`dstPort`、`host`、`hostSource`、`bytesUp`、`bytesDown`、`firstSeen`、`lastSeen`、`count` | 同一会话里相同（App、目的、域名）的连接合并成一行 |
 
-- 抓包的两张表（`capture_session`、`capture_flow`）**还没有**，以后和抓包一起加，那时写第一个迁移。现在第 1 版有 13 张表。
+- 现在是第 2 版，共 15 张表。抓包的两张表（`capture_session`、`capture_flow`）是第 2 版加的；现在还没有代码往里写（抓包还没实现）。它们的主键、索引和读写接口见"抓包"一节的"已经实现的存储"。
 - 文件: 数据库叫 `monitor.db`，在 App 的私有目录里。定义在 `data/…/data/db/`: `Entities.kt`（表）、`Daos.kt`（读写接口）、`MonitorDatabase.kt`（版本、迁移、打开）。
 - 枚举存成名字（文本）。时间都是毫秒时间戳，"没有"用 NULL。
 - 表之间没有外键: 历史表（时间线、流量、变化记录）里的记录在 App 卸载以后还留着，到保留期才清，所以不和 `app` 的行绑在一起。卸载时要删的当前状态由刷新流程自己删。
@@ -1041,7 +1064,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 
 ### 读写接口
 
-- 四个 DAO: `StateDao`（`app`、`permission_state`、`special_access`、`permission_seen`、`read_state`）、`OpsDao`（`op_last`、`op_event`）、`UsageDao`（`net_daily`、`usage_daily`）、`FeedDao`（`snapshot`、`change_event`、`finding`、`trust`）。
+- 五个 DAO: `CaptureDao`（`capture_session`、`capture_flow`，只通过 `CaptureRepository` 用）和另外四个。`StateDao`（`app`、`permission_state`、`special_access`、`permission_seen`、`read_state`）、`OpsDao`（`op_last`、`op_event`）、`UsageDao`（`net_daily`、`usage_daily`）、`FeedDao`（`snapshot`、`change_event`、`finding`、`trust`）。
 - 普通函数是阻塞的，只能在后台线程调（Room 不允许在主线程上读写，会直接报错）；给界面用的返回 `Flow`。
 - `:app` 的正式代码不直接用 DAO，只通过 `MonitorRepository`。
 - Room 库自带声明了一个服务（多进程同步用）。本 App 只有一个进程，用不到，在 `:app` 的清单里去掉了，合并后的清单里没有它。
@@ -1053,6 +1076,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - 一天最多清一次。上次清理的时间借 `read_state` 里名叫 `retention` 的一行记着。
   - 在一个事务里删: 早于截止时间的 `op_event`、`net_daily`（整天都在保留期之外才删）、`usage_daily`、`change_event`、`snapshot`，以及卸载时间早于截止时间的 `app`。
   - 不清当前状态、提示和信任标记。
+  - 不清抓包的两张表: 抓包记录保留多久还没定。
   - 保留期改短以后不会马上删，等下一次到时间的清理。
 - 什么时候跑: 定时快照任务里（`SnapshotRunner`）；App 进入前台时也做（`AppContainer.cleanHistoryIfDue()`）。后一处是因为用户可以关掉定时快照，那时只有这里清。保留多久每次清理时现读。
 - 占用空间: 设置页显示数据库文件的大小。按 600 个 App、保留 90 天估算在几十 MB 以内。
@@ -1061,9 +1085,14 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 ### 迁移
 
 - 从第一版起就导出结构（`data/schemas/`，提交进仓库；`room { schemaDirectory(...) }`）。
-- 现在是第 1 版，`MonitorDatabase.MIGRATIONS` 是空的。
+- 现在是第 2 版。`MonitorDatabase.MIGRATIONS` 里有一步: 第 1 版到第 2 版，只新建抓包的两张表和它们的索引，已有的数据一行不动。
 - 不允许"版本对不上就清空重建": 打开数据库时只加迁移，没有开破坏性的回退。升级 App 不能丢用户的历史。
-- `MigrationTest`: 用导出的旧结构建库，再用现在的代码打开，确认每一步迁移都写了、迁移后的结构和现在的代码一致。改了表而没升版本、没写迁移时它会失败。
+- `MigrationTest`: 用导出的旧结构建库，再用现在的代码打开，确认每一步迁移都写了、迁移后的结构和现在的代码一致。改了表而没升版本、没写迁移时它会失败。具体核对:
+  - 用第 1 版的结构建库，每张表都放上数据，跑迁移，逐表逐行比对前后一字不差；新表是空的、能写。
+  - 升级上来的库和全新建的库，表、索引、建表语句逐字相同。
+  - 在正式的位置放一个带数据的第 1 版库，用正式的打开方式打开，旧数据读得出来，新表能读写。
+  - 全新安装直接建成当前版本。
+  - 迁移一步只升一版，从第 1 版连到当前版本，中间不缺。
 
 ### 不在数据库里的东西
 
