@@ -265,22 +265,29 @@ class RuleEngine(
     /**
      * R20: 不是默认短信应用，却在近 7 天发送过短信。
      *
-     * 只算"发的时候确定不是默认短信应用"的那些。"确定"的起点:
-     * - 最近的变化记录里它的默认短信应用身份变过: 从最近一次发现变化的时间算起。
-     * - 没有变化记录: 从我们第一次读到默认应用的时间算起（[AppFacts.specialAccessSince]）。
+     * 默认电话应用也不算: 发短信是它的本职之一（比如语音信箱的激活短信），报出来就是误报。
+     * 下面把默认短信应用和默认电话应用合称"可以发短信的默认应用"（[SMS_SENDING_DEFAULTS]）。
+     *
+     * 只算"发的时候确定两种都不是"的那些。两种身份各算一个起点，取较晚的那个:
+     * - 最近的变化记录里这种身份变过: 从最近一次发现变化的时间算起。
+     * - 没有变化记录: 从我们连续读到默认应用的开头算起（[AppFacts.specialAccessSince]）。
      * - 两个都没有: 不下结论。
      * - 最近一次变化是"成为默认"，现状却不是默认（记录和现状对不上）: 不下结论。
      * 起点之前（含那一刻）发的短信不算，因为发的时候它可能还是默认应用。
      */
     private fun smsSentByNonDefaultApp(facts: AppFacts): List<Evidence> {
         val access = facts.ops?.get(OpCatalog.SEND_SMS) ?: return emptyList()
-        if (!facts.specialAccessKnown || SpecialAccessType.DEFAULT_SMS in facts.state.specialAccess) return emptyList()
-        val smsChanges = ownChanges(facts)
-            .filter { (it.event as? ChangeEvent.SpecialAccessChanged)?.type == SpecialAccessType.DEFAULT_SMS }
-        val lastChange = smsChanges.maxOfOrNull { it.time }
-        // 最近一条记录说它"成为默认"，现状却不是默认: 少了一条"被换掉"的记录，不下结论。
-        if (smsChanges.any { it.time == lastChange && (it.event as ChangeEvent.SpecialAccessChanged).enabled }) return emptyList()
-        val notDefaultSince = lastChange ?: facts.specialAccessSince ?: return emptyList()
+        if (!facts.specialAccessKnown || SMS_SENDING_DEFAULTS.any { it in facts.state.specialAccess }) return emptyList()
+        val own = ownChanges(facts)
+        var notDefaultSince = Long.MIN_VALUE
+        for (type in SMS_SENDING_DEFAULTS) {
+            val changes = own.filter { (it.event as? ChangeEvent.SpecialAccessChanged)?.type == type }
+            val lastChange = changes.maxOfOrNull { it.time }
+            // 最近一条记录说它"成为默认"，现状却不是默认: 少了一条"被换掉"的记录，不下结论。
+            if (changes.any { it.time == lastChange && (it.event as ChangeEvent.SpecialAccessChanged).enabled }) return emptyList()
+            val since = lastChange ?: facts.specialAccessSince ?: return emptyList()
+            notDefaultSince = maxOf(notDefaultSince, since)
+        }
         val evidence = ArrayList<Evidence>()
         val days = RuleThresholds.SMS_WINDOW_DAYS
         fun counts(time: Long?) = withinDays(time, facts.now, days) && time!! > notDefaultSince
@@ -383,6 +390,9 @@ class RuleEngine(
         /** R03 看的三类数据。 */
         val BACKGROUND_SENSITIVE: Set<DataCategory> =
             setOf(DataCategory.LOCATION, DataCategory.CAMERA, DataCategory.MICROPHONE)
+
+        /** R20 不算的两种身份。 */
+        val SMS_SENDING_DEFAULTS: List<SpecialAccessType> = RuleThresholds.SMS_SENDING_DEFAULTS
     }
 }
 

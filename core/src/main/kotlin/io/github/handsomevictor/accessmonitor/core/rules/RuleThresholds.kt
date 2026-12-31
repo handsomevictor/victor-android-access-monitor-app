@@ -1,5 +1,6 @@
 package io.github.handsomevictor.accessmonitor.core.rules
 
+import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets
 
 /** 规则用到的全部阈值。集中放在这里，方便测试和以后调整。 */
@@ -28,6 +29,13 @@ object RuleThresholds {
 
     /** R20: 看最近多少天的短信发送。 */
     const val SMS_WINDOW_DAYS: Int = 7
+
+    /**
+     * R20: 可以发短信的默认应用。持有其中一种身份的 App 发短信是本职，不算。
+     * 规则要知道一个 App 是不是其中之一，所以这两项这次都读到了才下结论。
+     */
+    val SMS_SENDING_DEFAULTS: List<SpecialAccessType> =
+        listOf(SpecialAccessType.DEFAULT_SMS, SpecialAccessType.DEFAULT_DIALER)
 
     /** R21: 看最近多少天。 */
     const val REGULAR_UPLOAD_WINDOW_DAYS: Int = 7

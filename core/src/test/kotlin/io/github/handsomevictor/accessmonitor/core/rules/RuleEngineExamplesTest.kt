@@ -455,6 +455,8 @@ class RuleEngineExamplesTest {
         assertEquals(listOf(Evidence.Access(OpCatalog.SEND_SMS, NOW - 3 * DAY, background = true)), evidence(hit, RuleId.R20))
         assertHit(RuleId.R20, facts(ops = mapOf(OpCatalog.SEND_SMS to foreground(NOW - HOUR))), "前台发的也算")
         assertMiss(RuleId.R20, hit.withSpecial(SpecialAccessType.DEFAULT_SMS), "是默认短信应用")
+        assertMiss(RuleId.R20, hit.withSpecial(SpecialAccessType.DEFAULT_DIALER), "是默认电话应用")
+        assertHit(RuleId.R20, hit.withSpecial(SpecialAccessType.DEFAULT_BROWSER), "别的默认应用身份不管用")
         assertMiss(RuleId.R20, hit.copy(specialAccessKnown = false), "这次没读到谁是默认短信应用")
         assertMiss(RuleId.R20, facts(ops = mapOf(OpCatalog.SEND_SMS to background(NOW - 7 * DAY))), "7 天前")
         assertMiss(RuleId.R20, facts(ops = mapOf(OpCatalog.READ_SMS to background(NOW - HOUR))), "只是读短信")
@@ -603,9 +605,44 @@ class RuleEngineExamplesTest {
         assertMiss(RuleId.R20, facts(ops = sent, specialAccessSince = NOW - 3 * DAY), "和开始观察是同一时刻")
         assertMiss(RuleId.R20, facts(ops = sent, specialAccessSince = null), "不知道从什么时候开始观察的")
         assertMiss(RuleId.R20, facts(ops = sent, specialAccessSince = NOW + DAY), "开始观察的时间在未来")
-        // 有变化记录时以最近一次变化为准，哪怕开始观察得更早或更晚。
+        // 有变化记录的那种身份以最近一次变化为准。另一种身份（默认电话应用）没有变化记录，仍然从开始观察算起；两个起点取较晚的。
         val replaced = TimedChange(NOW - 4 * DAY, ChangeEvent.SpecialAccessChanged(PACKAGE, SpecialAccessType.DEFAULT_SMS, false))
-        assertHit(RuleId.R20, facts(ops = sent, changes = listOf(replaced), specialAccessSince = null), "变化之后发的")
+        assertHit(RuleId.R20, facts(ops = sent, changes = listOf(replaced), specialAccessSince = NOW - 10 * DAY), "变化之后发的")
+        assertMiss(RuleId.R20, facts(ops = sent, changes = listOf(replaced), specialAccessSince = NOW - 2 * DAY), "发的时候还没开始观察它是不是默认电话应用")
+        assertMiss(RuleId.R20, facts(ops = sent, changes = listOf(replaced), specialAccessSince = null), "不知道从什么时候开始观察它是不是默认电话应用")
+    }
+
+    @Test
+    fun `R20 不误报 - 默认电话应用发短信，以及发的时候可能还是默认电话应用`() {
+        val sent = mapOf(OpCatalog.SEND_SMS to background(NOW - 3 * DAY))
+        assertHit(RuleId.R20, facts(ops = sent), "两种身份都不是")
+        assertMiss(RuleId.R20, facts(ops = sent, special = setOf(SpecialAccessType.DEFAULT_DIALER)), "现在是默认电话应用")
+        // 1 天前发现它不再是默认电话应用: 3 天前发的时候很可能还是。
+        val dialerReplaced = TimedChange(NOW - DAY, ChangeEvent.SpecialAccessChanged(PACKAGE, SpecialAccessType.DEFAULT_DIALER, false))
+        assertMiss(RuleId.R20, facts(ops = sent, changes = listOf(dialerReplaced)), "换掉默认电话应用之前发的")
+        assertHit(
+            RuleId.R20,
+            facts(ops = mapOf(OpCatalog.SEND_SMS to background(NOW - HOUR)), changes = listOf(dialerReplaced)),
+            "换掉默认电话应用之后发的",
+        )
+        // 两种身份都变过: 起点是较晚的那一次。
+        val smsReplaced = TimedChange(NOW - 5 * DAY, ChangeEvent.SpecialAccessChanged(PACKAGE, SpecialAccessType.DEFAULT_SMS, false))
+        assertMiss(RuleId.R20, facts(ops = sent, changes = listOf(smsReplaced, dialerReplaced)), "短信身份早就没了，电话身份是发了以后才没的")
+        assertMiss(RuleId.R20, facts(ops = sent, changes = listOf(dialerReplaced, smsReplaced)), "记录的顺序反过来")
+        assertHit(
+            RuleId.R20,
+            facts(ops = sent, changes = listOf(smsReplaced, dialerReplaced.copy(time = NOW - 4 * DAY))),
+            "两种身份都是发之前没的",
+        )
+        // 最近一条记录说它成为默认电话应用，现状却不是: 少了一条"被换掉"的记录，不下结论。
+        val dialerBecame = TimedChange(NOW - 5 * DAY, ChangeEvent.SpecialAccessChanged(PACKAGE, SpecialAccessType.DEFAULT_DIALER, true))
+        assertMiss(RuleId.R20, facts(ops = sent, changes = listOf(dialerBecame)), "电话身份的记录和现状对不上")
+        // 一种身份的记录对不上时，另一种身份的记录再清楚也不下结论。
+        assertMiss(
+            RuleId.R20,
+            facts(ops = sent, changes = listOf(dialerBecame, smsReplaced.copy(time = NOW - 4 * DAY))),
+            "电话身份对不上，短信身份的变化更晚",
+        )
     }
 
     @Test

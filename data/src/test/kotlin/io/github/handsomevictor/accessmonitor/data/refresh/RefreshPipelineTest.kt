@@ -619,6 +619,43 @@ class RefreshPipelineTest {
     }
 
     @Test
+    fun `R20 - 默认电话应用发短信不报；这次没读到谁是默认电话应用就不下结论`() {
+        fun sent(time: Long) {
+            appOps.result = Reading.Ok(mapOf(a to mapOf(OpCatalog.SEND_SMS to OpAccess(OpMode.ALLOWED, lastAccessBackground = time))))
+        }
+        install(app(a), app(b))
+        special.result = mapOf(SpecialAccessType.DEFAULT_SMS to Reading.Ok(setOf(b)), SpecialAccessType.DEFAULT_DIALER to Reading.Ok(setOf(a)))
+        appOps.result = Reading.Ok(emptyMap())
+        check(refresh().changes == 0)
+        val since = now
+
+        now += HOUR
+        sent(since + 30 * MINUTE)
+        refresh()
+        assertTrue("a 是默认电话应用: 不报", "R20" !in findingRules(a))
+
+        // 谁是默认电话应用有一次没读到: 不下结论。重新读到以后从那时起重新算。
+        now += HOUR
+        special.result = mapOf(
+            SpecialAccessType.DEFAULT_SMS to Reading.Ok(setOf(b)),
+            SpecialAccessType.DEFAULT_DIALER to Reading.Unavailable(Reading.Reason.FAILED),
+        )
+        refresh()
+        assertTrue("没读到谁是默认电话应用: 不下结论", "R20" !in findingRules(a))
+
+        // 重新读到，a 已经不是默认电话应用了。它在这之前发的短信不报，之后发的才报。
+        now += HOUR
+        special.result = mapOf(SpecialAccessType.DEFAULT_SMS to Reading.Ok(setOf(b)), SpecialAccessType.DEFAULT_DIALER to Reading.Ok(setOf(b)))
+        refresh()
+        val replaced = now
+        assertTrue("被换掉之前发的: 不报", "R20" !in findingRules(a))
+        now += HOUR
+        sent(replaced + 30 * MINUTE)
+        refresh()
+        assertTrue("被换掉之后发的: 报", "R20" in findingRules(a))
+    }
+
+    @Test
     fun `R20 - 先比对再算规则，刚被换掉的默认短信应用在换掉之前发的短信不报`() {
         install(app(a), app(b))
         special.result = mapOf(SpecialAccessType.DEFAULT_SMS to Reading.Ok(setOf(a)))

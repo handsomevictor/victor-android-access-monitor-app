@@ -19,6 +19,7 @@ import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.core.model.UsageDay
 import io.github.handsomevictor.accessmonitor.core.rules.AppFacts
 import io.github.handsomevictor.accessmonitor.core.rules.RuleEngine
+import io.github.handsomevictor.accessmonitor.core.rules.RuleThresholds
 import io.github.handsomevictor.accessmonitor.core.rules.TimedChange
 import io.github.handsomevictor.accessmonitor.core.rules.UsageFacts
 import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets
@@ -580,8 +581,11 @@ class RefreshPipeline(
             val knownSince = usageRows?.let { rows -> UsageCoverage.knownSince(rows.map { it.startTime }, now) }
             val appsPerUid = current.values.groupingBy { it.app.uid }.eachCount()
 
-            val smsKnown = specialReadings.getValue(SpecialAccessType.DEFAULT_SMS) is Reading.Ok
-            val smsSince = okSince(Sources.special(SpecialAccessType.DEFAULT_SMS))
+            // R20 要知道谁是默认短信应用、谁是默认电话应用: 两项这次都读到才算知道，起点取两项里较晚的。
+            val smsDefaults = RuleThresholds.SMS_SENDING_DEFAULTS
+            val smsKnown = smsDefaults.all { specialReadings.getValue(it) is Reading.Ok }
+            val smsSinces = smsDefaults.map { okSince(Sources.special(it)) }
+            val smsSince = if (null in smsSinces) null else smsSinces.filterNotNull().maxOrNull()
 
             val findings = ArrayList<Finding>()
             for ((name, app) in current) {
@@ -605,7 +609,7 @@ class RefreshPipeline(
                         )
                     },
                     specialAccessKnown = smsKnown,
-                    // 我们从什么时候起一直看着这个 App 是不是默认短信应用: 不早于连续读到的开头，也不早于第一次见到它。
+                    // 我们从什么时候起一直看着这个 App 是不是默认短信、电话应用: 不早于连续读到的开头，也不早于第一次见到它。
                     specialAccessSince = smsSince?.let { maxOf(it, firstSeen) },
                 )
                 findings += rules(facts)

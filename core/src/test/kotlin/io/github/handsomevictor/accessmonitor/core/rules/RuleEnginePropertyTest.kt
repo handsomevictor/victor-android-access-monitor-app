@@ -253,6 +253,17 @@ class RuleEnginePropertyTest {
     }
 
     @Test
+    fun `R20 不报默认短信应用和默认电话应用`() {
+        PropTest.forAll(facts) { input ->
+            for (type in RuleThresholds.SMS_SENDING_DEFAULTS) {
+                val holder = input.copy(state = input.state.copy(specialAccess = input.state.specialAccess + type))
+                val rules = engine.evaluate(holder).map { it.rule }
+                assertTrue(RuleId.R20 !in rules, "$type: $rules")
+            }
+        }
+    }
+
+    @Test
     fun `R19 命中时，每一次访问都确实晚于未授予的观察时间，并且之后没有打开过 App 的记录`() {
         PropTest.forAll(facts) { input ->
             val finding = engine.evaluate(input).firstOrNull { it.rule == RuleId.R19 } ?: return@forAll

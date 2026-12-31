@@ -43,13 +43,16 @@ data class AppFacts(
     /** 使用情况和流量。null: 没有"使用情况访问"的授权。 */
     val usage: UsageFacts? = null,
 
-    /** 这次有没有读到特殊权限和默认应用。没读到时，[state] 里的是上一次的值。 */
+    /**
+     * 这次有没有读到特殊权限和默认应用。没读到时，[state] 里的是上一次的值。
+     * R20 要的是 [RuleThresholds.SMS_SENDING_DEFAULTS] 里的每一项这次都读到了。
+     */
     val specialAccessKnown: Boolean = true,
 
     /**
      * 最近这一段"每次刷新都读到了这个 App 的特殊权限和默认应用"是从什么时候开始的。
      * 中间有一次没读到，就在下一次读到时重新记（和 [deniedSince] 同一个道理）。
-     * null: 不知道。R20 用它当"从这以后每次看它都不是默认短信应用"的起点。
+     * null: 不知道。R20 用它当"从这以后每次看它都不是默认短信应用、也不是默认电话应用"的起点。
      */
     val specialAccessSince: Long? = null,
 )
