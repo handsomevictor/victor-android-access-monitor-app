@@ -17,6 +17,7 @@ import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.model.RuleId
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.ui.TestTags
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureSamples
 import io.github.handsomevictor.accessmonitor.ui.charts.ChartInitial
 import io.github.handsomevictor.accessmonitor.ui.charts.ChartSamples
 import io.github.handsomevictor.accessmonitor.ui.charts.ChartSelection
@@ -334,6 +335,23 @@ class AppDetailScreenshotTest {
             usage = SectionUi.Loading,
         ),
     )
+
+    // ---------------------------------------------------------------- 连接记录（有抓包记录时）
+
+    private val connected = DetailSamples.state().copy(connections = CaptureSamples.connections())
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun connections_light_zh() = section("detail_connections_light_zh", dark = false, heading = "连接记录", state = connected)
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun connections_light_en_font200() = section("detail_connections_light_en_font200", dark = false, heading = "Connections", state = connected)
+
+    /** 点了"查看全部"以后。 */
+    @Test
+    fun connections_all_dark_en() =
+        section("detail_connections_all_dark_en", dark = true, heading = "Connections", state = connected, initial = DetailExpansion(connections = true))
 
     /** 没有列表的状态（没有记录）: 直接拍。 */
     private fun capture0(name: String, dark: Boolean, state: AppDetailUiState) {

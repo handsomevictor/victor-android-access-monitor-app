@@ -4,6 +4,12 @@ import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.handsomevictor.accessmonitor.core.capture.AppConnections
+import io.github.handsomevictor.accessmonitor.core.net.CaptureScope
+import io.github.handsomevictor.accessmonitor.core.net.FlowProtocol
+import io.github.handsomevictor.accessmonitor.core.net.HostSource
+import io.github.handsomevictor.accessmonitor.core.net.IpAddress
+import io.github.handsomevictor.accessmonitor.core.net.MergedFlow
 import io.github.handsomevictor.accessmonitor.core.catalog.OpCatalog
 import io.github.handsomevictor.accessmonitor.core.model.AppComponents
 import io.github.handsomevictor.accessmonitor.core.model.AppRecord
@@ -29,6 +35,7 @@ import io.github.handsomevictor.accessmonitor.data.gateway.FakeSpecialAccessGate
 import io.github.handsomevictor.accessmonitor.data.gateway.FakeUsageGateway
 import io.github.handsomevictor.accessmonitor.data.refresh.RefreshPipeline
 import io.github.handsomevictor.accessmonitor.data.refresh.RefreshTrigger
+import io.github.handsomevictor.accessmonitor.data.repo.CaptureRepository
 import io.github.handsomevictor.accessmonitor.data.repo.MonitorRepository
 import io.github.handsomevictor.accessmonitor.stopAndWait
 import kotlinx.coroutines.CoroutineScope
@@ -62,6 +69,7 @@ class AppDetailViewModelTest {
     private val scope = CoroutineScope(Dispatchers.IO + Job())
     private lateinit var db: InMemoryDatabase
     private lateinit var repository: MonitorRepository
+    private lateinit var captures: CaptureRepository
     private lateinit var viewModel: AppDetailViewModel
 
     private val chat = "com.example.chat"
@@ -85,7 +93,8 @@ class AppDetailViewModelTest {
         }
         val pipeline = RefreshPipeline(db.database, packages, special, appOps, FakeNetStatsGateway(), FakeUsageGateway(), rules = rules, clock = { now })
         repository = MonitorRepository(db.database, pipeline, components, clock = { now })
-        viewModel = AppDetailViewModel(repository, started = SharingStarted.Eagerly)
+        captures = CaptureRepository(db.database, clock = { now })
+        viewModel = AppDetailViewModel(repository, captures, started = SharingStarted.Eagerly)
         scope.launch(Dispatchers.Main) { viewModel.state.collect { } }
     }
 
@@ -239,7 +248,7 @@ class AppDetailViewModelTest {
         seed()
         // 没人订阅就立刻停: 模拟"离开超过 5 秒"。
         // 用局部变量，不换掉 viewModel 字段: 准备阶段挂的那个订阅者是到这里才真正开始订阅的，换了字段它会订到新的上面，订阅数就永远不归零。
-        val model = AppDetailViewModel(repository, started = SharingStarted.WhileSubscribed(0))
+        val model = AppDetailViewModel(repository, captures, started = SharingStarted.WhileSubscribed(0))
         val first = scope.launch(Dispatchers.Main) { model.state.collect { } }
         model.show(chat)
         val deadline = System.currentTimeMillis() + 10_000
@@ -316,5 +325,43 @@ class AppDetailViewModelTest {
         val state = await("地图的组件") { it.packageName == maps && it.components is ComponentsUi.Loaded }
         assertEquals(ComponentsUi.Loaded(AppComponents(listOf("com.example.maps.TileService"), emptyList())), state.components)
         assertEquals(listOf(chat, maps), components.asked)
+    }
+
+    // ---------------------------------------------------------------- 连接记录
+
+    @Test
+    fun `连接记录 - 没抓到过这个应用时是空的；抓到过以后合并去重，最近连过的在前，记着是哪一次`() {
+        seed()
+        viewModel.show(chat)
+        assertEquals(AppConnections.NONE, loaded(chat).connections)
+
+        fun row(packageName: String, host: String, address: String, at: Long) = MergedFlow(
+            10_002, packageName, FlowProtocol.TCP, IpAddress.parse(address)!!, 443, host, HostSource.SNI,
+            bytesUp = 10, bytesDown = 100, firstSeen = at, lastSeen = at, count = 1,
+        )
+        val (first, second) = runBlocking {
+            val first = captures.start(CaptureScope.All)
+            check(captures.recordRows(first, listOf(row(chat, "example.com", "192.0.2.10", now), row(chat, "www.example.org", "192.0.2.20", now + 1), row(maps, "tiles.example.com", "192.0.2.40", now))))
+            check(captures.end(first))
+            val second = captures.start(CaptureScope.All)
+            check(captures.recordRows(second, listOf(row(chat, "example.com", "192.0.2.11", now + 5))))
+            first to second
+        }
+        val state = await("聊天的连接记录") { it.packageName == chat && it.connections.lines.size == 2 && it.connections.sessions == 2 }
+        assertEquals(listOf("example.com", "www.example.org"), state.connections.lines.map { it.name })
+        val line = state.connections.lines.first()
+        assertEquals(2, line.sessions)
+        assertEquals(second, line.lastSessionId)
+        assertEquals(20L, line.traffic.bytesUp)
+        assertEquals(first, state.connections.lines.last().lastSessionId)
+
+        // 换去看地图: 是地图自己的，没有聊天的。
+        viewModel.show(maps)
+        val other = await("地图的连接记录") { it.packageName == maps && it.connections.lines.isNotEmpty() }
+        assertEquals(listOf("tiles.example.com"), other.connections.lines.map { it.name })
+
+        // 删掉一次抓包，那一次的记录就没有了。
+        runBlocking { check(captures.delete(first)) }
+        val _ = await("地图的连接记录没有了") { it.packageName == maps && it.connections == AppConnections.NONE }
     }
 }

@@ -1,0 +1,140 @@
+package io.github.handsomevictor.accessmonitor.ui.capture
+
+import io.github.handsomevictor.accessmonitor.core.capture.AppConnections
+import io.github.handsomevictor.accessmonitor.core.capture.CaptureViews
+import io.github.handsomevictor.accessmonitor.core.net.CaptureFlow
+import io.github.handsomevictor.accessmonitor.core.net.CaptureScope
+import io.github.handsomevictor.accessmonitor.core.net.CaptureSession
+import io.github.handsomevictor.accessmonitor.core.net.FlowProtocol
+import io.github.handsomevictor.accessmonitor.core.net.HostSource
+import io.github.handsomevictor.accessmonitor.core.net.IpAddress
+import io.github.handsomevictor.accessmonitor.core.net.MergedFlow
+
+/**
+ * 抓包页、抓包结果页、详情页"连接记录"的测试和截图共用的样例。
+ *
+ * 全是编的: 包名用 `com.example.*`，域名用保留给示例的，地址用保留给文档的网段。
+ * 页面的状态是用和 ViewModel 一样的整理函数从这些记录算出来的，不是手写的。
+ */
+internal object CaptureSamples {
+    const val MINUTE: Long = 60_000L
+    const val HOUR: Long = 60 * MINUTE
+    const val DAY: Long = 24 * HOUR
+
+    /** 2026 年 6 月 15 日（星期一）12:00，UTC。 */
+    const val NOW: Long = 1_781_524_800_000L
+    const val TODAY: Long = NOW / DAY
+
+    const val CHAT: String = "com.example.chat"
+    const val MAPS: String = "com.example.maps"
+
+    /** 应用列表里没有它（比如已经卸载）: 查不到名称，页面上写包名。 */
+    const val OLD: String = "com.example.old"
+
+    /** 今天 10:00 开始，抓了 30 分钟，全部应用。 */
+    const val RECENT: Long = 3
+
+    /** 昨天 09:00 开始，只抓了两个应用，没有正常结束。 */
+    const val UNFINISHED: Long = 2
+
+    /** 6 月 6 日的一次，一条连接都没有记到。 */
+    const val EMPTY: Long = 1
+
+    private const val RECENT_START = NOW - 2 * HOUR
+    private const val UNFINISHED_START = NOW - DAY - 3 * HOUR
+
+    val sessions: List<CaptureSession> = listOf(
+        CaptureSession(RECENT, RECENT_START, RECENT_START + 30 * MINUTE, CaptureScope.All),
+        CaptureSession(UNFINISHED, UNFINISHED_START, null, CaptureScope.Selected(setOf(CHAT, MAPS))),
+        CaptureSession(EMPTY, NOW - 9 * DAY, NOW - 9 * DAY + 5 * MINUTE, CaptureScope.All),
+    )
+
+    /** 应用列表里查得到的名称和版本。 */
+    private val names: Map<String, Pair<String, Long>> = mapOf(CHAT to ("Example Chat" to 201L), MAPS to ("Example Maps" to 420L))
+
+    private var nextId = 0L
+
+    private fun flow(
+        session: Long,
+        packageName: String?,
+        host: String?,
+        address: String,
+        up: Long,
+        down: Long,
+        first: Long,
+        last: Long = first,
+        count: Long = 1,
+        port: Int = 443,
+        protocol: FlowProtocol = FlowProtocol.TCP,
+        source: HostSource = if (host == null) HostSource.NONE else HostSource.SNI,
+    ): CaptureFlow {
+        val start = if (session == RECENT) RECENT_START else UNFINISHED_START
+        val uid = when (packageName) {
+            CHAT -> 10_002
+            MAPS -> 10_001
+            OLD -> 10_050
+            else -> 1_051
+        }
+        return CaptureFlow(
+            id = ++nextId,
+            sessionId = session,
+            flow = MergedFlow(
+                uid, packageName, protocol, IpAddress.parse(address)!!, port, host, source,
+                bytesUp = up, bytesDown = down, firstSeen = start + first * MINUTE, lastSeen = start + last * MINUTE, count = count,
+            ),
+        )
+    }
+
+    val flows: List<CaptureFlow> = listOf(
+        // 今天的这一次: 聊天连了三个域名（其中一个有三个地址和端口）和两个不知道域名的地址。
+        flow(RECENT, CHAT, "example.com", "192.0.2.10", up = 120_000, down = 2_400_000, first = 1, last = 25, count = 14),
+        flow(RECENT, CHAT, "example.com", "192.0.2.11", up = 40_000, down = 800_000, first = 2, last = 20, count = 5),
+        flow(RECENT, CHAT, "example.com", "192.0.2.10", up = 2_000, down = 30_000, first = 3, port = 80, source = HostSource.HTTP_HOST),
+        flow(RECENT, CHAT, "api.example.net", "2001:db8::10", up = 300_000, down = 150_000, first = 1, last = 29, count = 3, protocol = FlowProtocol.UDP, source = HostSource.DNS),
+        flow(RECENT, CHAT, "cdn.example.org", "203.0.113.20", up = 10_000, down = 5_000_000, first = 5, last = 6, count = 2),
+        flow(RECENT, CHAT, null, "198.51.100.7", up = 8_000, down = 12_000, first = 0, last = 29, count = 6, port = 853),
+        flow(RECENT, CHAT, null, "198.51.100.8", up = 1_000, down = 1_000, first = 10),
+        // 地图: 流量最多，排在最前。
+        flow(RECENT, MAPS, "tiles.example.com", "192.0.2.40", up = 50_000, down = 9_000_000, first = 4, last = 12, count = 8),
+        flow(RECENT, MAPS, "www.example.org", "192.0.2.41", up = 3_000, down = 40_000, first = 4, port = 80, source = HostSource.HTTP_HOST),
+        // 应用列表里没有的应用。
+        flow(RECENT, OLD, "legacy.example.net", "203.0.113.9", up = 500, down = 700, first = 7),
+        // 认不出是哪个应用的。
+        flow(RECENT, null, null, "203.0.113.53", up = 2_000, down = 3_000, first = 0, last = 28, count = 20, port = 53, protocol = FlowProtocol.UDP),
+        flow(RECENT, null, "time.example.net", "203.0.113.60", up = 100, down = 100, first = 9, port = 123, protocol = FlowProtocol.UDP, source = HostSource.DNS),
+        // 昨天的那一次。
+        flow(UNFINISHED, CHAT, "example.com", "192.0.2.10", up = 10_000, down = 200_000, first = 1, last = 40, count = 4),
+        flow(UNFINISHED, CHAT, "login.example.org", "192.0.2.77", up = 900, down = 1_500, first = 2),
+        flow(UNFINISHED, CHAT, null, "198.51.100.7", up = 100, down = 100, first = 3, port = 853),
+    )
+
+    /** 抓包页: 三次抓包。 */
+    fun history(sessions: List<CaptureSession> = this.sessions): CaptureUiState =
+        CaptureUiState(loading = false, today = TODAY, sessions = CaptureViews.sessionLines(sessions, flows))
+
+    /** 一次抓包的结果。 */
+    fun session(id: Long = RECENT, flows: List<CaptureFlow> = this.flows): SessionUiState {
+        val result = CaptureViews.result(sessions.single { it.id == id }, flows)
+        return SessionUiState(
+            sessionId = id,
+            loading = false,
+            today = TODAY,
+            session = result.session,
+            apps = result.apps.map { group ->
+                val known = names[group.packageName]
+                SessionAppUi(name = group.packageName?.let { known?.first ?: it }, versionCode = known?.second ?: 0, group = group)
+            },
+        )
+    }
+
+    /** 一个应用在所有抓包里的连接记录。聊天有 6 条，比先列出来的多 1 条。 */
+    fun connections(packageName: String = CHAT): AppConnections = CaptureViews.connectionsOf(packageName, flows, sessions)
+
+    /** 一个应用连了 [hosts] 个域名的记录，每个域名一条。 */
+    fun manyFlows(hosts: Int): List<CaptureFlow> = (1..hosts).map { index ->
+        flow(RECENT, CHAT, "h$index.example.com", "192.0.2.${index % 250 + 1}", up = 1_000L * index, down = 2_000L * index, first = index % 30L)
+    }
+
+    /** 一个应用连了很多域名的一次抓包。 */
+    fun manyHosts(hosts: Int): SessionUiState = session(flows = manyFlows(hosts))
+}

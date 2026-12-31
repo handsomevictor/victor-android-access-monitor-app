@@ -55,6 +55,13 @@ class CaptureRepository(
     fun flowsOf(packageName: String): Flow<List<CaptureFlow>> =
         dao.observeFlowsOfPackage(packageName).map { rows -> rows.mapNotNull(CaptureRows::captureFlow) }.flowOn(dispatcher)
 
+    /**
+     * 全部会话的连接记录，混在一起（每一条带着它是哪一次会话的）。读不懂的行跳过。
+     * 会话列表要给每一次会话算概况（几个应用、几个域名、多少流量）时用: 一次查出来，不用每个会话各查一次。
+     */
+    val allFlows: Flow<List<CaptureFlow>> =
+        dao.observeAllFlows().map { rows -> rows.mapNotNull(CaptureRows::captureFlow) }.flowOn(dispatcher)
+
     /** 一次会话按 App 的汇总: 每个 App 几行记录、几条连接、多少字节、几个不同的域名。流量多的在前。 */
     fun summary(sessionId: Long): Flow<List<CaptureAppSummary>> =
         dao.observeFlowsOf(sessionId).map { rows -> CaptureSummary.byApp(rows.mapNotNull(CaptureRows::flow)) }.flowOn(dispatcher)

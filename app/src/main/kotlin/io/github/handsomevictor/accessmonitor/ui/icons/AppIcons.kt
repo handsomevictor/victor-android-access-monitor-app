@@ -138,6 +138,19 @@ object AppIcons {
         }
     }
 
+    /** 垃圾桶: 删除。 */
+    val Delete: ImageVector by lazy {
+        icon("Delete") {
+            line {
+                moveTo(4.5f, 7f); lineTo(19.5f, 7f)
+                moveTo(9.5f, 7f); lineTo(9.5f, 4.5f); lineTo(14.5f, 4.5f); lineTo(14.5f, 7f)
+                moveTo(6.5f, 7f); lineTo(7.5f, 19.5f); lineTo(16.5f, 19.5f); lineTo(17.5f, 7f)
+                moveTo(10.5f, 10.5f); lineTo(10.5f, 16f)
+                moveTo(13.5f, 10.5f); lineTo(13.5f, 16f)
+            }
+        }
+    }
+
     val Sort: ImageVector by lazy {
         icon("Sort") {
             line { moveTo(4f, 7f); lineTo(20f, 7f); moveTo(4f, 12f); lineTo(15f, 12f); moveTo(4f, 17f); lineTo(10f, 17f) }

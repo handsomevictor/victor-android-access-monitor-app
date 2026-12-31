@@ -1,0 +1,459 @@
+package io.github.handsomevictor.accessmonitor.ui.capture
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import io.github.handsomevictor.accessmonitor.R
+import io.github.handsomevictor.accessmonitor.core.capture.ConnectionLine
+import io.github.handsomevictor.accessmonitor.core.capture.Endpoint
+import io.github.handsomevictor.accessmonitor.core.capture.SessionLine
+import io.github.handsomevictor.accessmonitor.ui.TestTags
+import io.github.handsomevictor.accessmonitor.ui.components.EmptyState
+import io.github.handsomevictor.accessmonitor.ui.components.GroupBox
+import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
+import io.github.handsomevictor.accessmonitor.ui.components.ListRow
+import io.github.handsomevictor.accessmonitor.ui.components.PageScaffold
+import io.github.handsomevictor.accessmonitor.ui.components.RowIconSize
+import io.github.handsomevictor.accessmonitor.ui.components.SectionTitle
+import io.github.handsomevictor.accessmonitor.ui.components.SkeletonList
+import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
+import io.github.handsomevictor.accessmonitor.ui.icons.AppIconImage
+import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
+import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
+import io.github.handsomevictor.accessmonitor.ui.theme.tabularNumbers
+
+/** 抓包结果页上用户能做的事。 */
+@Stable
+class SessionActions(
+    val onBack: () -> Unit = {},
+
+    /** 去一个应用的详情页。参数是包名。 */
+    val onOpenApp: (String) -> Unit = {},
+
+    /** 用户在确认框里点了"删除": 删掉这一次抓包的记录。 */
+    val onDelete: () -> Unit = {},
+)
+
+/**
+ * 页面刚打开时哪些地方是展开的。平时都收着；截图测试用它直接拍展开的样子。
+ *
+ * @param apps 展开的应用（包名）。"认不出是哪个应用"的那一组用 [UNKNOWN_APP]。
+ * @param lines 展开的域名或地址，写法见 [lineKey]。
+ * @param deleting 删除的确认框开着。
+ */
+@Immutable
+data class SessionExpansion(
+    val apps: Set<String> = emptySet(),
+    val lines: Set<String> = emptySet(),
+    val deleting: Boolean = false,
+) {
+    companion object {
+        /** "认不出是哪个应用"那一组的名字。包名不会是空的，所以不会和真的应用撞上。 */
+        const val UNKNOWN_APP: String = ""
+
+        /** 一个应用下面的一个域名（[addressOnly] 时是一个地址）的名字。 */
+        fun lineKey(packageName: String?, name: String, addressOnly: Boolean = false): String =
+            "${packageName ?: UNKNOWN_APP}|${if (addressOnly) "a" else "h"}|$name"
+    }
+}
+
+/**
+ * 一次抓包的结果: 顶上是概况（什么时候、多久、抓了哪些应用、多少流量），下面按应用分组，流量多的在前。
+ *
+ * - 点一个应用展开它连过的域名；点一个域名展开它具体连了哪些地址和端口。不知道域名的连接单独列在一起，写明为什么。
+ * - 列表可能有几百行: 每个应用、每个域名、每个地址各是列表里的一项，只画屏幕上看得到的。
+ * - 只显示和删除这一次的记录，别的什么都不改。
+ *
+ * @param initial 刚打开时哪些地方是展开的。只给截图测试用。
+ */
+@Composable
+fun SessionScreen(state: SessionUiState, actions: SessionActions, initial: SessionExpansion = SessionExpansion()) {
+    val session = state.session
+    var deleting by rememberSaveable { mutableStateOf(initial.deleting) }
+    PageScaffold(
+        title = stringResource(R.string.session_title),
+        onBack = actions.onBack,
+        actions = {
+            // 没有这一次的记录时没有可删的。
+            if (session != null) {
+                IconButton(onClick = { deleting = true }, modifier = Modifier.testTag(TestTags.SESSION_DELETE)) {
+                    Icon(AppIcons.Delete, contentDescription = stringResource(R.string.session_delete))
+                }
+            }
+        },
+        pinned = true,
+    ) { padding ->
+        when {
+            state.loading -> SkeletonList(modifier = Modifier.padding(padding))
+            session == null -> EmptyState(text = stringResource(R.string.session_missing), modifier = Modifier.padding(padding))
+            else -> SessionList(state = state, session = session, actions = actions, initial = initial, padding = padding)
+        }
+    }
+    if (deleting && session != null) {
+        val resources = LocalResources.current
+        val text = remember(resources) { CaptureText(resources) }
+        DeleteDialog(
+            what = remember(session, state.today, text) { text.deleteDeleted(session, state.today) },
+            onConfirm = {
+                deleting = false
+                actions.onDelete()
+            },
+            onDismiss = { deleting = false },
+        )
+    }
+}
+
+/** 一组"现在展开着的东西"的名字，转屏和进程被回收以后还在。 */
+@Composable
+private fun rememberOpenKeys(initial: Set<String>): MutableState<Set<String>> =
+    rememberSaveable(saver = listSaver({ it.value.toList() }, { mutableStateOf(it.toSet()) })) { mutableStateOf(initial) }
+
+private fun MutableState<Set<String>>.toggle(key: String) {
+    value = if (key in value) value - key else value + key
+}
+
+@Composable
+private fun SessionList(state: SessionUiState, session: SessionLine, actions: SessionActions, initial: SessionExpansion, padding: PaddingValues) {
+    val resources = LocalResources.current
+    val text = remember(resources) { CaptureText(resources) }
+    val openApps = rememberOpenKeys(initial.apps)
+    val openLines = rememberOpenKeys(initial.lines)
+    LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.SESSION_LIST), contentPadding = padding) {
+        item(key = "overview", contentType = "overview") { Overview(session = session, today = state.today, text = text) }
+
+        // 一条连接都没有记到时，概况里已经写明了，下面不再放"按应用看"。
+        if (state.apps.isNotEmpty()) {
+            item(key = "h-apps", contentType = "heading") { SectionTitle(stringResource(R.string.session_apps_title)) }
+            for (app in state.apps) {
+                val appKey = app.packageName ?: SessionExpansion.UNKNOWN_APP
+                val open = appKey in openApps.value
+                item(key = "app:$appKey", contentType = "app") {
+                    AppRow(app = app, open = open, text = text, onToggle = { openApps.toggle(appKey) })
+                }
+                if (open) {
+                    appPieces(
+                        pieces = pieces(app, openLines.value),
+                        today = state.today,
+                        text = text,
+                        onToggleLine = { key -> openLines.toggle(key) },
+                        onOpenApp = actions.onOpenApp,
+                    )
+                }
+            }
+        }
+
+        item(key = "h-limits", contentType = "heading") { SectionTitle(stringResource(R.string.session_limits_title)) }
+        item(key = "limits", contentType = "limits") {
+            Column {
+                Note(stringResource(R.string.session_limits_sees))
+                Note(stringResource(R.string.session_limits_content))
+                Note(stringResource(R.string.session_limits_dns))
+                Note(stringResource(R.string.session_limits_bypass))
+            }
+        }
+        item(key = "bottom", contentType = "space") { Spacer(Modifier.size(Spacing.xl)) }
+    }
+}
+
+/** 一个应用展开以后，它下面从上到下的每一块。 */
+private sealed interface Piece {
+    /** 在列表里的固定名字。 */
+    val key: String
+
+    /** "查看这个应用的详情"。 */
+    data class OpenApp(val packageName: String) : Piece {
+        override val key: String get() = "open:$packageName"
+    }
+
+    /** "认不出是哪个应用"那一组的说明。 */
+    data object UnknownNote : Piece {
+        override val key: String get() = "unknown-note"
+    }
+
+    /** "只有地址，不知道域名"的小标题和说明。[owner] 是这一块属于哪个应用。 */
+    data class AddressesNote(val owner: String) : Piece {
+        override val key: String get() = "addresses-note:$owner"
+    }
+
+    /** 一个域名，或者一个不知道域名的地址。[id] 见 [SessionExpansion.lineKey]。 */
+    data class Line(val id: String, val line: ConnectionLine, val open: Boolean) : Piece {
+        override val key: String get() = "line:$id"
+    }
+
+    /** 展开一个域名以后，它连过的一个具体地址。 */
+    data class Target(val lineId: String, val endpoint: Endpoint) : Piece {
+        override val key: String get() = "target:$lineId|${endpoint.address}|${endpoint.port}|${endpoint.protocol}"
+    }
+}
+
+/** 把一个应用的内容排成从上到下的一块一块。[openLines] 是现在展开着的域名和地址。 */
+private fun pieces(app: SessionAppUi, openLines: Set<String>): List<Piece> {
+    val packageName = app.packageName
+    val pieces = ArrayList<Piece>()
+    // 去详情页的入口放在最前面: 一个应用可能连了上百个域名，放在最后要滑很久才够得着。
+    pieces += if (packageName != null) Piece.OpenApp(packageName) else Piece.UnknownNote
+    fun add(lines: List<ConnectionLine>, addressOnly: Boolean) {
+        for (line in lines) {
+            val id = SessionExpansion.lineKey(packageName, line.name, addressOnly)
+            val open = id in openLines
+            pieces += Piece.Line(id, line, open)
+            if (open) line.endpoints.mapTo(pieces) { Piece.Target(id, it) }
+        }
+    }
+    add(app.group.hosts, addressOnly = false)
+    if (app.group.addresses.isNotEmpty()) {
+        pieces += Piece.AddressesNote(packageName ?: SessionExpansion.UNKNOWN_APP)
+        add(app.group.addresses, addressOnly = true)
+    }
+    return pieces
+}
+
+private fun LazyListScope.appPieces(
+    pieces: List<Piece>,
+    today: Long,
+    text: CaptureText,
+    onToggleLine: (String) -> Unit,
+    onOpenApp: (String) -> Unit,
+) {
+    itemsIndexed(pieces, key = { _, piece -> piece.key }, contentType = { _, piece -> piece::class }) { index, piece ->
+        // 上面紧挨着的是这个应用自己的那一行，所以这里没有"第一块"。
+        val position = if (index == pieces.lastIndex) GroupPosition.LAST else GroupPosition.MIDDLE
+        when (piece) {
+            is Piece.OpenApp -> ListRow(
+                title = stringResource(R.string.session_open_app),
+                position = position,
+                trailing = { Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                onClick = { onOpenApp(piece.packageName) },
+            )
+            Piece.UnknownNote -> GroupBox(position = position) {
+                Text(
+                    stringResource(R.string.session_unknown_note),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
+                )
+            }
+            is Piece.AddressesNote -> GroupBox(position = position) {
+                Column(
+                    modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                ) {
+                    Text(
+                        stringResource(R.string.session_addresses_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        stringResource(R.string.session_addresses_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            is Piece.Line -> LineRow(piece = piece, position = position, today = today, text = text, onToggle = onToggleLine)
+            is Piece.Target -> TargetRow(endpoint = piece.endpoint, position = position, today = today, text = text)
+        }
+    }
+}
+
+/** 顶上的概况: 一项一项地写，每一项上面是它叫什么，下面是内容。读屏时每一项读成一句。 */
+@Composable
+private fun Overview(session: SessionLine, today: Long, text: CaptureText) {
+    GroupBox(position = GroupPosition.ONLY, modifier = Modifier.testTag(TestTags.SESSION_OVERVIEW)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+        ) {
+            Fact(stringResource(R.string.session_label_started), remember(session.startedAt, today, text) { text.started(session, today) })
+            Fact(
+                stringResource(R.string.session_label_duration),
+                // 没有结束时间: 不知道持续了多久。不写成"正在进行"。
+                remember(session, text) { text.duration(session) } ?: stringResource(R.string.session_duration_unknown),
+            )
+            Fact(stringResource(R.string.session_label_scope), remember(session, text) { text.scope(session) })
+            if (session.empty) {
+                // 没有记到连接: 流量那一项只会是三个零，不放；这一项写成完整的一句。
+                Fact(stringResource(R.string.session_label_found), stringResource(R.string.session_empty))
+            } else {
+                Fact(stringResource(R.string.session_label_traffic), remember(session, text) { text.trafficValue(session.traffic) })
+                Fact(stringResource(R.string.session_label_found), remember(session, text) { text.found(session) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun Fact(label: String, value: String) {
+    Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyLarge.tabularNumbers())
+    }
+}
+
+/** 一个应用: 图标、名称、连了几个域名和多少流量。点一下展开或收起。每个应用自己是一张卡片。 */
+@Composable
+private fun AppRow(app: SessionAppUi, open: Boolean, text: CaptureText, onToggle: () -> Unit) {
+    val state = stringResource(if (open) R.string.detail_state_expanded else R.string.detail_state_collapsed)
+    val packageName = app.packageName
+    ListRow(
+        title = app.name ?: stringResource(R.string.capture_unknown_app),
+        position = if (open) GroupPosition.FIRST else GroupPosition.ONLY,
+        modifier = Modifier.padding(top = Spacing.s).testTag(TestTags.SESSION_APP).semantics { stateDescription = state },
+        summary = remember(app.group, text) { text.groupSummary(app.group) },
+        leading = {
+            if (packageName != null) AppIconImage(packageName, app.versionCode, Modifier.size(RowIconSize)) else UnknownAppIcon()
+        },
+        trailing = { ExpandIcon(open) },
+        onClick = onToggle,
+    )
+}
+
+/** "认不出是哪个应用"那一组放图标的位置: 一个中性色的方块，和别的应用的图标对齐。只是装饰。 */
+@Composable
+private fun UnknownAppIcon() {
+    Box(
+        modifier = Modifier.size(RowIconSize).background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.small),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(AppIcons.Apps, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * 一个域名（或一个不知道域名的地址）: 几次连接、收发多少、从什么时候到什么时候、域名是怎么知道的。
+ * 点一下展开它具体连了哪些地址和端口。
+ */
+@Composable
+private fun LineRow(piece: Piece.Line, position: GroupPosition, today: Long, text: CaptureText, onToggle: (String) -> Unit) {
+    val state = stringResource(if (piece.open) R.string.detail_state_expanded else R.string.detail_state_collapsed)
+    val line = piece.line
+    val summary = remember(line, today, text) { text.lineSummary(line, today) }
+    ListRow(
+        title = remember(line.name) { CaptureText.breakable(line.name) },
+        position = position,
+        modifier = Modifier.testTag(TestTags.SESSION_LINE).semantics {
+            stateDescription = state
+            // 显示的名字里加了看不见的断行位置，读屏念原来的名字。
+            contentDescription = "${line.name}\n$summary"
+        },
+        summary = summary,
+        trailing = { ExpandIcon(piece.open) },
+        onClick = { onToggle(piece.id) },
+    )
+}
+
+/** 一个具体的地址: 地址、端口、协议，下面是几次连接、收发多少、什么时候。比上面的域名往里缩一格。 */
+@Composable
+private fun TargetRow(endpoint: Endpoint, position: GroupPosition, today: Long, text: CaptureText) {
+    val title = remember(endpoint, text) { text.endpointTitle(endpoint) }
+    val summary = remember(endpoint, today, text) { text.endpointSummary(endpoint, today) }
+    GroupBox(position = position) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(TestTags.SESSION_ENDPOINT)
+                // 读成一句；显示的地址里加了看不见的断行位置，读屏念原来的。
+                .semantics(mergeDescendants = true) { contentDescription = "$title\n$summary" }
+                .padding(start = Spacing.xxl, top = Spacing.s, end = Spacing.l, bottom = Spacing.s),
+        ) {
+            Text(remember(title) { CaptureText.breakable(title) }, style = MaterialTheme.typography.bodyMedium.tabularNumbers())
+            Text(summary, style = MaterialTheme.typography.bodySmall.tabularNumbers(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** 能展开的行右边的小箭头。只是装饰: 展开还是收起由这一行自己读出来。 */
+@Composable
+private fun ExpandIcon(open: Boolean) {
+    Icon(
+        AppIcons.ExpandMore,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.rotate(if (open) 180f else 0f),
+    )
+}
+
+/** 页面上直接写的一段说明，和分区标题的字对齐。 */
+@Composable
+private fun Note(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.pageWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs),
+    )
+}
+
+/**
+ * 删除之前的确认: 写明删的是哪一次、删了找不回来、不动什么。
+ *
+ * 确认按钮用错误色。用键盘或遥控器操作时，焦点一开始在"取消"上: 连按确认键不会把记录删掉。
+ */
+@Composable
+private fun DeleteDialog(what: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val cancelFocus = remember { FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onConfirm, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                Text(stringResource(R.string.session_delete_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.focusRequester(cancelFocus)) { Text(stringResource(R.string.action_cancel)) }
+        },
+        title = { Text(stringResource(R.string.session_delete_title)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Text(what)
+                Text(stringResource(R.string.session_delete_kept))
+            }
+        },
+    )
+    // 触摸操作时系统不给按钮焦点，这一句什么都不改。
+    LaunchedEffect(cancelFocus) { val _ = cancelFocus.requestFocus() }
+}

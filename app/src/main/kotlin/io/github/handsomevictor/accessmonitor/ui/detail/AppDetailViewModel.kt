@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.handsomevictor.accessmonitor.core.capture.AppConnections
+import io.github.handsomevictor.accessmonitor.core.capture.CaptureViews
 import io.github.handsomevictor.accessmonitor.core.chart.BarCharts
 import io.github.handsomevictor.accessmonitor.core.chart.ChartRange
 import io.github.handsomevictor.accessmonitor.core.chart.TimeWindow
@@ -22,6 +24,7 @@ import io.github.handsomevictor.accessmonitor.core.model.RuleId
 import io.github.handsomevictor.accessmonitor.core.model.Severity
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.data.refresh.Sources
+import io.github.handsomevictor.accessmonitor.data.repo.CaptureRepository
 import io.github.handsomevictor.accessmonitor.data.repo.MonitorRepository
 import io.github.handsomevictor.accessmonitor.data.repo.SourceStatus
 import io.github.handsomevictor.accessmonitor.data.repo.StoredFinding
@@ -125,6 +128,9 @@ data class AppDetailUiState(
     /** 使用时长看多长时间，和它的内容。 */
     val usageRange: ChartRange = AppDetailViewModel.DAILY_RANGE,
     val usage: SectionUi<UsageUi> = SectionUi.Loading,
+
+    /** 连接记录: 这个应用在以前的抓包里连过的域名和地址。没有抓到过它时是空的。 */
+    val connections: AppConnections = AppConnections.NONE,
 )
 
 /**
@@ -141,6 +147,7 @@ data class AppDetailUiState(
 @Stable
 class AppDetailViewModel(
     private val repository: MonitorRepository,
+    private val captures: CaptureRepository,
     compute: CoroutineDispatcher = Dispatchers.Default,
     started: SharingStarted = SharingStarted.WhileSubscribed(STOP_AFTER_MS),
     private val clock: () -> Long = System::currentTimeMillis,
@@ -166,8 +173,9 @@ class AppDetailViewModel(
         if (name == null) {
             flowOf(AppDetailUiState())
         } else {
-            combine(basics(name), charts(name)) { basics, charts ->
+            combine(basics(name), charts(name), connections(name)) { basics, charts, connections ->
                 basics.copy(
+                    connections = connections,
                     timelineRange = charts.timelineRange,
                     timeline = charts.timeline,
                     trafficRange = charts.trafficRange,
@@ -228,6 +236,11 @@ class AppDetailViewModel(
                 repository.apps.map { apps -> apps.firstOrNull { it.app.packageName == installer }?.app?.label?.takeIf(String::isNotBlank) }
             }
         }.distinctUntilChanged()
+
+    /** 连接记录: 这个应用在所有抓包里连过的地方，合并去重。整理是纯计算，和别的一样在 compute 上做。 */
+    private fun connections(name: String): Flow<AppConnections> =
+        combine(captures.flowsOf(name), captures.sessions) { flows, sessions -> CaptureViews.connectionsOf(name, flows, sessions) }
+            .distinctUntilChanged()
 
     private data class Charts(
         val timelineRange: ChartRange,
@@ -418,8 +431,8 @@ class AppDetailViewModel(
         private val FINDING_ORDER: Comparator<StoredFinding> =
             compareBy<StoredFinding> { it.trusted }.thenByDescending { it.finding.severity }.thenBy { it.finding.rule }
 
-        fun factory(repository: MonitorRepository): ViewModelProvider.Factory = viewModelFactory {
-            initializer { AppDetailViewModel(repository) }
+        fun factory(repository: MonitorRepository, captures: CaptureRepository): ViewModelProvider.Factory = viewModelFactory {
+            initializer { AppDetailViewModel(repository, captures) }
         }
     }
 }

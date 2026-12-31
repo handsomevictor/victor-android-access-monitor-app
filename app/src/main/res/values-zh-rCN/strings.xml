@@ -814,4 +814,79 @@
     <string name="detail_same_grant_usage">同上，需要“使用情况访问”这项授权。</string>
     <string name="unreadable_usage">读不到使用情况：%1$s</string>
     <string name="detail_connections_later">连接记录要靠你手动开启的抓包才有。抓包功能还在做。</string>
+
+    <!-- 抓包页: 以前的抓包 -->
+    <string name="capture_history_title">以前的抓包</string>
+    <string name="capture_duration">持续 %1$s</string>
+    <string name="capture_unfinished">没有正常结束</string>
+    <string name="capture_scope_all">全部应用</string>
+    <plurals name="capture_scope_selected">
+        <item quantity="other">选中的 %1$d 个应用</item>
+    </plurals>
+    <plurals name="capture_count_apps">
+        <item quantity="other">%1$d 个应用</item>
+    </plurals>
+    <plurals name="capture_count_hosts">
+        <item quantity="other">%1$d 个域名</item>
+    </plurals>
+    <plurals name="capture_count_addresses">
+        <item quantity="other">%1$d 个不知道域名的地址</item>
+    </plurals>
+    <plurals name="capture_count_connections">
+        <item quantity="other">%1$d 次连接</item>
+    </plurals>
+    <string name="capture_unknown_app">认不出是哪个应用</string>
+    <string name="capture_no_connections">没有记到连接</string>
+    <string name="capture_sent_received">发出 %1$s，收到 %2$s</string>
+    <string name="capture_time_range">%1$s 到 %2$s</string>
+    <string name="capture_source_sni">域名是从连接握手里看到的</string>
+    <string name="capture_source_dns">域名是从抓包期间的域名查询推断的</string>
+    <string name="capture_source_http">域名是从没加密的网页请求里看到的</string>
+    <string name="capture_source_none">不知道域名，只有地址</string>
+
+    <!-- 一次抓包的结果 -->
+    <string name="session_title">抓包结果</string>
+    <string name="session_missing">找不到这次抓包的记录。它可能已经删除了。</string>
+    <string name="session_label_started">开始时间</string>
+    <string name="session_label_duration">持续时间</string>
+    <string name="session_label_scope">抓了哪些应用</string>
+    <string name="session_label_traffic">流量</string>
+    <string name="session_label_found">记到了什么</string>
+    <string name="session_duration_unknown">不知道。这次抓包没有正常结束。</string>
+    <string name="session_traffic_value">共 %1$s（发出 %2$s，收到 %3$s）</string>
+    <string name="session_empty">这次抓包没有记到任何连接。</string>
+    <string name="session_apps_title">按应用看</string>
+    <string name="session_open_app">查看这个应用的详情</string>
+    <string name="session_unknown_note">手机没有告诉访问监控这些连接是哪个应用发起的。系统自己的连接常常是这样。</string>
+    <string name="session_addresses_title">只有地址，不知道域名</string>
+    <string name="session_addresses_note">这些连接里看不到域名。常见的原因是应用用了加密的域名查询（比如“私人 DNS”），或者它没查域名、直接连的地址。</string>
+    <string name="session_endpoint">%1$s，端口 %2$d（%3$s）</string>
+    <string name="session_delete">删除这次抓包的记录</string>
+    <string name="session_delete_title">删除这次抓包的记录？</string>
+    <string name="session_delete_deleted">这会删掉 %1$s 开始的这次抓包记到的全部连接。删了就找不回来。</string>
+    <string name="session_delete_kept">不会动别的抓包记录，也不会动访问监控的其他数据。</string>
+    <string name="session_delete_confirm">删除</string>
+    <string name="session_limits_title">抓包看得到什么，看不到什么</string>
+    <string name="session_limits_sees">看得到：每个应用连到了哪个地址和端口、查过哪些域名、加密连接握手时写明的域名、没加密的网页请求里的域名，以及每条连接收发了多少数据。</string>
+    <string name="session_limits_content">看不到加密连接里传的内容。</string>
+    <string name="session_limits_dns">手机开着“私人 DNS”这类加密的域名查询时，很多连接只有地址，没有域名。</string>
+    <string name="session_limits_bypass">有特权的系统组件可以绕过抓包，它们的连接这里看不到。它们用的流量仍然算在“流量”里。</string>
+
+    <!-- 详情页的连接记录 -->
+    <plurals name="detail_connections_intro">
+        <item quantity="other">在 %1$d 次抓包里记到的连接，最近连过的在前。</item>
+    </plurals>
+    <string name="detail_connections_last">最近一次：%1$s</string>
+    <string name="detail_connections_from">来自 %1$s 开始的那次抓包</string>
+    <plurals name="detail_connections_seen_in">
+        <item quantity="other">在 %1$d 次抓包里见过，最近的那次是 %2$s 开始的</item>
+    </plurals>
+    <plurals name="detail_connections_seen_count">
+        <item quantity="other">在 %1$d 次抓包里见过</item>
+    </plurals>
+    <plurals name="detail_connections_show_all">
+        <item quantity="other">查看全部 %1$d 条</item>
+    </plurals>
+    <string name="detail_connections_show_fewer">收起</string>
+    <string name="detail_connections_note">这里只有抓包期间记到的连接，不是这个应用的全部连接。</string>
 </resources>

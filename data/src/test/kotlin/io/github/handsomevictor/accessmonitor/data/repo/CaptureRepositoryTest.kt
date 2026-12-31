@@ -84,6 +84,7 @@ class CaptureRepositoryTest {
         assertNull(repository.session(1).first())
         assertEquals(emptyList<CaptureFlow>(), repository.flows(1).first())
         assertEquals(emptyList<CaptureFlow>(), repository.flowsOf(a).first())
+        assertEquals(emptyList<CaptureFlow>(), repository.allFlows.first())
         assertEquals(emptyList<CaptureAppSummary>(), repository.summary(1).first())
         assertEquals(0, repository.closeUnfinished())
         assertFalse(repository.end(1))
@@ -383,6 +384,26 @@ class CaptureRepositoryTest {
         assertTrue(flows.all { it.flow.packageName == a })
         assertEquals(listOf(first to "www.example.org"), repository.flowsOf(b).first().map { it.sessionId to it.flow.host })
         assertEquals(emptyList<CaptureFlow>(), repository.flowsOf("com.example.never").first())
+    }
+
+    @Test
+    fun `全部会话的连接记录 - 每一条带着它是哪一次的，按会话排在一起；删掉一次以后那一次的就没有了`() = runBlocking {
+        val (first, second) = twoSessions()
+        val flows = repository.allFlows.first()
+        assertEquals(
+            listOf(first to null, first to "www.example.org", first to "example.com", second to "example.com"),
+            flows.map { it.sessionId to it.flow.host },
+        )
+        assertEquals(flows.size, flows.map { it.id }.toSet().size)
+        // 和一次一次查出来的是同样的内容。
+        assertEquals(repository.flows(first).first() + repository.flows(second).first(), flows)
+
+        // 读不懂的行跳过。
+        db.captureDao().insertFlows(listOf(CaptureRows.entity(second, FlowMerge.merge(listOf(sample(port = 1))).single()).copy(proto = "SCTP")))
+        assertEquals(flows, repository.allFlows.first())
+
+        check(repository.delete(first))
+        assertEquals(listOf(second to "example.com"), repository.allFlows.first().map { it.sessionId to it.flow.host })
     }
 
     @Test

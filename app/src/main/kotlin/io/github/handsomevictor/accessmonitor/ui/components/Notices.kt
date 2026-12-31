@@ -124,29 +124,46 @@ fun EmptyPage(
         verticalArrangement = AboveCentre,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(modifier = Modifier.widthIn(max = EmptyPageMaxWidth), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier.size(72.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
-            }
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = Spacing.xl).semantics { heading() },
-            )
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = Spacing.m),
-            )
-            if (actionLabel != null && onAction != null) {
-                FilledTonalButton(onClick = onAction, modifier = Modifier.padding(top = Spacing.xl)) { Text(actionLabel) }
-            }
+        EmptyPageContent(icon = icon, title = title, text = text, actionLabel = actionLabel, onAction = onAction)
+    }
+}
+
+/**
+ * [EmptyPage] 里的那一块内容: 图标、标题、说明、按钮，竖着居中排。
+ *
+ * 单独拿出来，是因为同一段说明有时要放在列表的开头（下面还有别的内容），这时不能占满一屏、也不能自己滚动。
+ */
+@Composable
+fun EmptyPageContent(
+    icon: ImageVector,
+    title: String,
+    text: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Column(modifier = modifier.widthIn(max = EmptyPageMaxWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier.size(72.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = Spacing.xl).semantics { heading() },
+        )
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = Spacing.m),
+        )
+        if (actionLabel != null && onAction != null) {
+            FilledTonalButton(onClick = onAction, modifier = Modifier.padding(top = Spacing.xl)) { Text(actionLabel) }
         }
     }
 }

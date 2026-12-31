@@ -37,6 +37,9 @@ sealed interface Route {
 
     data class AppDetail(val packageName: String) : Route
 
+    /** 一次抓包的结果（从抓包页的"以前的抓包"进，或者从详情页的"连接记录"进）。[id] 是那次会话的编号。 */
+    data class CaptureSession(val id: Long) : Route
+
     /** 引导。[start] 是打开时停在第几步（从 0 数）: 第一次打开是 0，从横幅和设置页进来是缺授权的那一步。 */
     data class Onboarding(val start: Int = 0) : Route
 
@@ -52,6 +55,7 @@ sealed interface Route {
         About -> "about"
         Update -> "update"
         is AppDetail -> APP_PREFIX + packageName
+        is CaptureSession -> SESSION_PREFIX + id
         is Onboarding -> ONBOARDING_PREFIX + start
     }
 
@@ -65,6 +69,7 @@ sealed interface Route {
         val tabs: List<Tab> by lazy { listOf(Overview, Apps, Feed, Capture) }
 
         private const val APP_PREFIX = "app:"
+        private const val SESSION_PREFIX = "session:"
         private const val ONBOARDING_PREFIX = "onboarding:"
 
         /** 读不懂的返回 null（比如升级后某个页面没了）。 */
@@ -79,6 +84,7 @@ sealed interface Route {
             text == "about" -> About
             text == "update" -> Update
             text.startsWith(APP_PREFIX) && text.length > APP_PREFIX.length -> AppDetail(text.removePrefix(APP_PREFIX))
+            text.startsWith(SESSION_PREFIX) -> text.removePrefix(SESSION_PREFIX).toLongOrNull()?.let(::CaptureSession)
             text.startsWith(ONBOARDING_PREFIX) -> text.removePrefix(ONBOARDING_PREFIX).toIntOrNull()?.takeIf { it >= 0 }?.let(::Onboarding)
             else -> null
         }

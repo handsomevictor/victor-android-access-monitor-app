@@ -27,6 +27,7 @@ import io.github.handsomevictor.accessmonitor.data.gateway.FakeSpecialAccessGate
 import io.github.handsomevictor.accessmonitor.data.gateway.FakeUsageGateway
 import io.github.handsomevictor.accessmonitor.data.refresh.RefreshPipeline
 import io.github.handsomevictor.accessmonitor.data.refresh.RefreshTrigger
+import io.github.handsomevictor.accessmonitor.data.repo.CaptureRepository
 import io.github.handsomevictor.accessmonitor.data.repo.MonitorRepository
 import io.github.handsomevictor.accessmonitor.stopAndWait
 import java.time.ZoneId
@@ -69,6 +70,7 @@ class AppDetailChartsViewModelTest {
     private val scope = CoroutineScope(Dispatchers.IO + Job())
     private lateinit var db: InMemoryDatabase
     private lateinit var repository: MonitorRepository
+    private lateinit var captures: CaptureRepository
     private lateinit var viewModel: AppDetailViewModel
 
     private val chat = "com.example.chat"
@@ -83,7 +85,8 @@ class AppDetailChartsViewModelTest {
         db = InMemoryDatabase(context)
         val pipeline = RefreshPipeline(db.database, packages, special, appOps, net, usage, rules = { emptyList() }, clock = { now })
         repository = MonitorRepository(db.database, pipeline, FakeComponentGateway(), clock = { now })
-        viewModel = AppDetailViewModel(repository, started = SharingStarted.Eagerly, clock = { now }, zone = { zone })
+        captures = CaptureRepository(db.database, clock = { now })
+        viewModel = AppDetailViewModel(repository, captures, started = SharingStarted.Eagerly, clock = { now }, zone = { zone })
         scope.launch(Dispatchers.Main) { viewModel.state.collect { } }
         packages.result = Reading.Ok(listOf(app(chat, chatUid), app(maps, mapsUid)))
     }
@@ -437,7 +440,7 @@ class AppDetailChartsViewModelTest {
     fun `离开页面再回来（重新订阅）- 三张图不会先变回正在加载`() {
         seed()
         // 没人订阅就立刻停: 模拟"离开超过 5 秒"。
-        val model = AppDetailViewModel(repository, started = SharingStarted.WhileSubscribed(0), clock = { now }, zone = { zone })
+        val model = AppDetailViewModel(repository, captures, started = SharingStarted.WhileSubscribed(0), clock = { now }, zone = { zone })
         val first = scope.launch(Dispatchers.Main) { model.state.collect { } }
         model.show(chat)
         val deadline = System.currentTimeMillis() + 10_000

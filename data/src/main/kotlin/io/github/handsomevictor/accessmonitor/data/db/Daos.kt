@@ -317,6 +317,10 @@ interface CaptureDao {
     @Query("SELECT * FROM capture_flow WHERE packageName = :packageName ORDER BY lastSeen DESC, id DESC")
     fun observeFlowsOfPackage(packageName: String): Flow<List<CaptureFlowEntity>>
 
+    /** 全部会话的连接记录，按会话排在一起，会话里先出现的在前。 */
+    @Query("SELECT * FROM capture_flow ORDER BY sessionId, firstSeen, id")
+    fun observeAllFlows(): Flow<List<CaptureFlowEntity>>
+
     /** 一次会话里最晚的一条记录的时间。一行都没有时是 null。 */
     @Query("SELECT MAX(lastSeen) FROM capture_flow WHERE sessionId = :sessionId")
     fun lastFlowTime(sessionId: Long): Long?

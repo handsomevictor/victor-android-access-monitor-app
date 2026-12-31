@@ -17,6 +17,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.handsomevictor.accessmonitor.data.settings.ThemeMode
 import io.github.handsomevictor.accessmonitor.ui.apps.AppsViewModel
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureViewModel
 import io.github.handsomevictor.accessmonitor.ui.detail.AppDetailViewModel
 import io.github.handsomevictor.accessmonitor.ui.feed.FeedViewModel
 import io.github.handsomevictor.accessmonitor.ui.icons.LocalAppIconLoader
@@ -31,6 +32,8 @@ import io.github.handsomevictor.accessmonitor.ui.settings.UpdateViewModel
 import io.github.handsomevictor.accessmonitor.ui.shell.AppDetailPage
 import io.github.handsomevictor.accessmonitor.ui.shell.AppShell
 import io.github.handsomevictor.accessmonitor.ui.shell.AppsPage
+import io.github.handsomevictor.accessmonitor.ui.shell.CapturePage
+import io.github.handsomevictor.accessmonitor.ui.shell.CaptureSessionPage
 import io.github.handsomevictor.accessmonitor.ui.shell.FeedPage
 import io.github.handsomevictor.accessmonitor.ui.shell.OnboardingPage
 import io.github.handsomevictor.accessmonitor.ui.shell.OverviewPage
@@ -61,7 +64,8 @@ class MainActivity : ComponentActivity() {
     }
     // 动态页的筛选也在这里面，转屏不丢。
     private val feedViewModel: FeedViewModel by viewModels { FeedViewModel.factory(container.repository, container.refresher) }
-    private val detailViewModel: AppDetailViewModel by viewModels { AppDetailViewModel.factory(container.repository) }
+    private val detailViewModel: AppDetailViewModel by viewModels { AppDetailViewModel.factory(container.repository, container.captures) }
+    private val captureViewModel: CaptureViewModel by viewModels { CaptureViewModel.factory(container.captures, container.repository) }
     private val settingsViewModel: SettingsViewModel by viewModels {
         SettingsViewModel.factory(
             store = container.settings,
@@ -141,6 +145,8 @@ class MainActivity : ComponentActivity() {
                         settings = { nav -> SettingsPage(viewModel = settingsViewModel, nav = nav) },
                         trustList = { nav -> TrustListPage(viewModel = settingsViewModel, nav = nav) },
                         update = { nav -> UpdatePage(viewModel = updateViewModel, nav = nav) },
+                        capture = { nav -> CapturePage(viewModel = captureViewModel, nav = nav) },
+                        captureSession = { id, nav -> CaptureSessionPage(viewModel = captureViewModel, sessionId = id, nav = nav) },
                     )
                 }
             }

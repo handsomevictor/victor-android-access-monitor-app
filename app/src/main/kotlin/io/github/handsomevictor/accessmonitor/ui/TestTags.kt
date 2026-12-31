@@ -50,6 +50,19 @@ object TestTags {
     const val DETAIL_TRAFFIC: String = "detail_traffic"
     const val DETAIL_USAGE: String = "detail_usage"
     const val DETAIL_CONNECTIONS: String = "detail_connections"
+    /** 详情页"连接记录"里的每一行，和"查看全部"那个按钮。 */
+    const val DETAIL_CONNECTION: String = "detail_connection"
+    const val DETAIL_CONNECTIONS_MORE: String = "detail_connections_more"
+    /** 抓包页的列表，和"以前的抓包"里的每一行。 */
+    const val CAPTURE_LIST: String = "capture_list"
+    const val CAPTURE_SESSION: String = "capture_session"
+    /** 抓包结果页: 列表、顶上的概况、每个应用的那一行、应用下面的每个域名或地址、展开后的每个具体地址、删除按钮。 */
+    const val SESSION_LIST: String = "session_list"
+    const val SESSION_OVERVIEW: String = "session_overview"
+    const val SESSION_APP: String = "session_app"
+    const val SESSION_LINE: String = "session_line"
+    const val SESSION_ENDPOINT: String = "session_endpoint"
+    const val SESSION_DELETE: String = "session_delete"
 
     /** 选时间范围的按钮: [section] 是它管的那张卡片的名字，[range] 是范围的名字，比如 `detail_timeline:range_WEEK`。 */
     fun rangeChip(section: String, range: String): String = "$section:range_$range"

@@ -853,4 +853,88 @@
     <string name="detail_same_grant_usage">Same as above: this needs usage access.</string>
     <string name="unreadable_usage">Can\'t read usage: %1$s</string>
     <string name="detail_connections_later">Connection records come from a capture that you start yourself. Capture is still being built.</string>
+
+    <!-- 抓包页: 以前的抓包 -->
+    <string name="capture_history_title">Earlier captures</string>
+    <string name="capture_duration">Lasted %1$s</string>
+    <string name="capture_unfinished">Didn\'t end normally</string>
+    <string name="capture_scope_all">All apps</string>
+    <plurals name="capture_scope_selected">
+        <item quantity="one">%1$d selected app</item>
+        <item quantity="other">%1$d selected apps</item>
+    </plurals>
+    <plurals name="capture_count_apps">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <plurals name="capture_count_hosts">
+        <item quantity="one">%1$d domain name</item>
+        <item quantity="other">%1$d domain names</item>
+    </plurals>
+    <plurals name="capture_count_addresses">
+        <item quantity="one">%1$d address without a domain name</item>
+        <item quantity="other">%1$d addresses without a domain name</item>
+    </plurals>
+    <plurals name="capture_count_connections">
+        <item quantity="one">%1$d connection</item>
+        <item quantity="other">%1$d connections</item>
+    </plurals>
+    <string name="capture_unknown_app">App not identified</string>
+    <string name="capture_no_connections">No connections recorded</string>
+    <string name="capture_sent_received">%1$s sent, %2$s received</string>
+    <string name="capture_time_range">%1$s to %2$s</string>
+    <string name="capture_source_sni">Domain name seen when the connection was set up</string>
+    <string name="capture_source_dns">Domain name inferred from name lookups during the capture</string>
+    <string name="capture_source_http">Domain name seen in an unencrypted web request</string>
+    <string name="capture_source_none">Domain name unknown, address only</string>
+
+    <!-- 一次抓包的结果 -->
+    <string name="session_title">Capture result</string>
+    <string name="session_missing">This capture\'s record can\'t be found. It may have been deleted.</string>
+    <string name="session_label_started">Started</string>
+    <string name="session_label_duration">Duration</string>
+    <string name="session_label_scope">Apps captured</string>
+    <string name="session_label_traffic">Data</string>
+    <string name="session_label_found">What was recorded</string>
+    <string name="session_duration_unknown">Not known. This capture didn\'t end normally.</string>
+    <string name="session_traffic_value">%1$s in total (%2$s sent, %3$s received)</string>
+    <string name="session_empty">No connections were recorded in this capture.</string>
+    <string name="session_apps_title">By app</string>
+    <string name="session_open_app">See this app\'s details</string>
+    <string name="session_unknown_note">The phone didn\'t tell Watchful which app made these connections. That is common for the system\'s own connections.</string>
+    <string name="session_addresses_title">Address only, domain name unknown</string>
+    <string name="session_addresses_note">No domain name could be seen for these connections. Usually the app looked the name up through encrypted DNS (such as Private DNS), or connected straight to the address without looking up a name.</string>
+    <string name="session_endpoint">%1$s, port %2$d (%3$s)</string>
+    <string name="session_delete">Delete this capture\'s record</string>
+    <string name="session_delete_title">Delete this capture\'s record?</string>
+    <string name="session_delete_deleted">This deletes every connection recorded in the capture that started %1$s. It can\'t be undone.</string>
+    <string name="session_delete_kept">Your other captures aren\'t touched, and neither is the rest of Watchful\'s data.</string>
+    <string name="session_delete_confirm">Delete</string>
+    <string name="session_limits_title">What a capture can and can\'t see</string>
+    <string name="session_limits_sees">It can see which address and port each app connects to, the domain names apps look up, the domain name stated when an encrypted connection is set up, the domain name in unencrypted web requests, and how much data each connection sends and receives.</string>
+    <string name="session_limits_content">It can\'t see what is sent inside encrypted connections.</string>
+    <string name="session_limits_dns">When the phone uses encrypted DNS, such as Private DNS, many connections show only an address and no domain name.</string>
+    <string name="session_limits_bypass">Privileged system components can bypass a capture, so their connections don\'t appear here. The data they use is still counted under Data usage.</string>
+
+    <!-- 详情页的连接记录 -->
+    <plurals name="detail_connections_intro">
+        <item quantity="one">Connections recorded in %1$d capture, most recent first.</item>
+        <item quantity="other">Connections recorded in %1$d captures, most recent first.</item>
+    </plurals>
+    <string name="detail_connections_last">Last seen %1$s</string>
+    <string name="detail_connections_from">From the capture that started %1$s</string>
+    <plurals name="detail_connections_seen_in">
+        <item quantity="one">Seen in %1$d capture, the one that started %2$s</item>
+        <item quantity="other">Seen in %1$d captures, most recently the one that started %2$s</item>
+    </plurals>
+    <plurals name="detail_connections_seen_count">
+        <item quantity="one">Seen in %1$d capture</item>
+        <item quantity="other">Seen in %1$d captures</item>
+    </plurals>
+    <plurals name="detail_connections_show_all">
+        <item quantity="one">Show all %1$d entry</item>
+        <item quantity="other">Show all %1$d entries</item>
+    </plurals>
+    <string name="detail_connections_show_fewer">Show fewer</string>
+    <string name="detail_connections_note">Only connections recorded during a capture are listed here, not everything this app connects to.</string>
 </resources>

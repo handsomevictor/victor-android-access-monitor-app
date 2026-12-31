@@ -40,6 +40,9 @@ import io.github.handsomevictor.accessmonitor.data.diag.SelfCheckReport
 import io.github.handsomevictor.accessmonitor.data.gateway.Grants
 import io.github.handsomevictor.accessmonitor.diagnostics.DiagnosticsRoute
 import io.github.handsomevictor.accessmonitor.ui.TestTags
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureActions
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureScreen
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureUiState
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.nav.Navigator
 import io.github.handsomevictor.accessmonitor.ui.nav.Route
@@ -62,6 +65,9 @@ fun AppShell(
     settings: @Composable (nav: ShellNav) -> Unit,
     trustList: @Composable (nav: ShellNav) -> Unit,
     update: @Composable (nav: ShellNav) -> Unit = {},
+    // 不给时画的是"一次都没抓过"的抓包页。
+    capture: @Composable (nav: ShellNav) -> Unit = { CaptureScreen(state = CaptureUiState(loading = false), actions = CaptureActions()) },
+    captureSession: @Composable (sessionId: Long, nav: ShellNav) -> Unit = { _, _ -> },
 ) {
     val nav = remember(navigator) {
         ShellNav(
@@ -74,6 +80,7 @@ fun AppShell(
             openUpdate = { navigator.open(Route.Update) },
             openSettings = { navigator.open(Route.Settings) },
             openTab = navigator::selectTab,
+            openSession = { id -> navigator.open(Route.CaptureSession(id)) },
         )
     }
     Scaffold(
@@ -107,13 +114,14 @@ fun AppShell(
                 entry<Route.Overview>(metadata = TabTransitions) { overview(nav) }
                 entry<Route.Apps>(metadata = TabTransitions) { apps(nav) }
                 entry<Route.Feed>(metadata = TabTransitions) { feed(nav) }
-                entry<Route.Capture>(metadata = TabTransitions) { CapturePage() }
+                entry<Route.Capture>(metadata = TabTransitions) { capture(nav) }
                 entry<Route.Settings> { settings(nav) }
                 entry<Route.TrustList> { trustList(nav) }
                 entry<Route.About> { AboutPage(onBack = nav.back) }
                 entry<Route.Update> { update(nav) }
                 entry<Route.Diagnostics> { DiagnosticsRoute(run = runSelfCheck, onBack = nav.back) }
                 entry<Route.AppDetail> { route -> detail(route.packageName, nav) }
+                entry<Route.CaptureSession> { route -> captureSession(route.id, nav) }
                 entry<Route.Onboarding> { route -> onboarding(OnboardingStep.of(route.start), nav) }
             },
         )
@@ -136,6 +144,9 @@ class ShellNav(
 
     /** 换到底部的另一个标签。 */
     val openTab: (Route.Tab) -> Unit = {},
+
+    /** 打开一次抓包的结果。参数是那次会话的编号。 */
+    val openSession: (Long) -> Unit = {},
 )
 
 /**

@@ -69,6 +69,7 @@ import io.github.handsomevictor.accessmonitor.core.model.RuleId
 import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.apps.grantedSummary
 import io.github.handsomevictor.accessmonitor.ui.apps.label
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureText
 import io.github.handsomevictor.accessmonitor.ui.charts.ChartInitial
 import io.github.handsomevictor.accessmonitor.ui.charts.rememberChartState
 import io.github.handsomevictor.accessmonitor.ui.components.EmptyState
@@ -109,6 +110,9 @@ class DetailActions(
     val onTrafficRange: (ChartRange) -> Unit = {},
     val onTrafficSplit: (TrafficSplit) -> Unit = {},
     val onUsageRange: (ChartRange) -> Unit = {},
+
+    /** 点了"连接记录"里的一行: 去看记到它的那次抓包的结果。参数是那次会话的编号。 */
+    val onOpenSession: (Long) -> Unit = {},
 )
 
 /** 页面刚打开时哪些地方是展开的。平时都收着；截图测试用它直接拍展开的样子。 */
@@ -117,6 +121,9 @@ data class DetailExpansion(
     val findings: Set<RuleId> = emptySet(),
     val rest: Boolean = false,
     val technical: Boolean = false,
+
+    /** "连接记录"列出了全部，不只是前几条。 */
+    val connections: Boolean = false,
 
     /** 几张图刚出现时的样子（选中了哪个、隐藏了哪个系列、放大到哪）。 */
     val timeline: ChartInitial = ChartInitial.Default,
@@ -170,6 +177,8 @@ private fun DetailList(
     val text = remember(resources) { DetailText(resources) }
     var restOpen by rememberSaveable { mutableStateOf(initial.rest) }
     var technicalOpen by rememberSaveable { mutableStateOf(initial.technical) }
+    var connectionsOpen by rememberSaveable { mutableStateOf(initial.connections) }
+    val captureText = remember(resources) { CaptureText(resources) }
     val charts = DetailChartStates(
         timeline = rememberChartState(initial.timeline),
         share = rememberChartState(initial.share),
@@ -231,7 +240,17 @@ private fun DetailList(
             // 流量和使用时长缺的是同一项授权。流量分区（已经卸载的应用没有这个分区）放了入口，这里就不再放一个。
             grantOfferedAbove = !removed && (state.traffic as? SectionUi.Unreadable)?.reason == Reading.Reason.NOT_GRANTED,
         )
-        if (!removed) connectionsSection()
+        // 卸载以后，以前抓到的连接还在，照常列出来。一条都没有时那句"要靠抓包才有"对已经卸载的应用没有用，不显示。
+        if (!removed || state.connections.lines.isNotEmpty()) {
+            connectionsSection(
+                connections = state.connections,
+                today = state.today,
+                open = connectionsOpen,
+                text = captureText,
+                onToggle = { connectionsOpen = !connectionsOpen },
+                onOpenSession = actions.onOpenSession,
+            )
+        }
 
         item(key = "h-info", contentType = "heading") { Heading(stringResource(R.string.detail_section_info)) }
         item(key = "facts", contentType = "facts") {
@@ -490,7 +509,7 @@ private fun Fine(text: String) {
 
 /** 能展开的行右边的小箭头。只是装饰: 展开还是收起由这一行自己读出来。 */
 @Composable
-private fun ExpandIcon(open: Boolean) {
+internal fun ExpandIcon(open: Boolean) {
     Icon(
         AppIcons.ExpandMore,
         contentDescription = null,

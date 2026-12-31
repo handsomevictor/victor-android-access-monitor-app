@@ -50,9 +50,13 @@ import io.github.handsomevictor.accessmonitor.export.UserData
 import io.github.handsomevictor.accessmonitor.ui.apps.AppsActions
 import io.github.handsomevictor.accessmonitor.ui.apps.AppsScreen
 import io.github.handsomevictor.accessmonitor.ui.apps.AppsViewModel
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureActions
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureScreen
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureViewModel
+import io.github.handsomevictor.accessmonitor.ui.capture.SessionActions
+import io.github.handsomevictor.accessmonitor.ui.capture.SessionScreen
+import io.github.handsomevictor.accessmonitor.ui.capture.SessionUiState
 import io.github.handsomevictor.accessmonitor.ui.components.Banner
-import io.github.handsomevictor.accessmonitor.ui.components.EmptyPage
-import io.github.handsomevictor.accessmonitor.ui.components.PageScaffold
 import io.github.handsomevictor.accessmonitor.ui.detail.AppDetailScreen
 import io.github.handsomevictor.accessmonitor.ui.detail.AppDetailUiState
 import io.github.handsomevictor.accessmonitor.ui.detail.AppDetailViewModel
@@ -60,7 +64,6 @@ import io.github.handsomevictor.accessmonitor.ui.detail.DetailActions
 import io.github.handsomevictor.accessmonitor.ui.feed.FeedActions
 import io.github.handsomevictor.accessmonitor.ui.feed.FeedScreen
 import io.github.handsomevictor.accessmonitor.ui.feed.FeedViewModel
-import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.nav.Route
 import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingActions
 import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingScreen
@@ -192,17 +195,36 @@ fun FeedPage(viewModel: FeedViewModel, nav: ShellNav) {
     FeedScreen(state = state, actions = actions)
 }
 
-/** 抓包还没做: 说明这里以后是什么。 */
+/** 抓包页接上 ViewModel。点以前的一次抓包去看它的结果。 */
 @Composable
-fun CapturePage() {
-    PageScaffold(title = stringResource(R.string.tab_capture), pinned = true) { padding ->
-        EmptyPage(
-            icon = AppIcons.Capture,
-            title = stringResource(R.string.capture_later_title),
-            text = stringResource(R.string.capture_later),
-            modifier = Modifier.padding(padding),
+fun CapturePage(viewModel: CaptureViewModel, nav: ShellNav) {
+    val state by viewModel.history.collectAsStateWithLifecycle()
+    val actions = remember(nav) { CaptureActions(onOpenSession = nav.openSession) }
+    CaptureScreen(state = state, actions = actions)
+}
+
+/**
+ * 抓包结果页接上 ViewModel。
+ *
+ * ViewModel 整个 App 只有一个，所以它手里可能还是上一次看的那次抓包: 不是 [sessionId] 的就先当成"还在加载"。
+ * 删除以后回到上一页: 这一次已经没有内容可看了。
+ */
+@Composable
+fun CaptureSessionPage(viewModel: CaptureViewModel, sessionId: Long, nav: ShellNav) {
+    LaunchedEffect(viewModel, sessionId) { viewModel.showSession(sessionId) }
+    val current by viewModel.session.collectAsStateWithLifecycle()
+    val state = if (current.sessionId == sessionId) current else SessionUiState(sessionId = sessionId)
+    val actions = remember(viewModel, sessionId, nav) {
+        SessionActions(
+            onBack = nav.back,
+            onOpenApp = nav.openApp,
+            onDelete = {
+                viewModel.delete(sessionId)
+                nav.back()
+            },
         )
     }
+    SessionScreen(state = state, actions = actions)
 }
 
 /**
@@ -229,6 +251,7 @@ fun AppDetailPage(viewModel: AppDetailViewModel, packageName: String, nav: Shell
             onSetTrusted = viewModel::setTrusted,
             onLoadComponents = viewModel::loadComponents,
             onOpenSettings = { name -> openAppSettings(context, name) },
+            onOpenSession = nav.openSession,
         )
     }
     AppDetailScreen(state = state, actions = actions)

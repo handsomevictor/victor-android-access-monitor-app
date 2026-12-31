@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,14 +18,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.handsomevictor.accessmonitor.R
+import io.github.handsomevictor.accessmonitor.core.capture.AppConnections
+import io.github.handsomevictor.accessmonitor.core.capture.SeenLine
 import io.github.handsomevictor.accessmonitor.core.chart.ChartRange
 import io.github.handsomevictor.accessmonitor.core.chart.TrafficSplit
 import io.github.handsomevictor.accessmonitor.core.chart.ValueUnit
 import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.ui.TestTags
+import io.github.handsomevictor.accessmonitor.ui.capture.CaptureText
 import io.github.handsomevictor.accessmonitor.ui.charts.ChartSeries
 import io.github.handsomevictor.accessmonitor.ui.charts.ChartState
 import io.github.handsomevictor.accessmonitor.ui.charts.DailyBarChart
@@ -31,10 +39,12 @@ import io.github.handsomevictor.accessmonitor.ui.charts.MiniBar
 import io.github.handsomevictor.accessmonitor.ui.charts.TimelineChart
 import io.github.handsomevictor.accessmonitor.ui.components.GroupBox
 import io.github.handsomevictor.accessmonitor.ui.components.GroupPosition
+import io.github.handsomevictor.accessmonitor.ui.components.ListRow
 import io.github.handsomevictor.accessmonitor.ui.components.SegmentedChoice
 import io.github.handsomevictor.accessmonitor.ui.components.SkeletonChart
 import io.github.handsomevictor.accessmonitor.ui.components.UnreadableNote
 import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
+import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
 import io.github.handsomevictor.accessmonitor.ui.theme.tabularNumbers
 
@@ -311,14 +321,85 @@ internal fun LazyListScope.usageSection(
     }
 }
 
-/** 连接记录: 要靠抓包才有，现在只放一句说明，用小字，不占一整屏。 */
-internal fun LazyListScope.connectionsSection() {
+/**
+ * 连接记录: 这个应用在以前的抓包里连过的域名和地址，最近连过的在前。
+ *
+ * - 一条都没有时只放一句说明（要靠抓包才有），用小字，不占一整屏。
+ * - 有记录时先列前几条，下面一行"查看全部"就地展开: 一个应用可能连过上百个地方，全摊开会把下面的分区推得很远。
+ * - 每一行各是列表里的一项，展开以后也只画屏幕上看得到的。
+ *
+ * @param open 现在列的是全部，不只是前几条。
+ */
+internal fun LazyListScope.connectionsSection(
+    connections: AppConnections,
+    today: Long,
+    open: Boolean,
+    text: CaptureText,
+    onToggle: () -> Unit,
+    onOpenSession: (Long) -> Unit,
+) {
     item(key = "h-connections", contentType = "heading") { Heading(stringResource(R.string.detail_section_connections)) }
-    item(key = "connections", contentType = "note") {
-        Column(modifier = Modifier.testTag(TestTags.DETAIL_CONNECTIONS)) {
-            Note(stringResource(R.string.detail_connections_later), inset = false)
+    if (connections.lines.isEmpty()) {
+        item(key = "connections", contentType = "note") {
+            Column(modifier = Modifier.testTag(TestTags.DETAIL_CONNECTIONS)) {
+                Note(stringResource(R.string.detail_connections_later), inset = false)
+            }
+        }
+        return
+    }
+    item(key = "connections-intro", contentType = "text") { Paragraph(remember(connections.sessions, text) { text.connectionsIntro(connections.sessions) }) }
+    val more = connections.more > 0
+    val shown = if (open) connections.lines else connections.preview
+    // "查看全部"那一行和上面的记录连成一组，所以它也算一行。
+    val rows = shown.size + if (more) 1 else 0
+    itemsIndexed(
+        shown,
+        key = { _, line -> "connection:${if (line.addressOnly) "a" else "h"}:${line.name}" },
+        contentType = { _, _ -> "connection" },
+    ) { index, line ->
+        ConnectionRow(line = line, position = GroupPosition.of(index, rows), today = today, text = text, onOpenSession = onOpenSession)
+    }
+    if (more) {
+        item(key = "connections-more", contentType = "more") {
+            val state = stringResource(if (open) R.string.detail_state_expanded else R.string.detail_state_collapsed)
+            ListRow(
+                title = if (open) {
+                    stringResource(R.string.detail_connections_show_fewer)
+                } else {
+                    remember(connections.lines.size, text) { text.showAll(connections.lines.size) }
+                },
+                position = GroupPosition.LAST,
+                modifier = Modifier.testTag(TestTags.DETAIL_CONNECTIONS_MORE).semantics { stateDescription = state },
+                trailing = { ExpandIcon(open) },
+                onClick = onToggle,
+            )
         }
     }
+    item(key = "connections-note", contentType = "note") { Note(stringResource(R.string.detail_connections_note)) }
+}
+
+/**
+ * 连接记录里的一行: 域名（或地址），几次连接、收发多少，最近一次是什么时候，是哪次抓包里见到的。
+ *
+ * 点一下去看最近见到它的那次抓包的结果。那次抓包读不出来时没有地方可去，这一行就不能点。
+ */
+@Composable
+private fun ConnectionRow(line: SeenLine, position: GroupPosition, today: Long, text: CaptureText, onOpenSession: (Long) -> Unit) {
+    val summary = remember(line, today, text) { text.seenSummary(line, today) }
+    val canOpen = line.lastSessionStartedAt != null
+    ListRow(
+        title = remember(line.name) { CaptureText.breakable(line.name) },
+        position = position,
+        // 显示的名字里加了看不见的断行位置，读屏念原来的名字。
+        modifier = Modifier.testTag(TestTags.DETAIL_CONNECTION).semantics { contentDescription = "${line.name}\n$summary" },
+        summary = summary,
+        trailing = if (canOpen) {
+            { Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        } else {
+            null
+        },
+        onClick = if (canOpen) ({ onOpenSession(line.lastSessionId) }) else null,
+    )
 }
 
 /** 放图的卡片: 和页面上别的分组同样的底色和圆角，里面留一圈边距。 */
