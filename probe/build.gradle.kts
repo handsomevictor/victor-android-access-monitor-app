@@ -54,6 +54,9 @@ android {
 }
 
 dependencies {
+    // VPN 探针用 :core 里正式的包解析、改写、会话表、DNS 和 SNI 的代码，验证的才是正式代码要走的路。
+    implementation(project(":core"))
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)

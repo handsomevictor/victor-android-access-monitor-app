@@ -997,7 +997,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - `delete(sessionId)`: 删一次会话和它的连接记录。
   - 库里读不懂的行跳过，和提示、变化记录的做法一样。
 - 为了把库里的文字读回模型，`:core` 多了 `IpAddress.parse`（地址的文字写法读回字节）和 `FlowMerge.combine`、`FlowMerge.mergeRows`（已经合并过的行再合并）。
-- 导出带着这两张表；清除全部数据会清掉它们。抓包记录保留多久还没定，现在的保留期清理不碰这两张表。
+- 导出带着这两张表；清除全部数据会清掉它们。保留期清理按整次抓包删（见“保留期和清理”）。
 - 测试: `CaptureRecordsTest`、`IpAddressParseTest`（`:core`）；`CaptureRepositoryTest`、`MigrationTest`、`DataExporterTest`、`LocalDataTest`（`:data`）。
 
 #### 已经实现的界面（只有"读"的一半）
@@ -1092,7 +1092,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - 一天最多清一次。上次清理的时间借 `read_state` 里名叫 `retention` 的一行记着。
   - 在一个事务里删: 早于截止时间的 `op_event`、`net_daily`（整天都在保留期之外才删）、`usage_daily`、`change_event`、`snapshot`，以及卸载时间早于截止时间的 `app`。
   - 不清当前状态、提示和信任标记。
-  - 不清抓包的两张表: 抓包记录保留多久还没定。
+  - 抓包按整次删: 一次抓包的结束时间早于截止时间，`capture_session` 的那一行和它在 `capture_flow` 里的全部连接记录一起删（先删连接记录，表之间没有外键）。只看会话的结束时间，不看每条连接记录的时间: 按记录删会让一次抓包只剩半截，汇总出来的字节数和连接数就不对了。还没结束的会话（`endedAt` 是 NULL）不动。
   - 保留期改短以后不会马上删，等下一次到时间的清理。
 - 什么时候跑: 定时快照任务里（`SnapshotRunner`）；App 进入前台时也做（`AppContainer.cleanHistoryIfDue()`）。后一处是因为用户可以关掉定时快照，那时只有这里清。保留多久每次清理时现读。
 - 占用空间: 设置页显示数据库文件的大小。按 600 个 App、保留 90 天估算在几十 MB 以内。

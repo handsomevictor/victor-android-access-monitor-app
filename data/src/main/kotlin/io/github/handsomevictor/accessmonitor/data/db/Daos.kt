@@ -327,4 +327,12 @@ interface CaptureDao {
 
     @Query("DELETE FROM capture_flow WHERE sessionId = :sessionId")
     fun deleteFlowsOf(sessionId: Long): Int
+
+    /** 删掉在这个时间之前结束的会话的连接记录。还没结束的会话不动。返回删了几行。 */
+    @Query("DELETE FROM capture_flow WHERE sessionId IN (SELECT id FROM capture_session WHERE endedAt IS NOT NULL AND endedAt < :cutoff)")
+    fun deleteFlowsOfSessionsEndedBefore(cutoff: Long): Int
+
+    /** 删掉在这个时间之前结束的会话。先删它们的连接记录（表之间没有外键）。返回删了几行。 */
+    @Query("DELETE FROM capture_session WHERE endedAt IS NOT NULL AND endedAt < :cutoff")
+    fun deleteSessionsEndedBefore(cutoff: Long): Int
 }

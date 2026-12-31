@@ -9,16 +9,31 @@
 #   scripts/probe-app <目标> uninstall             卸载探针 App
 #   scripts/probe-app emulator grant-usage         模拟器专用: 打开探针 App 的"使用情况访问"
 #   scripts/probe-app emulator nodebug             模拟器专用: 用"不可调试"的构建再跑一遍（见 probe/build.gradle.kts）
+#   scripts/probe-app emulator vpn                 模拟器专用: VPN 探针的全部组合，一次做完: 装、跑、卸载
+#   scripts/probe-app device <序列号> vpn <none|system|system-no-dot>
+#                                                  真机: 只跑"只有探针自己的流量进 VPN"这一种。要先 install
+#                                                  none: 不给 VPN 配 DNS 服务器；system: 配上系统现在用的那几个；
+#                                                  system-no-dot: 同 system，另外探针拒绝到它们 853 端口的加密 DNS 连接
 #
 #   <目标> 是 emulator，或者 device <序列号>。
 #
 # 真机上不提供 all: 安装和 pm grant 之前都要先告诉手机的主人并得到同意，所以每一步分开运行。
-# 真机上的"使用情况访问"由用户在系统设置里手动打开，脚本不代劳。
+# 真机上的"使用情况访问"由手机的主人在系统设置里手动打开，脚本不代劳。
 #
 # 对设备做的事只涉及探针 App 自己（docs/DATA_SOURCES.md 的白名单）:
 #   安装、卸载、两条 pm grant、am force-stop、am start、用 run-as 读它自己写的结果文件。
 #   卸载后用只读的 pm list packages 核对它确实不在了，结果记在 uninstall-check.txt。
 # 结果文件里有设备上的 App 列表，所以存到 fixtures/raw/（不提交）。
+#
+# VPN 探针（见 probe/ 里的 VpnProbeService）另外做的事:
+#   - 探针 App 在设备上建一个本地 VPN，最多 90 秒，测试一做完就自己断开。已经有别的 VPN 连着时它不建。
+#   - 真机上: 只有探针 App 自己的流量进这个 VPN，别的 App 的流量完全不经过它。
+#     建 VPN 要手机的主人在系统的对话框里点同意；脚本不改任何授权，只等结果。
+#   - 只在模拟器上: appops set <探针包名> ACTIVATE_VPN allow（跳过那个对话框），
+#     别的组合（所有 App 进 VPN、只让 shell 进 VPN 等），以及从设备的 shell 里用 nc 和 ping 发起的几条测试连接。
+#     这些组合探针 App 自己也会核对，不是模拟器就不运行。
+#   - 测试连接的目标是文档示例网段里的假地址（198.51.100.7 和 2001:db8::7，由探针自己应答），
+#     真正往外连的只有 github.com 一个主机。
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 
@@ -27,10 +42,16 @@ GW="$AM_ROOT/scripts/gw"
 PROBE_ID="io.github.handsomevictor.accessmonitor.probe"
 PROBE_APK="$AM_ROOT/probe/build/outputs/apk/debug/probe-debug.apk"
 WAIT_SECONDS=120
+# 真机上建 VPN 要有人在手机上点同意，多等一会儿。
+VPN_DEVICE_WAIT_SECONDS=180
+# 探针给虚拟网卡配的地址。用它判断 VPN 现在连没连着。
+VPN_TUN_ADDRESS="10.215.173.1"
+# 把 VPN 留着等 shell 里的客户端的秒数。几条客户端命令加起来最多十几秒。
+VPN_HOLD_SECONDS=20
 
 usage() {
-  echo "用法: scripts/probe-app emulator all|nodebug|install|run <名字>|grant|grant-usage|uninstall" >&2
-  echo "      scripts/probe-app device <序列号> install|run <名字>|grant|uninstall" >&2
+  echo "用法: scripts/probe-app emulator all|nodebug|vpn|install|run <名字>|grant|grant-usage|uninstall" >&2
+  echo "      scripts/probe-app device <序列号> install|run <名字>|grant|uninstall|vpn <none|system|system-no-dot>" >&2
   exit 2
 }
 
@@ -86,20 +107,117 @@ do_run() {
   "$ADB" -s "$SERIAL" shell am force-stop "$PROBE_ID"
   "$ADB" -s "$SERIAL" shell am start -n "$PROBE_ID/.ProbeActivity" --ez autorun true --es label "$label" > /dev/null
   echo "探针正在运行（名字: ${label}）..."
+  fetch_result "$remote" "$local_file" "$WAIT_SECONDS"
+}
+
+# fetch_result <设备上的文件> <电脑上的文件> <最多等几秒>: 等探针写出结果文件，取回电脑。
+fetch_result() {
+  local remote="$1" local_file="$2" limit="$3"
   local waited=0
-  while [ "$waited" -lt "$WAIT_SECONDS" ]; do
+  while [ "$waited" -lt "$limit" ]; do
     # 文件还没写好时，cat 的报错文字也会从标准输出回来，所以要看内容是不是一份完整的 JSON（以 { 开头、以 } 结尾）。
     "$ADB" -s "$SERIAL" exec-out run-as "$PROBE_ID" cat "$remote" > "$local_file" 2>/dev/null || true
     if [ "$(head -c 1 "$local_file")" = "{" ] && [ "$(tail -c 2 "$local_file" | tr -d '\n')" = "}" ]; then
-      echo "结果已取回: fixtures/raw/${TARGET}-probe-app/${label}.json"
+      echo "结果已取回: ${local_file#"$AM_ROOT"/}"
       return 0
     fi
     sleep 2
     waited=$((waited + 2))
   done
   rm -f "$local_file"
-  echo "停下: ${WAIT_SECONDS} 秒内没有等到结果文件。" >&2
+  echo "停下: ${limit} 秒内没有等到结果文件。" >&2
   return 1
+}
+
+# ---------------------------------------------------------------- VPN 探针
+
+# vpn_is_up: 探针的虚拟网卡现在在不在（只读: 看网卡的地址）。
+vpn_is_up() {
+  "$ADB" -s "$SERIAL" shell ip -o addr show 2>/dev/null | grep -q "inet ${VPN_TUN_ADDRESS}/"
+}
+
+# wait_vpn <up|gone> <最多等几秒>
+wait_vpn() {
+  local want="$1" limit="$2" waited=0
+  while [ "$waited" -lt "$limit" ]; do
+    if vpn_is_up; then
+      [ "$want" = "up" ] && return 0
+    else
+      [ "$want" = "gone" ] && return 0
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  return 1
+}
+
+# shell_clients <输出文件>: 从模拟器的 shell（UID 2000）里发起几条测试连接，把各自的输出和退出码存下来。
+# 每条命令在设备那一头有自己的时间上限，回环走不通时也不会拖过探针留着 VPN 的那段时间。
+shell_clients() {
+  local out="$1"
+  local marker="access-monitor-shell-client"
+  {
+    echo "== TCP IPv4: echo ${marker} | nc -w 4 198.51.100.7 7"
+    "$ADB" -s "$SERIAL" shell "echo ${marker} | timeout 6 nc -w 4 198.51.100.7 7; echo exit=\$?" 2>&1 || true
+    echo "== TCP IPv6: echo ${marker} | nc -w 4 2001:db8::7 7"
+    "$ADB" -s "$SERIAL" shell "echo ${marker} | timeout 6 nc -w 4 2001:db8::7 7; echo exit=\$?" 2>&1 || true
+    # ping 在这里只是为了让 shell 发起一次域名解析；它发出的 ICMP 包探针只计数、不转发。
+    echo "== DNS: ping -c 1 -W 1 github.com"
+    "$ADB" -s "$SERIAL" shell "timeout 6 ping -c 1 -W 1 github.com; echo exit=\$?" 2>&1 || true
+  } > "$out"
+  echo "shell 里的客户端的输出: ${out#"$AM_ROOT"/}"
+}
+
+# vpn_run <模式> <none|system|system-no-dot> <留着 VPN 的秒数> <最多等几秒>
+# 留着的秒数大于 0 时（只在模拟器上），VPN 连上以后从 shell 里跑一遍客户端。
+vpn_run() {
+  local mode="$1" dns="$2" hold="$3" limit="$4"
+  local label
+  label="vpn-${mode}-${dns}-$(date +%H%M%S)"
+  mkdir -p "$OUT_DIR"
+  # 上一次的 VPN 还没完全断开时，探针会以"已经有别的 VPN"为由拒绝，所以先等它断开。
+  wait_vpn gone 15 || { echo "停下: 设备上还有一个用着 ${VPN_TUN_ADDRESS} 的 VPN 没有断开。" >&2; return 1; }
+  "$ADB" -s "$SERIAL" shell am force-stop "$PROBE_ID"
+  "$ADB" -s "$SERIAL" shell am start -n "$PROBE_ID/.ProbeActivity" \
+    --es vpn "$mode" --es dns "$dns" --es label "$label" --ei hold "$hold" > /dev/null
+  echo "VPN 探针正在运行（模式 ${mode}，DNS ${dns}，名字: ${label}）..."
+  if [ "$hold" -gt 0 ]; then
+    if wait_vpn up 15; then
+      # 网卡出现以后，系统还要一点时间把路由规则装好。
+      sleep 2
+      shell_clients "$OUT_DIR/${label}-shell.txt"
+    else
+      echo "VPN 没有连上（探针可能拒绝了），不跑 shell 里的客户端。"
+    fi
+  fi
+  fetch_result "files/probe-${label}.json" "$OUT_DIR/${label}.json" "$limit" || return 1
+  if wait_vpn gone 15; then
+    echo "VPN 已断开。"
+  else
+    echo "停下: 结果写完以后 VPN 还连着。" >&2
+    return 1
+  fi
+}
+
+# 模拟器上的全部组合。
+vpn_matrix() {
+  # 只在模拟器上: 预先同意探针 App 建 VPN，这样不用有人去点系统的对话框。卸载探针 App 以后这个同意也跟着没了。
+  "$ADB" -s "$SERIAL" shell appops set "$PROBE_ID" ACTIVATE_VPN allow
+  # 一种组合没跑成不影响后面的组合；最后有没跑成的就算失败。
+  local failed=0
+  vpn_run only-self none 0 "$WAIT_SECONDS" || failed=$((failed + 1))
+  vpn_run only-self system 0 "$WAIT_SECONDS" || failed=$((failed + 1))
+  vpn_run only-self system-no-dot 0 "$WAIT_SECONDS" || failed=$((failed + 1))
+  vpn_run all none "$VPN_HOLD_SECONDS" "$WAIT_SECONDS" || failed=$((failed + 1))
+  vpn_run all system "$VPN_HOLD_SECONDS" "$WAIT_SECONDS" || failed=$((failed + 1))
+  vpn_run all system-no-dot "$VPN_HOLD_SECONDS" "$WAIT_SECONDS" || failed=$((failed + 1))
+  vpn_run excluded system "$VPN_HOLD_SECONDS" "$WAIT_SECONDS" || failed=$((failed + 1))
+  vpn_run allowed-shell system "$VPN_HOLD_SECONDS" "$WAIT_SECONDS" || failed=$((failed + 1))
+  vpn_run allowed-shell-self system "$VPN_HOLD_SECONDS" "$WAIT_SECONDS" || failed=$((failed + 1))
+  if [ "$failed" -gt 0 ]; then
+    echo "停下: 有 ${failed} 种组合没有跑成。" >&2
+    return 1
+  fi
 }
 
 do_grant() {
@@ -160,6 +278,26 @@ case "$ACTION" in
     do_run after-grant
     "$ADB" -s "$SERIAL" shell appops set "$PROBE_ID" GET_USAGE_STATS allow
     do_run after-usage-access
+    ;;
+  vpn)
+    if [ "$TARGET" = "emulator" ]; then
+      trap do_uninstall EXIT
+      do_install
+      vpn_matrix
+    else
+      # 真机: 只有"只有探针自己的流量进 VPN"这一种，不改任何授权，不代人点对话框。
+      VPN_DNS="${2:-}"
+      case "$VPN_DNS" in
+        none|system|system-no-dot) ;;
+        *) usage ;;
+      esac
+      if ! "$ADB" -s "$SERIAL" shell pm list packages 2>/dev/null | tr -d '\r' | grep -q "^package:${PROBE_ID}\$"; then
+        echo "停下: 探针 App 还没装。先运行 scripts/probe-app device <序列号> install。" >&2
+        exit 1
+      fi
+      echo "手机上会弹出系统的 VPN 对话框，请在 ${VPN_DEVICE_WAIT_SECONDS} 秒内点同意。只有探针 App 自己的流量会进这个 VPN，测试做完它自己断开。"
+      vpn_run only-self "$VPN_DNS" 0 "$VPN_DEVICE_WAIT_SECONDS"
+    fi
     ;;
   nodebug)
     [ "$TARGET" = "emulator" ] || { echo "停下: nodebug 只能用在模拟器上（要用模拟器的 root 权限取结果）。" >&2; exit 1; }

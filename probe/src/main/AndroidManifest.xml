@@ -5,8 +5,9 @@
     <!--
         探针 App 只声明只读权限，用来验证它们在目标系统上的实际行为。
         其中 GET_HISTORICAL_APP_OPS_STATS 已经证明授予不了，正式 App 不声明它；探针保留它是为了能重做这个验证。
-        没有 INTERNET: 探针不联网。
         后三个权限普通 App 拿不到，要靠 adb 的 pm grant 或系统设置里的开关，所以要让 Lint 放行。
+        INTERNET 和 ACCESS_NETWORK_STATE 只给 VPN 探针用: 本机代理要开套接字，建 VPN 之前要看有没有别的 VPN 连着。
+        只读探针不联网；VPN 探针真正往外连的只有 App 联网白名单里的一个主机。
     -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -21,6 +22,9 @@
         android:name="android.permission.GET_HISTORICAL_APP_OPS_STATS"
         tools:ignore="ProtectedPermissions" />
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -29,7 +33,7 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
-        <!-- exported: 脚本用 am start 带参数启动它。它不接收任何数据，只读两个启动参数。 -->
+        <!-- exported: 脚本用 am start 带参数启动它。它不接收任何数据，只读几个启动参数（见 ProbeActivity 的说明）。 -->
         <activity
             android:name=".ProbeActivity"
             android:exported="true">
@@ -38,6 +42,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            VPN 探针。不导出: 只有系统（建 VPN 时）和本 App 自己的页面会启动它。
+            系统要求 VPN 服务声明 BIND_VPN_SERVICE 这个权限和下面这个 action。
+            不是前台服务: 它只在探针的页面开着的时候运行不到一分半钟。
+        -->
+        <service
+            android:name=".VpnProbeService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
 
     </application>
 

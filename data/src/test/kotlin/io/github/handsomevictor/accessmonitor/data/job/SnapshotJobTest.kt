@@ -14,6 +14,8 @@ import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets.DAY
 import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets.HOUR
 import io.github.handsomevictor.accessmonitor.data.db.AppEntity
+import io.github.handsomevictor.accessmonitor.data.db.CaptureFlowEntity
+import io.github.handsomevictor.accessmonitor.data.db.CaptureSessionEntity
 import io.github.handsomevictor.accessmonitor.data.db.ChangeEventEntity
 import io.github.handsomevictor.accessmonitor.data.db.FindingEntity
 import io.github.handsomevictor.accessmonitor.data.db.MonitorDatabase
@@ -159,6 +161,37 @@ class SnapshotJobTest {
         assertEquals("跨着保留期起点的那一天留着", listOf(oldDay + DAY, now - DAY), db.usageDao().netSince(0).map { it.day })
         assertEquals(1, db.feedDao().findings().size)
         assertEquals(1, db.feedDao().trusts().size)
+    }
+
+    @Test
+    fun `清理 - 抓包按整次删，只看结束时间；还没结束的不动`() {
+        val cutoff = now - 90 * DAY
+        val capture = db.captureDao()
+        fun session(startedAt: Long, endedAt: Long?) = capture.insertSession(CaptureSessionEntity(startedAt = startedAt, endedAt = endedAt, scope = "*"))
+        fun flow(sessionId: Long, port: Int, time: Long) =
+            CaptureFlowEntity(sessionId = sessionId, uid = 10_001, packageName = "com.example.a", proto = "TCP", dstIp = "192.0.2.1", dstPort = port, host = "", hostSource = "NONE", bytesUp = 1, bytesDown = 1, firstSeen = time, lastSeen = time, count = 1)
+
+        val old = session(cutoff - HOUR, cutoff - 1)
+        val edge = session(cutoff - HOUR, cutoff)
+        // 开始得早、结束在保留期内: 整次留着，连它早于保留期的那条记录也留着。
+        val straddling = session(cutoff - HOUR, cutoff + HOUR)
+        val unfinished = session(cutoff - 10 * DAY, null)
+        capture.insertFlows(
+            listOf(
+                flow(old, 1, cutoff - HOUR), flow(old, 2, cutoff - 2),
+                flow(edge, 1, cutoff - 2),
+                flow(straddling, 1, cutoff - 2), flow(straddling, 2, cutoff + 1),
+                flow(unfinished, 1, cutoff - 10 * DAY),
+            ),
+        )
+
+        assertEquals("一次会话加它的两条记录", 3, cleaner().cleanIfDue(period))
+        assertNull(capture.session(old))
+        assertEquals(listOf(edge, straddling, unfinished), listOf(edge, straddling, unfinished).filter { capture.session(it) != null })
+        assertNull("旧会话的记录不留", capture.lastFlowTime(old))
+        assertEquals(cutoff - 2, capture.lastFlowTime(edge))
+        assertEquals(cutoff + 1, capture.lastFlowTime(straddling))
+        assertEquals(cutoff - 10 * DAY, capture.lastFlowTime(unfinished))
     }
 
     @Test

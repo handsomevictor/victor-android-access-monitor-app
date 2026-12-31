@@ -1,8 +1,10 @@
 package io.github.handsomevictor.accessmonitor.probe
 
+import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,25 +30,49 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 探针 App 唯一的页面: 一个按钮，点了以后运行全部探针，把结果显示出来。
+ * 探针 App 唯一的页面: 两个按钮，一个运行全部只读探针，一个运行 VPN 探针，把结果显示出来。
  *
  * 也可以用命令启动并自动运行（脚本用）:
- * `am start -n <包名>/.ProbeActivity --ez autorun true --es label <名字>`
+ * - 只读探针: `am start -n <包名>/.ProbeActivity --ez autorun true --es label <名字>`
+ * - VPN 探针: `am start -n <包名>/.ProbeActivity --es vpn <模式> --es dns <none|system> --es label <名字> --ei hold <秒>`
+ *   模式见 [VpnProbeConfig]。按钮运行的是"只有探针自己的流量进 VPN"的那一种。
  */
 class ProbeActivity : ComponentActivity() {
 
     private var output by mutableStateOf("")
     private var running by mutableStateOf(false)
 
+    // 正在等系统的 VPN 授权对话框时，记着要跑的是哪一次。
+    private var pendingVpn: VpnProbeConfig? = null
+
+    private val vpnConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val config = pendingVpn
+        pendingVpn = null
+        if (config != null) {
+            if (result.resultCode == RESULT_OK) {
+                startService(config.toIntent(this))
+            } else {
+                lifecycleScope.launch(Dispatchers.IO) { VpnProbeService.publishRefusal(applicationContext, config, "consent denied") }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val label = safeLabel(intent.getStringExtra(EXTRA_LABEL))
+        val vpnMode = intent.getStringExtra(VpnProbeConfig.EXTRA_MODE)
+        val vpnDns = intent.getStringExtra(VpnProbeConfig.EXTRA_DNS)
+        // 按钮永远只跑"只有探针自己的流量进 VPN"的那一种；别的模式只能由启动参数指定。
+        val buttonVpnConfig = VpnProbeConfig.of(VpnProbeConfig.MODE_ONLY_SELF, vpnDns, label, holdSeconds = 0)
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(modifier = Modifier.safeDrawingPadding().padding(16.dp)) {
                         Button(onClick = { runProbes(label) }, enabled = !running) {
                             Text(stringResource(if (running) R.string.probe_running else R.string.probe_run_all))
+                        }
+                        Button(onClick = { runVpnProbe(buttonVpnConfig) }, enabled = !running) {
+                            Text(stringResource(if (running) R.string.probe_running else R.string.probe_run_vpn))
                         }
                         Text(
                             text = output.ifEmpty { stringResource(R.string.probe_hint) },
@@ -61,9 +87,39 @@ class ProbeActivity : ComponentActivity() {
                 }
             }
         }
+        // VPN 探针在服务里运行，结果从这里收。
+        lifecycleScope.launch {
+            VpnProbeService.results.collect { text ->
+                if (text != null) {
+                    output = text
+                    running = false
+                }
+            }
+        }
         // 只在第一次创建时自动运行，旋转屏幕不会重复跑。
-        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_AUTORUN, false)) {
-            runProbes(label)
+        if (savedInstanceState == null) {
+            if (vpnMode != null) {
+                runVpnProbe(VpnProbeConfig.of(vpnMode, vpnDns, label, intent.getIntExtra(VpnProbeConfig.EXTRA_HOLD, 0)))
+            } else if (intent.getBooleanExtra(EXTRA_AUTORUN, false)) {
+                runProbes(label)
+            }
+        }
+    }
+
+    /**
+     * 运行 VPN 探针。系统还没有授权这个 App 建 VPN 时，先弹系统的授权对话框，点了同意才开始；
+     * 点了取消就只写一份"拒绝"的结果。
+     */
+    private fun runVpnProbe(config: VpnProbeConfig) {
+        if (running) return
+        running = true
+        VpnProbeService.results.value = null
+        val consent = VpnService.prepare(this)
+        if (consent == null) {
+            startService(config.toIntent(this))
+        } else {
+            pendingVpn = config
+            vpnConsent.launch(consent)
         }
     }
 
@@ -93,6 +149,6 @@ class ProbeActivity : ComponentActivity() {
         const val EXTRA_AUTORUN = "autorun"
         const val EXTRA_LABEL = "label"
         const val DEFAULT_LABEL = "manual"
-        const val MAX_LABEL_LENGTH = 32
+        const val MAX_LABEL_LENGTH = 48
     }
 }
