@@ -6,6 +6,10 @@ import io.github.handsomevictor.accessmonitor.core.net.NetSamples.referenceTrans
 import io.github.handsomevictor.accessmonitor.core.net.NetSamples.storedIpv4Checksum
 import io.github.handsomevictor.accessmonitor.core.net.NetSamples.storedTransportChecksum
 import io.github.handsomevictor.accessmonitor.core.testing.PropTest
+import io.kotest.property.Arb
+import io.kotest.property.arbitrary.arbitrary
+import io.kotest.property.arbitrary.boolean
+import io.kotest.property.arbitrary.long
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -226,6 +230,67 @@ class NatRewriterTest {
             assertEquals(packet.ip.source, restored.ip.destination)
             assertEquals(packet.transport.destinationPort, restored.transport.sourcePort)
             assertEquals(packet.transport.sourcePort, restored.transport.destinationPort)
+        }
+    }
+
+    /**
+     * 一条流后面的某个包: 内容借 [shape] 的，经过的时候用的代理端口是 [proxyPort]，
+     * 离记下这条流过了 [elapsed] 毫秒。[closed] 表示这之前会话已经被关闭。
+     */
+    private class Later(val shape: Packet, val proxyPort: Int, val closed: Boolean, val elapsed: Long)
+
+    /** 经过的时间不超过会话还查得到的期限: 没关的是过期时间，关闭中的是停留时间。两头的边界都会取到。 */
+    private val laterPackets: Arb<Later> = arbitrary {
+        val closed = Arb.boolean().bind()
+        val limit = if (closed) NatTable.DEFAULT_CLOSE_LINGER_MS else NatTable.DEFAULT_IDLE_TIMEOUT_MS
+        Later(NetSamples.packet.bind(), NetSamples.port.bind(), closed, Arb.long(0L..limit).bind())
+    }
+
+    @Test
+    fun `PT-12 记下一条流以后，它后面的包按出方向都查得到远端端口，改写过去再改回来还是原来的包`() {
+        PropTest.forAll(NetSamples.packet, laterPackets) { first, later ->
+            val appAddress = first.ip.source
+            val remoteAddress = first.ip.destination
+            val appPort = first.transport.sourcePort
+            val remotePort = first.transport.destinationPort
+            val proxyPort = later.proxyPort
+
+            val table = NatTable()
+            val opening = first.toBytes()
+            assertEquals(NatTable.Recorded.NEW, table.recordOutbound(opening, parse(opening), nowMs = 1000))
+            if (later.closed) assertTrue(table.close(remoteAddress.toByteArray(), appPort, nowMs = 1000))
+            val now = 1000 + later.elapsed
+
+            // 同一条流后面的一个包: 地址和端口一样，别的（标志、序号、负载）随便。
+            val shape = if (first.transport is TcpLayer) tcpLike(later.shape) else udpLike(later.shape)
+            val next = Packet(first.ip, reported(shape, appPort, remotePort))
+            val original = next.toBytes()
+            val bytes = original.copyOf()
+            val header = parse(bytes)
+            val found = table.lookupOutbound(bytes, header, now)
+            assertEquals(remotePort, found)
+            // 查表不改包。
+            assertArrayEquals(original, bytes)
+
+            // 出方向: A:sp → R:dp 变成 R:sp → A:P。
+            assertTrue(NatRewriter.outbound(bytes, header, proxyPort))
+            assertEquals(Packet(readdressed(next, remoteAddress, appAddress), reported(next.transport, appPort, proxyPort)), PacketCodec.decode(bytes)!!)
+            assertChecksumsExact(bytes, udpWithoutChecksum = false)
+            // 再对调一次、把目的端口换回查到的那个，每个字节都和原来一样。
+            assertTrue(NatRewriter.outbound(bytes, header, found))
+            assertArrayEquals(original, bytes)
+
+            // 同一个源端口、同一个远端地址、另一个目的端口的包是另一条连接的: 查不到。
+            val elsewhere = Packet(first.ip, reported(next.transport, appPort, remotePort xor 1)).toBytes()
+            assertEquals(NatTable.NOT_FOUND, table.lookupOutbound(elsewhere, parse(elsewhere), now))
+
+            // 代理的回包 A:P → R:sp: 查到同一个端口，改写以后是 R:dp → A:sp，正好是原来那条连接的另一头。
+            val reply = Packet(first.ip, reported(next.transport, proxyPort, appPort)).toBytes()
+            val replyHeader = parse(reply)
+            assertEquals(remotePort, table.lookupInbound(reply, replyHeader, now))
+            assertTrue(NatRewriter.inbound(reply, replyHeader, remotePort))
+            assertEquals(Packet(readdressed(next, remoteAddress, appAddress), reported(next.transport, remotePort, appPort)), PacketCodec.decode(reply)!!)
+            assertChecksumsExact(reply, udpWithoutChecksum = false)
         }
     }
 

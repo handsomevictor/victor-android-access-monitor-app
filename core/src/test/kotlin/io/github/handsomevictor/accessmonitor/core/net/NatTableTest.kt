@@ -6,10 +6,12 @@ import io.github.handsomevictor.accessmonitor.core.testing.PropTest
 import io.kotest.property.Arb
 import io.kotest.property.arbitrary.arbitrary
 import io.kotest.property.arbitrary.boolean
+import io.kotest.property.arbitrary.choice
 import io.kotest.property.arbitrary.element
 import io.kotest.property.arbitrary.int
 import io.kotest.property.arbitrary.list
 import io.kotest.property.arbitrary.long
+import io.kotest.property.arbitrary.map
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -24,6 +26,28 @@ class NatTableTest {
     private val remote = ip("192.0.2.10").toByteArray()
     private val other = ip("198.51.100.20").toByteArray()
     private val remote6 = ip("2001:db8::10").toByteArray()
+    private val other6 = ip("2001:db8::20").toByteArray()
+
+    /** 两种地址各一个远端，配一个同一种地址的"别的远端"。 */
+    private val families: List<Pair<ByteArray, ByteArray>> = listOf(remote to other, remote6 to other6)
+
+    /** App 发给 [to] 的一个 TCP 包: `A:sourcePort → to:remotePort`。 */
+    private fun outbound(to: ByteArray, sourcePort: Int, remotePort: Int, flags: Int = TcpFlags.ACK): ByteArray {
+        val address = IpAddress.of(to)!!
+        val layer: IpLayer = if (address.isIpv6) Ipv6Layer(ip("2001:db8::2"), address) else Ipv4Layer(ip("10.0.0.2"), address)
+        return Packet(layer, TcpLayer(sourcePort, remotePort, flags = flags)).toBytes()
+    }
+
+    /** 代理回给 App 的一个 TCP 包: `A:P → to:sourcePort`。 */
+    private fun inbound(to: ByteArray, sourcePort: Int): ByteArray = outbound(to, PROXY_PORT, sourcePort)
+
+    private fun parsed(bytes: ByteArray): PacketHeader = PacketHeader().also { it.parse(bytes, 0, bytes.size) }
+
+    /** 造一个出方向的包去查，默认刷新活动时间。 */
+    private fun NatTable.outboundPort(to: ByteArray, sourcePort: Int, remotePort: Int, nowMs: Long): Int {
+        val packet = outbound(to, sourcePort, remotePort)
+        return lookupOutbound(packet, parsed(packet), nowMs)
+    }
 
     // ---------------------------------------------------------------- 例子
 
@@ -196,11 +220,423 @@ class NatTableTest {
     }
 
     @Test
-    fun `容量和过期时间必须大于 0`() {
+    fun `容量、过期时间、停留时间必须大于 0`() {
         assertThrows(IllegalArgumentException::class.java) { NatTable(capacity = 0) }
         assertThrows(IllegalArgumentException::class.java) { NatTable(idleTimeoutMs = 0) }
+        assertThrows(IllegalArgumentException::class.java) { NatTable(closeLingerMs = 0) }
         assertEquals(NatTable.DEFAULT_CAPACITY, NatTable().capacity)
         assertEquals(NatTable.DEFAULT_IDLE_TIMEOUT_MS, NatTable().idleTimeoutMs)
+        assertEquals(30_000L, NatTable.DEFAULT_CLOSE_LINGER_MS)
+        assertEquals(NatTable.DEFAULT_CLOSE_LINGER_MS, NatTable().closeLingerMs)
+        assertEquals(4, NatTable.CLOSE_LINGER_CAP_FACTOR)
+        assertEquals(120_000L, NatTable().closeLingerCapMs)
+        assertEquals(28L, NatTable(closeLingerMs = 7).closeLingerCapMs)
+    }
+
+    // ---------------------------------------------------------------- 按出方向的包查
+
+    @Test
+    fun `按出方向的包查 - 查到记着的远端端口；没记过的包查不到，也不会多出一条会话`() {
+        for ((address, elsewhere) in families) {
+            val table = NatTable()
+            val ack = outbound(address, 40000, 443)
+            // 没有会话时，一个零散的 ACK 查不到，表里也不会因此多出一条。
+            assertEquals(NatTable.NOT_FOUND, table.lookupOutbound(ack, parsed(ack), nowMs = 0))
+            assertEquals(0, table.size)
+
+            val syn = outbound(address, 40000, 443, flags = TcpFlags.SYN)
+            assertEquals(Recorded.NEW, table.recordOutbound(syn, parsed(syn), nowMs = 0))
+            assertEquals(443, table.lookupOutbound(ack, parsed(ack), nowMs = 1))
+            val fin = outbound(address, 40000, 443, flags = TcpFlags.FIN or TcpFlags.ACK)
+            assertEquals(443, table.lookupOutbound(fin, parsed(fin), nowMs = 2))
+            // 查表不改包。
+            assertEquals(outbound(address, 40000, 443).toList(), ack.toList())
+            // 别的源端口、别的远端地址: 另一条流。
+            assertEquals(NatTable.NOT_FOUND, table.outboundPort(address, 40001, 443, nowMs = 2))
+            assertEquals(NatTable.NOT_FOUND, table.outboundPort(elsewhere, 40000, 443, nowMs = 2))
+            assertEquals(1, table.size)
+        }
+    }
+
+    @Test
+    fun `按出方向的包查 - 目的端口和记着的不一样的查不到，也不算活动`() {
+        for ((address, _) in families) {
+            val table = NatTable(idleTimeoutMs = 100)
+            assertEquals(Recorded.NEW, table.record(address, 40000, 443, nowMs = 0))
+            // 同一个源端口、同一个远端地址、另一个目的端口: 是另一条连接的包。
+            assertEquals(NatTable.NOT_FOUND, table.outboundPort(address, 40000, 80, nowMs = 60))
+            assertEquals(NatTable.NOT_FOUND, table.outboundPort(address, 40000, 444, nowMs = 60))
+            // 那两个包没有刷新这条会话: 最后活动还是 0，到 101 时已经过期。
+            assertEquals(443, table.lookup(address, 40000, nowMs = 100))
+            assertEquals(NatTable.NOT_FOUND, table.lookup(address, 40000, nowMs = 101))
+        }
+    }
+
+    @Test
+    fun `按出方向的包查 - 默认刷新活动时间，也可以不刷新；过期的查不到`() {
+        val table = NatTable(idleTimeoutMs = 100)
+        table.record(remote, 1, 443, nowMs = 0)
+        table.record(remote, 2, 443, nowMs = 0)
+        val first = outbound(remote, 1, 443)
+        val second = outbound(remote, 2, 443)
+        assertEquals(443, table.lookupOutbound(first, parsed(first), nowMs = 60))
+        assertEquals(443, table.lookupOutbound(second, parsed(second), nowMs = 60, refresh = false))
+        assertEquals(443, table.lookup(remote, 1, nowMs = 160))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 1, nowMs = 161))
+        assertEquals(443, table.lookup(remote, 2, nowMs = 100))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 2, nowMs = 101))
+        assertEquals(NatTable.NOT_FOUND, table.lookupOutbound(second, parsed(second), nowMs = 101))
+        // 过期以后的那一次查询没有让它又活过来。
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 2, nowMs = 101))
+    }
+
+    @Test
+    fun `按出方向的包查 - 不能处理的包查不到；UDP 的包和 TCP 的一样查`() {
+        val table = NatTable()
+        table.record(remote, 40000, 443, nowMs = 0)
+        table.record(remote6, 40000, 443, nowMs = 0)
+        val good = outbound(remote, 40000, 443)
+        assertEquals(443, table.lookupOutbound(good, parsed(good), nowMs = 0))
+        val good6 = outbound(remote6, 40000, 443)
+        assertEquals(443, table.lookupOutbound(good6, parsed(good6), nowMs = 0))
+
+        // 分片。
+        val fragment = good.copyOf().also { putU16(it, 6, 0x2000) }
+        assertEquals(PacketVerdict.FRAGMENT, parsed(fragment).verdict)
+        assertEquals(NatTable.NOT_FOUND, table.lookupOutbound(fragment, parsed(fragment), nowMs = 0))
+        // 上层不是 TCP 也不是 UDP: IPv4 的协议号、IPv6 的"下一个头"改成 ICMP 的。
+        val icmp = good.copyOf().also { it[9] = 1 }
+        assertEquals(PacketVerdict.UNSUPPORTED, parsed(icmp).verdict)
+        assertEquals(NatTable.NOT_FOUND, table.lookupOutbound(icmp, parsed(icmp), nowMs = 0))
+        val icmp6 = good6.copyOf().also { it[6] = 58 }
+        assertEquals(PacketVerdict.UNSUPPORTED, parsed(icmp6).verdict)
+        assertEquals(NatTable.NOT_FOUND, table.lookupOutbound(icmp6, parsed(icmp6), nowMs = 0))
+        // 不完整的包。
+        val truncated = PacketHeader().also { it.parse(good, 0, good.size - 1) }
+        assertEquals(PacketVerdict.TRUNCATED, truncated.verdict)
+        assertEquals(NatTable.NOT_FOUND, table.lookupOutbound(good, truncated, nowMs = 0))
+        // 头不是对这个数组解析的（数组放不下）。
+        assertEquals(NatTable.NOT_FOUND, table.lookupOutbound(good.copyOf(20), parsed(good), nowMs = 0))
+
+        // 表不分协议: 地址和端口一样的 UDP 包查到的是同一条。
+        val udp = Packet(Ipv4Layer(ip("10.0.0.2"), ip("192.0.2.10")), UdpLayer(40000, 443)).toBytes()
+        assertEquals(443, table.lookupOutbound(udp, parsed(udp), nowMs = 0))
+        assertEquals(2, table.size)
+    }
+
+    // ---------------------------------------------------------------- 关闭
+
+    @Test
+    fun `关闭 - 关闭中的会话三种查法都还查得到，包还能改写`() {
+        for ((address, _) in families) {
+            val table = NatTable(idleTimeoutMs = 1000, closeLingerMs = 30)
+            val syn = outbound(address, 40000, 443, flags = TcpFlags.SYN)
+            assertEquals(Recorded.NEW, table.recordOutbound(syn, parsed(syn), nowMs = 0))
+            assertTrue(table.close(address, 40000, nowMs = 100))
+            assertEquals(1, table.size)
+
+            assertEquals(443, table.lookup(address, 40000, nowMs = 110))
+            // 关闭以后还在路上的包: App 那边的 FIN，代理那边的回包。
+            val fin = outbound(address, 40000, 443, flags = TcpFlags.FIN or TcpFlags.ACK)
+            val finHeader = parsed(fin)
+            assertEquals(443, table.lookupOutbound(fin, finHeader, nowMs = 110, refresh = false))
+            assertTrue(NatRewriter.outbound(fin, finHeader, PROXY_PORT))
+            val reply = inbound(address, 40000)
+            val replyHeader = parsed(reply)
+            val port = table.lookupInbound(reply, replyHeader, nowMs = 110)
+            assertEquals(443, port)
+            assertTrue(NatRewriter.inbound(reply, replyHeader, port))
+            assertEquals(443, replyHeader.sourcePort)
+        }
+    }
+
+    @Test
+    fun `关闭 - 没有活动的话过了停留时间就过期，正好到时间还不算`() {
+        for ((address, _) in families) {
+            val table = NatTable(idleTimeoutMs = 1000, closeLingerMs = 30)
+            table.record(address, 40000, 443, nowMs = 0)
+            table.record(address, 40001, 443, nowMs = 0)
+            assertTrue(table.close(address, 40000, nowMs = 100))
+            assertEquals(443, table.lookup(address, 40000, nowMs = 130))
+            assertEquals(NatTable.NOT_FOUND, table.lookup(address, 40000, nowMs = 131))
+            assertEquals(NatTable.NOT_FOUND, table.outboundPort(address, 40000, 443, nowMs = 131))
+            val reply = inbound(address, 40000)
+            assertEquals(NatTable.NOT_FOUND, table.lookupInbound(reply, parsed(reply), nowMs = 131))
+            // 过期以后的查询没有让它又活过来。
+            assertEquals(NatTable.NOT_FOUND, table.lookup(address, 40000, nowMs = 131))
+            // 没关的那条不受影响，还是按 idleTimeoutMs 算。
+            assertEquals(443, table.lookup(address, 40001, nowMs = 1000))
+            assertEquals(NatTable.NOT_FOUND, table.lookup(address, 40001, nowMs = 1001))
+        }
+    }
+
+    @Test
+    fun `关闭 - 停留时间从关闭和最后活动里晚的那个算起`() {
+        val table = NatTable(idleTimeoutMs = 1000, closeLingerMs = 30)
+        // 关闭之后还有活动: 从最后一次活动算起。
+        table.record(remote, 1, 443, nowMs = 0)
+        assertTrue(table.close(remote, 1, nowMs = 100))
+        assertEquals(443, table.lookup(remote, 1, nowMs = 120, refresh = true))
+        assertEquals(443, table.lookup(remote, 1, nowMs = 150))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 1, nowMs = 151))
+        // 最后的活动在关闭之前: 从关闭算起。
+        table.record(remote, 2, 443, nowMs = 0)
+        assertEquals(443, table.lookup(remote, 2, nowMs = 90, refresh = true))
+        assertTrue(table.close(remote, 2, nowMs = 100))
+        assertEquals(443, table.lookup(remote, 2, nowMs = 130))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 2, nowMs = 131))
+        // 不刷新的查询不算活动。
+        table.record(remote, 3, 443, nowMs = 0)
+        assertTrue(table.close(remote, 3, nowMs = 100))
+        assertEquals(443, table.lookup(remote, 3, nowMs = 125))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 3, nowMs = 131))
+        // 按包查的两种都算活动。
+        table.record(remote, 4, 443, nowMs = 0)
+        assertTrue(table.close(remote, 4, nowMs = 100))
+        assertEquals(443, table.outboundPort(remote, 4, 443, nowMs = 120))
+        assertEquals(443, table.lookup(remote, 4, nowMs = 150))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 4, nowMs = 151))
+        table.record(remote, 5, 443, nowMs = 0)
+        assertTrue(table.close(remote, 5, nowMs = 100))
+        val reply = inbound(remote, 5)
+        assertEquals(443, table.lookupInbound(reply, parsed(reply), nowMs = 120))
+        assertEquals(443, table.lookup(remote, 5, nowMs = 150))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 5, nowMs = 151))
+    }
+
+    @Test
+    fun `关闭 - 一直有活动也只留到关闭后 4 倍的停留时间`() {
+        for ((address, _) in families) {
+            val table = NatTable(idleTimeoutMs = 1000, closeLingerMs = 30)
+            assertEquals(120L, table.closeLingerCapMs)
+            table.record(address, 1, 443, nowMs = 0)
+            assertTrue(table.close(address, 1, nowMs = 100))
+            for (now in longArrayOf(125, 150, 175, 200)) assertEquals(443, table.lookup(address, 1, nowMs = now, refresh = true))
+            // 正好到上限还在；多 1 毫秒就过期，哪怕 1 毫秒之前还有活动。
+            assertEquals(443, table.lookup(address, 1, nowMs = 220, refresh = true))
+            assertEquals(NatTable.NOT_FOUND, table.lookup(address, 1, nowMs = 221, refresh = true))
+            assertEquals(NatTable.NOT_FOUND, table.outboundPort(address, 1, 443, nowMs = 221))
+            assertEquals(1, table.expire(nowMs = 221))
+            assertEquals(0, table.size)
+        }
+    }
+
+    @Test
+    fun `关闭 - 再关一次不重新计时`() {
+        val table = NatTable(idleTimeoutMs = 1000, closeLingerMs = 30)
+        // 第二次关闭不算活动，不把停留时间往后推。
+        table.record(remote, 1, 443, nowMs = 0)
+        assertTrue(table.close(remote, 1, nowMs = 100))
+        assertTrue(table.close(remote, 1, nowMs = 125))
+        assertEquals(443, table.lookup(remote, 1, nowMs = 130))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 1, nowMs = 131))
+        // 上限也还是从第一次关闭算起。
+        table.record(remote, 2, 443, nowMs = 0)
+        assertTrue(table.close(remote, 2, nowMs = 100))
+        for (now in longArrayOf(125, 150, 175, 200)) {
+            assertEquals(443, table.lookup(remote, 2, nowMs = now, refresh = true))
+            assertTrue(table.close(remote, 2, nowMs = now))
+        }
+        assertEquals(443, table.lookup(remote, 2, nowMs = 220))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 2, nowMs = 221))
+    }
+
+    @Test
+    fun `关闭 - 没有记录、已经过期、地址的长度不对时返回 false`() {
+        val table = NatTable(idleTimeoutMs = 100, closeLingerMs = 30)
+        assertFalse(table.close(remote, 1, nowMs = 0))
+        assertFalse(table.close(ByteArray(5), 1, nowMs = 0))
+        table.record(remote, 1, 443, nowMs = 0)
+        assertFalse(table.close(other, 1, nowMs = 0))
+        assertFalse(table.close(remote6, 1, nowMs = 0))
+        assertFalse(table.close(remote, 2, nowMs = 0))
+        assertFalse(table.close(remote, -1, nowMs = 0))
+        assertFalse(table.close(remote, 65536, nowMs = 0))
+        // 已经过期的关不了，也不会因此又活过来: 没关的按 idleTimeoutMs 算，关闭中的按停留时间算。
+        assertFalse(table.close(remote, 1, nowMs = 101))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 1, nowMs = 101))
+        table.record(remote, 2, 443, nowMs = 0)
+        assertTrue(table.close(remote, 2, nowMs = 10))
+        assertFalse(table.close(remote, 2, nowMs = 41))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 2, nowMs = 41))
+        assertEquals(2, table.size)
+    }
+
+    @Test
+    fun `关闭中的会话 - 同一个键换了远端端口的新连接顶掉它，不算冲突`() {
+        for ((address, _) in families) {
+            val table = NatTable(idleTimeoutMs = 1000, closeLingerMs = 30)
+            assertEquals(Recorded.NEW, table.record(address, 40000, 443, nowMs = 0))
+            // 没关的时候是冲突。
+            assertEquals(Recorded.CONFLICT, table.record(address, 40000, 80, nowMs = 50))
+            assertTrue(table.close(address, 40000, nowMs = 100))
+            val syn = outbound(address, 40000, 80, flags = TcpFlags.SYN)
+            assertEquals(Recorded.NEW, table.recordOutbound(syn, parsed(syn), nowMs = 110))
+            assertEquals(1, table.size)
+            assertEquals(80, table.lookup(address, 40000, nowMs = 110))
+            // 旧连接晚到的包目的端口对不上，不会被当成新连接的包；新连接的包查得到。
+            assertEquals(NatTable.NOT_FOUND, table.outboundPort(address, 40000, 443, nowMs = 111))
+            assertEquals(80, table.outboundPort(address, 40000, 80, nowMs = 111))
+            // 新的这条不是关闭中的: 过了停留时间、过了上限都还在；再来一个别的端口又是冲突。
+            assertEquals(80, table.lookup(address, 40000, nowMs = 142))
+            assertEquals(80, table.lookup(address, 40000, nowMs = 221))
+            assertEquals(Recorded.CONFLICT, table.record(address, 40000, 8080, nowMs = 221))
+            // 它按 idleTimeoutMs 过期（最后活动是 111）。
+            assertEquals(80, table.lookup(address, 40000, nowMs = 1111))
+            assertEquals(NatTable.NOT_FOUND, table.lookup(address, 40000, nowMs = 1112))
+        }
+    }
+
+    @Test
+    fun `关闭中的会话 - 同一个远端端口再记一次就重新打开`() {
+        for ((address, _) in families) {
+            val table = NatTable(idleTimeoutMs = 1000, closeLingerMs = 30)
+            table.record(address, 40000, 443, nowMs = 0)
+            assertTrue(table.close(address, 40000, nowMs = 100))
+            val syn = outbound(address, 40000, 443, flags = TcpFlags.SYN)
+            assertEquals(Recorded.REFRESHED, table.recordOutbound(syn, parsed(syn), nowMs = 110))
+            assertEquals(1, table.size)
+            // 不再是关闭中的: 停留时间和上限都不管它了；换一个端口又是冲突。
+            assertEquals(443, table.lookup(address, 40000, nowMs = 141))
+            assertEquals(443, table.lookup(address, 40000, nowMs = 221))
+            assertEquals(Recorded.CONFLICT, table.record(address, 40000, 80, nowMs = 221))
+            // 它按 idleTimeoutMs 过期（最后活动是 110）。
+            assertEquals(443, table.lookup(address, 40000, nowMs = 1110))
+            assertEquals(NatTable.NOT_FOUND, table.lookup(address, 40000, nowMs = 1111))
+        }
+    }
+
+    @Test
+    fun `关闭中的会话 - 重新打开以后再关，停留时间和上限从新的这次关闭算起`() {
+        val table = NatTable(idleTimeoutMs = 1000, closeLingerMs = 30)
+        table.record(remote, 1, 443, nowMs = 0)
+        assertTrue(table.close(remote, 1, nowMs = 100))
+        assertEquals(Recorded.REFRESHED, table.record(remote, 1, 443, nowMs = 110))
+        assertTrue(table.close(remote, 1, nowMs = 300))
+        for (now in longArrayOf(325, 350, 375, 400)) assertEquals(443, table.lookup(remote, 1, nowMs = now, refresh = true))
+        assertEquals(443, table.lookup(remote, 1, nowMs = 420))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 1, nowMs = 421))
+    }
+
+    @Test
+    fun `关闭中的会话过了停留时间 - 表满时和回收时都算空位`() {
+        val table = NatTable(capacity = 2, idleTimeoutMs = 1000, closeLingerMs = 30)
+        table.record(remote, 1, 443, nowMs = 0)
+        table.record(remote, 2, 443, nowMs = 0)
+        assertEquals(Recorded.FULL, table.record(remote, 3, 443, nowMs = 10))
+        assertTrue(table.close(remote, 1, nowMs = 10))
+        // 停留时间里它还占着位置。
+        assertEquals(Recorded.FULL, table.record(remote, 3, 443, nowMs = 40))
+        assertEquals(443, table.lookup(remote, 1, nowMs = 40))
+        // 过了以后，表满时把它回收，新的记得进去。
+        assertEquals(Recorded.NEW, table.record(remote, 3, 443, nowMs = 41))
+        assertEquals(2, table.size)
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 1, nowMs = 41))
+        assertEquals(443, table.lookup(remote, 2, nowMs = 41))
+        assertEquals(443, table.lookup(remote, 3, nowMs = 41))
+
+        // expire 只回收过了停留时间的。
+        assertTrue(table.close(remote, 2, nowMs = 50))
+        assertTrue(table.close(remote, 3, nowMs = 60))
+        assertEquals(0, table.expire(nowMs = 80))
+        assertEquals(1, table.expire(nowMs = 81))
+        assertEquals(1, table.size)
+        assertEquals(443, table.lookup(remote, 3, nowMs = 81))
+        assertEquals(1, table.expire(nowMs = 91))
+        assertEquals(0, table.size)
+    }
+
+    @Test
+    fun `关闭中的会话过了停留时间 - 同一个键再记是新的一条，不是关闭中的`() {
+        val table = NatTable(idleTimeoutMs = 1000, closeLingerMs = 30)
+        // 同一个远端端口: 过了停留时间以后是新记一条（NEW），不是重新打开（REFRESHED）。
+        table.record(remote, 1, 443, nowMs = 0)
+        assertTrue(table.close(remote, 1, nowMs = 100))
+        assertEquals(Recorded.NEW, table.record(remote, 1, 443, nowMs = 131))
+        assertEquals(443, table.lookup(remote, 1, nowMs = 1131))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 1, nowMs = 1132))
+        // 另一个远端端口也一样。
+        table.record(remote, 2, 443, nowMs = 0)
+        assertTrue(table.close(remote, 2, nowMs = 100))
+        assertEquals(Recorded.NEW, table.record(remote, 2, 80, nowMs = 131))
+        assertEquals(80, table.lookup(remote, 2, nowMs = 1131))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 2, nowMs = 1132))
+        assertEquals(2, table.size)
+    }
+
+    @Test
+    fun `关闭中的会话 - 删除和清空照旧`() {
+        val table = NatTable(closeLingerMs = 30)
+        table.record(remote, 1, 443, nowMs = 0)
+        assertTrue(table.close(remote, 1, nowMs = 10))
+        assertTrue(table.remove(remote, 1))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 1, nowMs = 10))
+        assertFalse(table.close(remote, 1, nowMs = 10))
+        // 删掉以后键马上能再用，新的这条不是关闭中的。
+        assertEquals(Recorded.NEW, table.record(remote, 1, 80, nowMs = 10))
+        assertEquals(80, table.lookup(remote, 1, nowMs = 41))
+        assertTrue(table.close(remote, 1, nowMs = 41))
+        table.clear()
+        assertEquals(0, table.size)
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 1, nowMs = 41))
+    }
+
+    @Test
+    fun `按出方向的包关闭 - 目的端口对不上的、不能处理的包不关`() {
+        for ((address, _) in families) {
+            val table = NatTable(idleTimeoutMs = 1000, closeLingerMs = 30)
+            table.record(address, 40000, 443, nowMs = 0)
+            // 另一条连接的包（目的端口不一样）、没有记录的流。
+            val stray = outbound(address, 40000, 80, flags = TcpFlags.RST)
+            assertFalse(table.closeOutbound(stray, parsed(stray), nowMs = 100))
+            val unknown = outbound(address, 40001, 443, flags = TcpFlags.RST)
+            assertFalse(table.closeOutbound(unknown, parsed(unknown), nowMs = 100))
+            // 不完整的包；头不是对这个数组解析的。
+            val reset = outbound(address, 40000, 443, flags = TcpFlags.RST)
+            assertFalse(table.closeOutbound(reset, PacketHeader().also { it.parse(reset, 0, reset.size - 1) }, nowMs = 100))
+            assertFalse(table.closeOutbound(reset.copyOf(20), parsed(reset), nowMs = 100))
+            // 上面几次都没有把它关掉: 过了停留时间还在。
+            assertEquals(443, table.lookup(address, 40000, nowMs = 131))
+
+            assertTrue(table.closeOutbound(reset, parsed(reset), nowMs = 200))
+            assertEquals(443, table.lookup(address, 40000, nowMs = 230))
+            assertEquals(NatTable.NOT_FOUND, table.lookup(address, 40000, nowMs = 231))
+            // 已经过期的关不了。
+            assertFalse(table.closeOutbound(reset, parsed(reset), nowMs = 231))
+        }
+    }
+
+    @Test
+    fun `关闭 - 时间往回走、两个时间离得极远时不会算错`() {
+        val table = NatTable(idleTimeoutMs = 1000, closeLingerMs = 30)
+        // 关闭时给的时间比最后活动还早: 停留时间从最后活动算起，往回走的时间也不会把它改早。
+        table.record(remote, 1, 443, nowMs = 1000)
+        assertTrue(table.close(remote, 1, nowMs = 500))
+        assertEquals(443, table.lookup(remote, 1, nowMs = 400, refresh = true))
+        assertEquals(443, table.lookup(remote, 1, nowMs = 1030))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 1, nowMs = 1031))
+        // 上限也从最后活动算起，不是从那个更早的时间。
+        table.record(remote, 2, 443, nowMs = 1000)
+        assertTrue(table.close(remote, 2, nowMs = 500))
+        for (now in longArrayOf(1025, 1050, 1075, 1100)) assertEquals(443, table.lookup(remote, 2, nowMs = now, refresh = true))
+        assertEquals(443, table.lookup(remote, 2, nowMs = 1120))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 2, nowMs = 1121))
+        // 减法会溢出的两个时间。
+        table.record(remote, 3, 443, nowMs = Long.MIN_VALUE)
+        assertTrue(table.close(remote, 3, nowMs = Long.MIN_VALUE))
+        assertEquals(443, table.lookup(remote, 3, nowMs = Long.MIN_VALUE + 30))
+        assertEquals(NatTable.NOT_FOUND, table.lookup(remote, 3, nowMs = Long.MAX_VALUE))
+
+        // 停留时间大到乘 4 会溢出: 上限封顶在最大值，不会变成负数。
+        val half = Long.MAX_VALUE / 2
+        val huge = NatTable(closeLingerMs = half)
+        assertEquals(Long.MAX_VALUE, huge.closeLingerCapMs)
+        huge.record(remote, 1, 443, nowMs = Long.MIN_VALUE)
+        assertTrue(huge.close(remote, 1, nowMs = Long.MIN_VALUE))
+        assertEquals(443, huge.lookup(remote, 1, nowMs = Long.MIN_VALUE + half, refresh = true))
+        assertEquals(443, huge.lookup(remote, 1, nowMs = Long.MIN_VALUE + half + half, refresh = true))
+        // 离关闭的时间已经超过能表示的范围（减法溢出）: 过期，尽管离最后活动只有 10 毫秒。
+        assertEquals(NatTable.NOT_FOUND, huge.lookup(remote, 1, nowMs = Long.MIN_VALUE + half + half + 10))
     }
 
     // ---------------------------------------------------------------- PT-13
@@ -208,6 +644,8 @@ class NatTableTest {
     private sealed interface Op {
         data class Record(val flow: Int, val remotePort: Int) : Op
         data class Lookup(val flow: Int, val refresh: Boolean) : Op
+        data class LookupOutbound(val flow: Int, val remotePort: Int, val refresh: Boolean) : Op
+        data class Close(val flow: Int) : Op
         data class Remove(val flow: Int) : Op
         data class Advance(val ms: Long) : Op
         data object Expire : Op
@@ -226,34 +664,66 @@ class NatTableTest {
         addresses.flatMap { address -> listOf(1000, 1001, 65535).map { Flow(address, it) } }
     }
 
+    private val remotePorts: Arb<Int> = Arb.element(0, 80, 443, 65535)
+
     private val ops: Arb<List<Op>> = Arb.list(
         arbitrary {
             val flow = Arb.int(flows.indices).bind()
-            when (Arb.int(0..9).bind()) {
-                0, 1, 2, 3 -> Op.Record(flow, Arb.element(0, 80, 443, 65535).bind())
-                4, 5, 6 -> Op.Lookup(flow, Arb.boolean().bind())
-                7 -> Op.Remove(flow)
-                8 -> Op.Advance(Arb.long(0L..150L).bind())
+            when (Arb.int(0..13).bind()) {
+                0, 1, 2, 3 -> Op.Record(flow, remotePorts.bind())
+                4, 5 -> Op.Lookup(flow, Arb.boolean().bind())
+                6, 7 -> Op.LookupOutbound(flow, remotePorts.bind(), Arb.boolean().bind())
+                8, 9 -> Op.Close(flow)
+                10 -> Op.Remove(flow)
+                // 有长有短: 长的越过过期时间，短的落在停留时间里面和它的两边。
+                11, 12 -> Op.Advance(Arb.choice(Arb.long(0L..150L), Arb.long(0L..35L)).bind())
                 else -> Op.Expire
             }
         },
         0..80,
     )
 
-    /** 对照用的表: 同样的规则，用最直白的写法。 */
-    private class Model(val capacity: Int, val timeout: Long) {
-        class Entry(val remotePort: Int, var lastActive: Long)
+    /**
+     * 一条连接收尾的样子: 记下以后马上关闭，然后密密地来包（多数会刷新活动时间），时间一小步一小步地走。
+     * 上面那种随便排的序列很少能让一条关闭中的会话一直有活动、一路走到上限，这种专门走到那里。
+     */
+    private val tails: Arb<List<Op>> = Arb.list(
+        arbitrary {
+            when (Arb.int(0..9).bind()) {
+                0, 1, 2, 3 -> Op.Lookup(0, refresh = true)
+                4 -> Op.LookupOutbound(0, 443, refresh = true)
+                5 -> Op.Lookup(0, refresh = false)
+                6 -> Op.Close(0)
+                else -> Op.Advance(Arb.long(0L..20L).bind())
+            }
+        },
+        0..80,
+    ).map { listOf(Op.Record(0, 443), Op.Close(0)) + it }
+
+    /** 两种序列各占一半。 */
+    private val sequences: Arb<List<Op>> = Arb.choice(ops, tails)
+
+    /** 对照用的表: 同样的规则，用最直白的写法（过期按"到哪个时刻为止"算，不按"过了多久"算）。 */
+    private class Model(val capacity: Int, val timeout: Long, val linger: Long) {
+        /** [closedAt] 不是 null 表示关闭中，值是第一次关闭的时间。 */
+        class Entry(val remotePort: Int, var lastActive: Long, var closedAt: Long? = null)
 
         val entries = HashMap<Int, Entry>()
 
-        fun alive(entry: Entry, now: Long): Boolean = now - entry.lastActive <= timeout
+        fun alive(entry: Entry, now: Long): Boolean {
+            val closedAt = entry.closedAt ?: return now <= entry.lastActive + timeout
+            return now <= minOf(maxOf(closedAt, entry.lastActive) + linger, closedAt + 4 * linger)
+        }
 
         fun record(flow: Int, remotePort: Int, now: Long): Recorded {
             val entry = entries[flow]
             if (entry != null && alive(entry, now)) {
-                if (entry.remotePort != remotePort) return Recorded.CONFLICT
-                entry.lastActive = now
-                return Recorded.REFRESHED
+                if (entry.remotePort == remotePort) {
+                    entry.lastActive = now
+                    entry.closedAt = null
+                    return Recorded.REFRESHED
+                }
+                if (entry.closedAt == null) return Recorded.CONFLICT
             }
             if (entry == null && entries.size >= capacity) {
                 entries.values.removeAll { !alive(it, now) }
@@ -263,18 +733,26 @@ class NatTableTest {
             return Recorded.NEW
         }
 
-        fun lookup(flow: Int, now: Long, refresh: Boolean): Int {
+        /** [remotePort] 不是 null 时是按出方向的包查: 记着的端口和它不一样就查不到。 */
+        fun lookup(flow: Int, now: Long, refresh: Boolean, remotePort: Int? = null): Int {
             val entry = entries[flow]?.takeIf { alive(it, now) } ?: return NatTable.NOT_FOUND
+            if (remotePort != null && entry.remotePort != remotePort) return NatTable.NOT_FOUND
             if (refresh) entry.lastActive = now
             return entry.remotePort
+        }
+
+        fun close(flow: Int, now: Long): Boolean {
+            val entry = entries[flow]?.takeIf { alive(it, now) } ?: return false
+            if (entry.closedAt == null) entry.closedAt = now
+            return true
         }
     }
 
     @Test
-    fun `PT-13 任意的增、查、过期序列下，不同的流不会查到对方的目的地址`() {
-        PropTest.forAll(ops, Arb.int(1..6)) { sequence, capacity ->
-            val table = NatTable(capacity = capacity, idleTimeoutMs = 100)
-            val model = Model(capacity, timeout = 100)
+    fun `PT-13 任意的增、查、关闭、过期序列下，不同的流不会查到对方的目的地址`() {
+        PropTest.forAll(sequences, Arb.int(1..6)) { sequence, capacity ->
+            val table = NatTable(capacity = capacity, idleTimeoutMs = 100, closeLingerMs = 30)
+            val model = Model(capacity, timeout = 100, linger = 30)
             // 每条流最近一次记成功的远端端口。查到的只能是它。
             val recorded = HashMap<Int, Int>()
             var now = 0L
@@ -291,6 +769,17 @@ class NatTableTest {
                         val found = table.lookup(flow.address, flow.sourcePort, now, op.refresh)
                         if (found != NatTable.NOT_FOUND) assertEquals(recorded[op.flow], found, "查到了别的流的端口: $op")
                         assertEquals(model.lookup(op.flow, now, op.refresh), found, "$op")
+                    }
+                    is Op.LookupOutbound -> {
+                        val flow = flows[op.flow]
+                        val packet = outbound(flow.address, flow.sourcePort, op.remotePort)
+                        val found = table.lookupOutbound(packet, parsed(packet), now, op.refresh)
+                        if (found != NatTable.NOT_FOUND) assertEquals(op.remotePort, found, "查到的不是这个包要去的端口: $op")
+                        assertEquals(model.lookup(op.flow, now, op.refresh, op.remotePort), found, "$op")
+                    }
+                    is Op.Close -> {
+                        val flow = flows[op.flow]
+                        assertEquals(model.close(op.flow, now), table.close(flow.address, flow.sourcePort, now), "$op")
                     }
                     is Op.Remove -> {
                         val flow = flows[op.flow]
@@ -315,10 +804,85 @@ class NatTableTest {
         }
     }
 
+    /** 测试自己记的一条流: 最近一次记成功的端口、最后一次活动的时间、第一次关闭的时间（没关是 null）。 */
+    private class Seen(val remotePort: Int, var touched: Long, var closedAt: Long? = null)
+
+    @Test
+    fun `PT-13 任意的增、查、关闭、过期序列下，表里不超过容量，过了期限的会话查不到`() {
+        val idle = 100L
+        val linger = 30L
+        PropTest.forAll(sequences, Arb.int(1..6)) { sequence, capacity ->
+            val table = NatTable(capacity = capacity, idleTimeoutMs = idle, closeLingerMs = linger)
+            val seen = HashMap<Int, Seen>()
+            var now = 0L
+
+            // 查到了一条: 它必须是记过的那条，并且还没过期限。期限只用上面三个数算，不看表里面。
+            fun verify(flow: Int, found: Int, refreshed: Boolean, op: Any) {
+                if (found == NatTable.NOT_FOUND) return
+                val entry = seen[flow] ?: error("没记过（或者删掉了）的流查到了 $found: $op")
+                assertEquals(entry.remotePort, found, "$op")
+                val closedAt = entry.closedAt
+                if (closedAt == null) {
+                    assertTrue(now <= entry.touched + idle, "过期了还查得到: $op，时间 $now，最后活动 ${entry.touched}")
+                } else {
+                    assertTrue(now <= maxOf(closedAt, entry.touched) + linger, "过了停留时间还查得到: $op，时间 $now，关闭 $closedAt，最后活动 ${entry.touched}")
+                    assertTrue(now <= closedAt + NatTable.CLOSE_LINGER_CAP_FACTOR * linger, "过了上限还查得到: $op，时间 $now，关闭 $closedAt")
+                }
+                if (refreshed) entry.touched = now
+            }
+
+            for (op in sequence) {
+                when (op) {
+                    is Op.Record -> {
+                        val flow = flows[op.flow]
+                        val result = table.record(flow.address, flow.sourcePort, op.remotePort, now)
+                        // 记成功的（新的、顶掉的、重新打开的、刷新的）都是一条没关的会话，活动时间是现在。
+                        if (result == Recorded.NEW || result == Recorded.REFRESHED) seen[op.flow] = Seen(op.remotePort, now)
+                    }
+                    is Op.Lookup -> {
+                        val flow = flows[op.flow]
+                        verify(op.flow, table.lookup(flow.address, flow.sourcePort, now, op.refresh), op.refresh, op)
+                    }
+                    is Op.LookupOutbound -> {
+                        val flow = flows[op.flow]
+                        val packet = outbound(flow.address, flow.sourcePort, op.remotePort)
+                        val found = table.lookupOutbound(packet, parsed(packet), now, op.refresh)
+                        if (found != NatTable.NOT_FOUND) assertEquals(op.remotePort, found, "$op")
+                        verify(op.flow, found, op.refresh, op)
+                    }
+                    is Op.Close -> {
+                        val flow = flows[op.flow]
+                        if (table.close(flow.address, flow.sourcePort, now)) {
+                            val entry = seen[op.flow] ?: error("没记过（或者删掉了）的流关得掉: $op")
+                            if (entry.closedAt == null) entry.closedAt = now
+                        }
+                    }
+                    is Op.Remove -> {
+                        val flow = flows[op.flow]
+                        table.remove(flow.address, flow.sourcePort)
+                        seen.remove(op.flow)
+                    }
+                    is Op.Advance -> now += op.ms
+                    Op.Expire -> table.expire(now)
+                }
+                assertTrue(table.size <= capacity, "表里有 ${table.size} 条，容量是 $capacity")
+            }
+            // 最后把每条流都查一遍，再回收: 剩下的每一条都还查得到。
+            var alive = 0
+            for ((index, flow) in flows.withIndex()) {
+                val found = table.lookup(flow.address, flow.sourcePort, now)
+                verify(index, found, refreshed = false, op = "最后查流 $index")
+                if (found != NatTable.NOT_FOUND) alive++
+            }
+            table.expire(now)
+            assertEquals(alive, table.size)
+        }
+    }
+
     @Test
     fun `PT-13 两个线程同时用 - 查到的永远是这条流自己的端口`() {
         // 每条流只会记一个固定的端口（由流的序号定），所以不管两个线程怎么交错，查到的只能是它或者查不到。
-        val table = NatTable(capacity = 8, idleTimeoutMs = 50)
+        val table = NatTable(capacity = 8, idleTimeoutMs = 50, closeLingerMs = 10)
         val failure = AtomicReference<Throwable?>(null)
         fun portOf(flow: Int): Int = 10_000 + flow
 
@@ -330,10 +894,11 @@ class NatTableTest {
                     val index = (state ushr 8) % flows.size
                     val flow = flows[index]
                     val now = step.toLong()
-                    when ((state ushr 4) % 5) {
+                    when ((state ushr 4) % 6) {
                         0, 1 -> table.record(flow.address, flow.sourcePort, portOf(index), now)
                         2 -> table.remove(flow.address, flow.sourcePort)
                         3 -> table.expire(now)
+                        4 -> table.close(flow.address, flow.sourcePort, now)
                         else -> Unit
                     }
                     val found = table.lookup(flow.address, flow.sourcePort, now, refresh = step % 2 == 0)
@@ -349,5 +914,10 @@ class NatTableTest {
         threads.forEach { it.start() }
         threads.forEach { it.join() }
         assertNull(failure.get())
+    }
+
+    private companion object {
+        /** 本机代理的端口，随便定的一个。 */
+        const val PROXY_PORT = 8123
     }
 }
