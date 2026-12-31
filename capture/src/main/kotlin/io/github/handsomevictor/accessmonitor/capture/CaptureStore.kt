@@ -17,6 +17,9 @@ interface CaptureStore {
     /** 结束一次会话。 */
     suspend fun end(sessionId: Long): Boolean
 
+    /** 把一次会话整个去掉，连同它的记录。给没开始成的那一次用: 它什么都没记到，留着只会是一条空的记录。 */
+    suspend fun discard(sessionId: Long): Boolean
+
     /** 给以前没来得及结束的会话收尾，返回收了几个。 */
     suspend fun closeUnfinished(): Int
 }
@@ -26,6 +29,7 @@ class RepositoryCaptureStore(private val repository: CaptureRepository) : Captur
     override suspend fun start(scope: CaptureScope): Long = repository.start(scope)
     override suspend fun recordRows(sessionId: Long, rows: Collection<MergedFlow>): Boolean = repository.recordRows(sessionId, rows)
     override suspend fun end(sessionId: Long): Boolean = repository.end(sessionId)
+    override suspend fun discard(sessionId: Long): Boolean = repository.delete(sessionId)
     override suspend fun closeUnfinished(): Int = repository.closeUnfinished()
 }
 
@@ -59,6 +63,8 @@ class CaptureSessions(private val store: CaptureStore) {
     internal suspend fun recordRows(sessionId: Long, rows: Collection<MergedFlow>): Boolean = store.recordRows(sessionId, rows)
 
     internal suspend fun end(sessionId: Long): Boolean = store.end(sessionId)
+
+    internal suspend fun discard(sessionId: Long): Boolean = store.discard(sessionId)
 }
 
 /** `Application` 实现它，把抓包的服务要用的东西交给它。 */

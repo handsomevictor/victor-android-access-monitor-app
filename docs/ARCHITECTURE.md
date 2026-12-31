@@ -938,7 +938,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 
 #### 服务: `CaptureVpnService`
 
-- 开始（`onStartCommand`）: 判断通过 → 马上进前台、挂上通知 → 在后台线程上依次: 在库里开一次会话、建 VPN、起转发。任何一步没成，都会把已经做的收拾掉（关网卡、给会话写上结束时间、退出前台、结束服务），状态变成 `Stopped(START_FAILED)` 或 `Refused`，不会留下一个挂着通知却没在抓的服务。
+- 开始（`onStartCommand`）: 判断通过 → 马上进前台、挂上通知 → 在后台线程上依次: 在库里开一次会话、建 VPN、起转发。任何一步没成，都会把已经做的收拾掉（关网卡、把库里刚开的那次会话删掉、退出前台、结束服务；没开始成的那一次什么都没记到，所以不在"以前的抓包"里留一条空记录），状态变成 `Stopped(START_FAILED)` 或 `Refused`，不会留下一个挂着通知却没在抓的服务。
 - 前台服务的类型是 `systemExempted`: 系统把"用户允许过建 VPN 的应用"算在这一类里，不需要别的条件。在目标系统版本的模拟器上核对过，系统接受这个类型（`scripts/capture-check` 的 CC-01 每次都查）。
 - VPN 怎么配:
   - 网卡地址是一个私有的 IPv4 地址和一个私有的 IPv6 地址，默认路由全部进 VPN。
@@ -1032,7 +1032,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - `TcpProxyTest`: 用真实的本机套接字。转发、半关、往外连不通时复位、查不到会话时复位、上限、**先关会话再关套接字**、关会话带着远端端口。
   - `UdpRelayTest`: 转发、回包造出来的 IP 包、域名查询的应答进了 `DnsCache`、回收、上限。
   - `DnsCacheTest`、`OwnerResolverTest`、`FlowRecorderTest`、`FlowWriterTest`: 域名和连接的关联、归属、先定型再上报、分批写、结束时写完、会话的收尾和开始不打架。
-  - `CaptureServiceTest`（Robolectric）: 入口的每一种拒绝、服务自己再判断一遍、启动指令读不懂时不开始、测试用的短时长只有可调试的版本认、VPN 没建起来时会话有始有终、清单里服务的属性、通知的内容。
+  - `CaptureServiceTest`（Robolectric）: 入口的每一种拒绝、服务自己再判断一遍、启动指令读不懂时不开始、测试用的短时长只有可调试的版本认、VPN 没建起来时会话从库里去掉、清单里服务的属性、通知的内容。
   - `CaptureStringsTest`: 中英文两份文字一一对应，用词和标点照文字规则。
   - `TunLoop` 用的是系统的 `poll`，电脑上跑不了: 它的判断都在 `PacketRouter` 和 `LoopSchedule` 里测，整条路由下面的端到端检查守着。
 - 端到端检查: `scripts/capture-check`（判定在 `scripts/capture_check.py`，只在模拟器上跑）。装调试版，真的抓五次，核对库里记下来的东西（CC-01 到 CC-13）:

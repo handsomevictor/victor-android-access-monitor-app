@@ -191,8 +191,9 @@ class CaptureVpnService : VpnService() {
                 // 不会留下一个挂着通知、永远停在"正在开始"的服务。
                 if (!running) {
                     closeQuietly(tunnel)
-                    sessionId?.let { endQuietly(host.captureSessions, it) }
-                    finished(failure ?: CaptureState.Stopped(StopReason.START_FAILED, sessionId))
+                    // 没开始成的这一次什么都没记到: 从库里去掉，不留一条空的记录。
+                    sessionId?.let { discardQuietly(host.captureSessions, it) }
+                    finished(failure ?: CaptureState.Stopped(StopReason.START_FAILED, null))
                 }
             }
             // 开始的这一步做完之前就有人要求停止了: 现在照办。
@@ -307,6 +308,17 @@ class CaptureVpnService : VpnService() {
         stopRequested.set(null)
         phase.set(Phase.IDLE)
         controller.update(state)
+    }
+
+    private suspend fun discardQuietly(sessions: CaptureSessions, sessionId: Long) {
+        try {
+            val _ = sessions.discard(sessionId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // 删不掉: 至少给它写上结束时间，不让它一直像是还在进行。
+            endQuietly(sessions, sessionId)
+        }
     }
 
     private suspend fun endQuietly(sessions: CaptureSessions, sessionId: Long) {

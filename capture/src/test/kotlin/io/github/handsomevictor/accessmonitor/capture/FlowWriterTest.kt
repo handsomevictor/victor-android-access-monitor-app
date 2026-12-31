@@ -64,6 +64,11 @@ class FlowWriterTest {
             return true
         }
 
+        override suspend fun discard(sessionId: Long): Boolean {
+            log += "discard $sessionId"
+            return true
+        }
+
         override suspend fun closeUnfinished(): Int {
             log += "closeUnfinished"
             return 2

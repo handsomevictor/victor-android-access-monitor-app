@@ -53,6 +53,11 @@ class TestCaptureApp : Application(), CaptureHost {
             return true
         }
 
+        override suspend fun discard(sessionId: Long): Boolean {
+            log += "discard $sessionId"
+            return true
+        }
+
         override suspend fun closeUnfinished(): Int = 0
     }
 
@@ -283,12 +288,12 @@ class CaptureServiceTest {
     }
 
     @Test
-    fun `系统没有把 VPN 建起来 - 这次会话有开始也有结束，状态是没开始成，退出前台并结束服务`() {
+    fun `系统没有把 VPN 建起来 - 这次会话从库里去掉不留空记录，状态是没开始成并且不带会话，退出前台并结束服务`() {
         networkWithDns()
         val service = service(CaptureVpnService.startIntent(app, request))
-        awaitState("没开始成") { it == CaptureState.Stopped(StopReason.START_FAILED, 41) }
+        awaitState("没开始成") { it == CaptureState.Stopped(StopReason.START_FAILED, null) }
         idleMain()
-        assertEquals(listOf("start *", "end 41"), app.log.toList())
+        assertEquals(listOf("start *", "discard 41"), app.log.toList())
         assertTrue(shadowOf(service.get()).isForegroundStopped)
         assertTrue(shadowOf(service.get()).isStoppedBySelf)
         assertFalse(controller.state.value.busy)
