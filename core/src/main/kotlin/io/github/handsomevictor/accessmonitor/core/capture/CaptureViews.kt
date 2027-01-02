@@ -8,6 +8,8 @@ import io.github.handsomevictor.accessmonitor.core.net.FlowProtocol
 import io.github.handsomevictor.accessmonitor.core.net.HostSource
 import io.github.handsomevictor.accessmonitor.core.net.MergedFlow
 import io.github.handsomevictor.accessmonitor.core.net.saturatingPlus
+import io.github.handsomevictor.accessmonitor.core.time.Retention
+import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 
 /*
  * 把库里读出来的抓包会话和连接记录整理成界面要画的内容: 会话列表的一行、一次会话的结果、
@@ -234,6 +236,20 @@ object CaptureViews {
         }
         return SessionResult(sessionLine(session, own), groups.sortedWith(GROUP_ORDER))
     }
+
+    /**
+     * 这次会话是不是开得比保留期还久: 从开始到结束（还没结束就到 [now]）的时长超过了 [period]。
+     *
+     * 保留期清理对还没结束的会话按记录删: 超过保留期没有再出现的连接记录会被删掉。
+     * 所以开得比保留期还久的会话，合计可能不是从开始算起的全部，结果页据此写一行说明。
+     * 开始时间不早于保留期的起点时，这样的记录一条都不会有，不用说明。
+     *
+     * - 正好等于保留期的不算。
+     * - 结束（或者 [now]）早于开始的不算: 手机的时钟被往回调过，时长当成 0。
+     * - 时间极大极小时不溢出。
+     */
+    fun outlastsRetention(session: CaptureSession, now: Long, period: RetentionPeriod): Boolean =
+        session.startedAt < Retention.cutoff(session.endedAt ?: now, period)
 
     /** 一组连接算在谁头上: 一个应用、几个应用共用的一个 UID，或者（两个都是 null）认不出。 */
     private data class Owner(val packageName: String?, val sharedUid: Int?)

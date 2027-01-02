@@ -10,8 +10,13 @@ import io.github.handsomevictor.accessmonitor.data.db.ReadStateEntity
  * 保留期清理: 删掉早于保留期的历史记录。
  *
  * - 清的是历史: 访问时间线、按天的流量和使用情况、变化记录、刷新记录、卸载已久的 App。
- * - 抓包按整次删: 一次抓包在保留期之前就结束了，它和它的连接记录一起删；还没结束的不动。
- *   不按连接记录各自的时间删，不然一次抓包会只剩半截，汇总的数字就不对了。
+ * - 已经结束的抓包按整次删: 一次抓包在保留期之前就结束了，它和它的连接记录一起删。
+ *   不按连接记录各自的时间删，不然一次结束了的抓包会只剩半截，汇总的数字就不对了。
+ * - 还没结束的抓包按记录删: 最近一次出现早于保留期的连接记录删掉，会话那一行留着。
+ *   不限时的抓包可以一直不结束，只等它结束的话它的记录永远清不到，库会一直变大。
+ *   这样的抓包开得比保留期还久以后，合计就不是从开始算起的全部了；结果页上会写明（`CaptureViews.outlastsRetention`）。
+ *   正在写库的抓包不受影响: 它每一批都按合并条件现查那一行，查不到就插一行新的（`CaptureRepository.recordRows`），
+ *   不会往已经删掉的行上写；清理和写入各在自己的事务里，一个做完才轮到另一个。
  * - 不清当前状态（还装着的 App、权限、最近访问情况）、提示和信任标记。
  * - 一天最多清一次。阻塞函数，只能在后台线程调。
  */
@@ -40,6 +45,7 @@ class RetentionCleaner(
             deleted += db.feedDao().deleteChangesBefore(cutoff)
             deleted += db.feedDao().deleteSnapshotsBefore(cutoff)
             deleted += state.deleteAppsRemovedBefore(cutoff)
+            deleted += db.captureDao().deleteStaleFlowsOfUnfinishedSessions(cutoff)
             deleted += db.captureDao().deleteFlowsOfSessionsEndedBefore(cutoff)
             deleted += db.captureDao().deleteSessionsEndedBefore(cutoff)
             state.upsertReadStates(listOf(ReadStateEntity(Sources.RETENTION, lastAttempt = now, lastOk = now, okSince = now, reason = null, detail = null)))

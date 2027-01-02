@@ -21,6 +21,7 @@ import io.github.handsomevictor.accessmonitor.core.capture.AppGroup
 import io.github.handsomevictor.accessmonitor.core.capture.CaptureViews
 import io.github.handsomevictor.accessmonitor.core.capture.SessionLine
 import io.github.handsomevictor.accessmonitor.core.net.CaptureScope
+import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import io.github.handsomevictor.accessmonitor.data.gateway.Grants
 import io.github.handsomevictor.accessmonitor.data.repo.CaptureRepository
 import io.github.handsomevictor.accessmonitor.data.repo.InstalledApp
@@ -248,6 +249,12 @@ data class SessionUiState(
 
     /** 这一次只抓了选中的几个应用时，它们的名称（包名 → 名称）。查不到名称的不在里面: 页面上写包名。 */
     val names: Map<String, String> = emptyMap(),
+
+    /**
+     * 这一次开得比现在选的保留期还久时，是那个保留期: 超过保留期没有再出现的连接记录会被清理删掉，
+     * 合计可能不是从开始算起的全部，页面据此写一句说明。没有超过时是 null。
+     */
+    val pastRetention: RetentionPeriod? = null,
 )
 
 /**
@@ -262,6 +269,7 @@ data class SessionUiState(
  *
  * @param grants 本应用自己的授权现在有没有。这里只看能不能发通知。
  * @param channelOn "正在抓包"这一类通知在系统设置里是不是开着（null: 不知道）。
+ * @param retention 用户现在选的保留期。结果页用它判断这一次是不是开得比保留期还久。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 // 整个 App 只有一个，不会被换掉；对外只有不会变的 Flow 和方法。标成稳定，界面拿着它不会因此多重画。
@@ -272,6 +280,7 @@ class CaptureViewModel(
     private val control: CaptureControl,
     grants: StateFlow<Grants?>,
     private val channelOn: suspend () -> Boolean? = { null },
+    retention: Flow<RetentionPeriod> = flowOf(RetentionPeriod.DEFAULT),
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     compute: CoroutineDispatcher = Dispatchers.Default,
@@ -341,7 +350,7 @@ class CaptureViewModel(
         if (id == null) {
             flowOf(SessionUiState())
         } else {
-            combine(captures.session(id), captures.flows(id), repository.apps, control.state) { session, flows, apps, state ->
+            combine(captures.session(id), captures.flows(id), repository.apps, control.state, retention) { session, flows, apps, state, period ->
                 if (session == null) return@combine SessionUiState(sessionId = id, loading = false, today = today())
                 val known = apps.associate { it.app.packageName to it.app }
                 val result = CaptureViews.result(session, flows, sharers = apps.groupBy({ it.app.uid }, { it.app.packageName }))
@@ -362,6 +371,8 @@ class CaptureViewModel(
                     // 同一时间只有一次抓包在跑，所以正在抓的时候没有结束时间的就是正在抓的那一次。
                     live = !session.finished && state.busy,
                     names = scopeNames(listOfNotNull(result.session.selected), apps),
+                    // 还没结束的算到现在。不为它定时重算: 记录一变这里就重算一次，正在抓的那一次一直有新记录。
+                    pastRetention = period.takeIf { CaptureViews.outlastsRetention(session, clock(), it) },
                 )
             }
         }
@@ -593,7 +604,8 @@ class CaptureViewModel(
             control: CaptureControl,
             grants: StateFlow<Grants?>,
             channelOn: suspend () -> Boolean?,
+            retention: Flow<RetentionPeriod>,
         ): ViewModelProvider.Factory =
-            viewModelFactory { initializer { CaptureViewModel(captures, repository, control, grants, channelOn) } }
+            viewModelFactory { initializer { CaptureViewModel(captures, repository, control, grants, channelOn, retention) } }
     }
 }

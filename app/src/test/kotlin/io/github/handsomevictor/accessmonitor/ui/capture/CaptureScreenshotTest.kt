@@ -408,6 +408,14 @@ class CaptureScreenshotTest {
     @Config(qualifiers = "+zh-rCN")
     fun live_dark_zh() = session("session_live_dark_zh", dark = true, state = CaptureSamples.session(CaptureSamples.LIVE, live = true))
 
+    /** 不限时、开得比保留期还久的一次: 概况里在合计的上面多一句说明。一张是还在进行的，一张是后来停了的。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun retention_light_zh() = session("session_retention_light_zh", dark = false, state = CaptureSamples.outlasting(live = true))
+
+    @Test
+    fun retention_dark_en() = session("session_retention_dark_en", dark = true, state = CaptureSamples.outlasting(live = false))
+
     /** 几个应用共用一个内部编号的那一组展开着: 先说明分不清是哪一个，列出名称，下面是连接。 */
     private val sharedOpen = SessionExpansion(apps = setOf(SessionExpansion.sharedKey(CaptureSamples.SUITE_UID)))
 

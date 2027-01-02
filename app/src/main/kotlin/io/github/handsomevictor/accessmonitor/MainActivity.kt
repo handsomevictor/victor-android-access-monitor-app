@@ -45,6 +45,7 @@ import io.github.handsomevictor.accessmonitor.ui.shell.UpdatePage
 import io.github.handsomevictor.accessmonitor.ui.theme.AccessMonitorTheme
 import io.github.handsomevictor.accessmonitor.update.UpdateStatus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOf
@@ -74,6 +75,7 @@ class MainActivity : ComponentActivity() {
             control = container.captureControl,
             grants = container.grantMonitor.state,
             channelOn = container::captureChannelOn,
+            retention = container.settings.settings.map { it.retention }.distinctUntilChanged(),
         )
     }
     private val settingsViewModel: SettingsViewModel by viewModels {

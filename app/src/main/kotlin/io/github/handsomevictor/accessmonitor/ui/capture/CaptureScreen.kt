@@ -255,7 +255,12 @@ private fun DurationChoice(setup: CaptureSetup, text: CaptureText, onDuration: (
             }
         }
         Text(
-            stringResource(if (setup.unlimited) R.string.capture_duration_unlimited_note else R.string.capture_duration_timed_note),
+            if (setup.unlimited) {
+                // 设置项的名字直接取设置页用的那一条文字: 那边改了名，这里跟着改。
+                stringResource(R.string.capture_duration_unlimited_note, stringResource(R.string.settings_retention))
+            } else {
+                stringResource(R.string.capture_duration_timed_note)
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = Spacing.xs),

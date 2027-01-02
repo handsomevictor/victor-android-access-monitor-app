@@ -196,6 +196,60 @@ class SessionScreenTest {
         composeRule.onAllNodes(isDialog()).assertCountEquals(0)
     }
 
+    // ---------------------------------------------------------------- 开得比保留期还久
+
+    private val retentionNote get() = composeRule.onNodeWithTag(TestTags.SESSION_RETENTION_NOTE)
+
+    @Test
+    fun `开得比保留期还久、还在进行的 - 概况里写明更早的记录会按保留期删、合计里没有已删除的，写在合计的上面`() {
+        show(CaptureSamples.outlasting(live = true))
+        composeRule.onNode(says("Recorded so far", exact = true)).assertIsDisplayed()
+        retentionNote.assertIsDisplayed()
+        // 保留期的写法和设置页一样（"30 days"）。
+        retentionNote.assert(
+            says(
+                "This capture ran longer than 30 days. Older connection records are deleted under your retention setting, " +
+                    "and the totals below leave out any that were deleted.",
+                exact = true,
+            ),
+        )
+        val inOverview = hasAnyAncestor(hasTestTag(TestTags.SESSION_OVERVIEW))
+        retentionNote.assert(inOverview)
+        fun top(label: String): Float = composeRule.onNode(says(label, exact = true) and inOverview).fetchSemanticsNode().boundsInRoot.top
+        val note = retentionNote.fetchSemanticsNode().boundsInRoot.top
+        assertTrue("在抓了哪些应用的下面", top("Apps captured") < note)
+        assertTrue("在流量的上面", note < top("Data"))
+        assertTrue(top("Data") < top("What was recorded"))
+    }
+
+    @Test
+    fun `开得比保留期还久、已经停了的 - 那句说明还在`() {
+        show(CaptureSamples.outlasting(live = false))
+        composeRule.onNode(says("Capture result", exact = true)).assertIsDisplayed()
+        retentionNote.assertIsDisplayed().assert(says("This capture ran longer than 30 days."))
+    }
+
+    @Test
+    fun `没有开得比保留期还久的 - 没有那句说明`() {
+        show()
+        composeRule.onAllNodesWithTag(TestTags.SESSION_RETENTION_NOTE).assertCountEquals(0)
+        nowhere(says("retention setting"))
+    }
+
+    @Test
+    fun `没有开得比保留期还久、还在进行的 - 没有那句说明`() {
+        show(CaptureSamples.session(CaptureSamples.LIVE, live = true))
+        composeRule.onAllNodesWithTag(TestTags.SESSION_RETENTION_NOTE).assertCountEquals(0)
+        nowhere(says("retention setting"))
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 开得比保留期还久的`() {
+        show(CaptureSamples.outlasting(live = true))
+        retentionNote.assertIsDisplayed().assert(says("这次抓包开了超过 30 天。更早的连接记录会按保留期删除，下面的合计不包含已删除的记录。", exact = true))
+    }
+
     @Test
     fun `分不清是哪一个应用的 - 单独一组，写着是哪几个；排在认得出的应用后面、认不出的前面`() {
         show(CaptureSamples.shared())

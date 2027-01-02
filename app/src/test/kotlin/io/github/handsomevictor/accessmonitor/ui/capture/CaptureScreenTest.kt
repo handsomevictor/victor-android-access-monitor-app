@@ -163,12 +163,25 @@ class CaptureScreenTest {
     }
 
     @Test
-    fun `选了不限时 - 写明会一直运行、一直耗电，直到手动停止`() {
+    fun `选了不限时 - 写明会一直运行、一直耗电，直到手动停止；连接记录保留多久跟着设置走`() {
         show(CaptureSamples.ready().copy(setup = CaptureSetup(durationMinutes = CaptureDefaults.UNLIMITED)))
         chip(CaptureDefaults.UNLIMITED).assertIsSelected()
         chip(30).assertIsNotSelected()
-        composeRule.onNode(says("The capture keeps running, and keeps using battery, until you stop it yourself.", exact = true)).assertIsDisplayed()
+        composeRule.onNode(
+            says(
+                "The capture keeps running, and keeps using battery, until you stop it yourself. " +
+                    "Connection records are kept for the period set in Settings → Keep history for.",
+                exact = true,
+            ),
+        ).assertIsDisplayed()
         nowhere(says("stops by itself when the time is up"))
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 选了不限时`() {
+        show(CaptureSamples.ready().copy(setup = CaptureSetup(durationMinutes = CaptureDefaults.UNLIMITED)))
+        composeRule.onNode(says("会一直运行并持续耗电，直到你手动停止。连接记录按“设置 → 历史记录保留多久”里选的时间保留。", exact = true)).assertIsDisplayed()
     }
 
     @Test

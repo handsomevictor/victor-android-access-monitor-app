@@ -14,9 +14,16 @@ import io.github.handsomevictor.accessmonitor.core.net.FlowSample
 import io.github.handsomevictor.accessmonitor.core.net.HostSource
 import io.github.handsomevictor.accessmonitor.core.net.IpAddress
 import io.github.handsomevictor.accessmonitor.core.net.MergedFlow
+import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
+import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets.DAY
 import io.github.handsomevictor.accessmonitor.data.db.CaptureFlowEntity
 import io.github.handsomevictor.accessmonitor.data.db.CaptureSessionEntity
 import io.github.handsomevictor.accessmonitor.data.db.MonitorDatabase
+import io.github.handsomevictor.accessmonitor.data.refresh.RetentionCleaner
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -341,6 +348,146 @@ class CaptureRepositoryTest {
         }
         // 每一轮的三次会话互不相干: 上一次的记录没有混进下一次。
         assertEquals(180, repository.sessions.first().size)
+    }
+
+    // ---------------------------------------------------------------- 进行中的会话被保留期清理删过行以后
+
+    @Test
+    fun `写入 - 一行被保留期清理删掉以后同一个目的又有新连接，重新出现一行，只有删掉之后新增的量`() = runBlocking {
+        val cleaner = RetentionCleaner(db, clock = { now })
+        val session = repository.start(CaptureScope.All)
+        val opened = now
+        assertTrue(
+            repository.record(
+                session,
+                listOf(
+                    sample(host = "example.com", up = 100, down = 1_000, first = opened, last = opened + 500, connections = 2),
+                    sample(host = "www.example.org", up = 7, down = 70, first = opened, last = opened + 500),
+                ),
+            ),
+        )
+        val before = repository.flows(session).first()
+
+        // 31 天里 example.com 没有再出现；www.example.org 一直有流量。
+        now += 31 * DAY
+        assertTrue(repository.record(session, listOf(sample(host = "www.example.org", up = 1, down = 1, first = opened, last = now, connections = 0))))
+        assertEquals("example.com 那一行", 1, cleaner.cleanIfDue(RetentionPeriod.DAYS_30))
+        assertEquals(listOf("www.example.org"), stored(session).map { it.host })
+        assertEquals("会话还在进行", CaptureSession(session, opened, null, CaptureScope.All), repository.session(session).first())
+
+        // 同一个应用又连了 example.com: 写得进去，是新的一行，数字从头算。
+        assertTrue(repository.record(session, listOf(sample(host = "example.com", up = 5, down = 50, first = now, last = now + 200))))
+        val after = repository.flows(session).first()
+        assertEquals(
+            listOf(
+                MergedFlow(10_001, a, FlowProtocol.TCP, ip("192.0.2.10"), 443, "www.example.org", HostSource.SNI, 8, 71, opened, now, 1),
+                MergedFlow(10_001, a, FlowProtocol.TCP, ip("192.0.2.10"), 443, "example.com", HostSource.SNI, 5, 50, now, now + 200, 1),
+            ),
+            after.map { it.flow },
+        )
+        assertEquals("没有被删的那一行还是原来那一行", before.single { it.flow.host == "www.example.org" }.id, after.single { it.flow.host == "www.example.org" }.id)
+        assertTrue("被删的那一行的编号不再用", after.single { it.flow.host == "example.com" }.id !in before.map { it.id })
+
+        // 之后照常往新的那一行上合并，不会再多出一行。
+        assertTrue(repository.record(session, listOf(sample(host = "example.com", up = 1, down = 2, first = now, last = now + 300, connections = 0))))
+        assertEquals(2, countOf("capture_flow"))
+        assertEquals(MergedFlow(10_001, a, FlowProtocol.TCP, ip("192.0.2.10"), 443, "example.com", HostSource.SNI, 6, 52, now, now + 300, 1), stored(session).single { it.host == "example.com" })
+        assertTrue(repository.end(session))
+    }
+
+    @Test
+    fun `写入 - 一行被保留期清理删掉以后那条一直开着的连接又有流量，重新出现一行，只有新增的字节，不算新的连接`() = runBlocking {
+        val cleaner = RetentionCleaner(db, clock = { now })
+        val session = repository.start(CaptureScope.All)
+        val opened = now
+        assertTrue(repository.record(session, listOf(sample(up = 100, down = 1_000, first = opened, last = opened + 500))))
+
+        now += 31 * DAY
+        assertEquals(1, cleaner.cleanIfDue(RetentionPeriod.DAYS_30))
+        assertEquals(emptyList<MergedFlow>(), stored(session))
+
+        // 抓包那一头补报的是这条连接自上一批以来新增的量: 次数是 0，开始时间还是它当初打开的时间。
+        assertTrue(repository.record(session, listOf(sample(up = 3, down = 30, first = opened, last = now, connections = 0))))
+        assertEquals(
+            listOf(MergedFlow(10_001, a, FlowProtocol.TCP, ip("192.0.2.10"), 443, "example.com", HostSource.SNI, 3, 30, opened, now, 0)),
+            stored(session),
+        )
+        val summary = repository.summary(session).first().single()
+        assertEquals("汇总照常算得出来", listOf(0L, 3L, 30L), listOf(summary.connections, summary.bytesUp, summary.bytesDown))
+    }
+
+    @Test
+    fun `写入 - 保留期清理和写入交替着来，留下的正好是清理之后写进去的`() = runBlocking {
+        val cleaner = RetentionCleaner(db, clock = { now })
+        val session = repository.start(CaptureScope.All)
+        val opened = now
+        var expected = emptyList<MergedFlow>()
+        repeat(5) { round ->
+            // 每一轮一个新的端口（新的一行），再往上一轮的那一行上补一点；最后一轮还往早就被删掉的第一行上补一点。
+            val batch = listOf(sample(port = 1_000 + round, up = 10, down = 20, first = now, last = now)) +
+                (if (round == 0) emptyList() else listOf(sample(port = 1_000 + round - 1, up = 1, down = 2, first = now, last = now, connections = 0))) +
+                (if (round < 4) emptyList() else listOf(sample(port = 1_000, up = 4, down = 8, first = opened, last = now, connections = 0)))
+            assertTrue(repository.record(session, batch))
+            expected = FlowMerge.mergeRows(expected + FlowMerge.merge(batch))
+            now += 20 * DAY
+            val cutoff = now - 30 * DAY
+            val stale = expected.count { it.lastSeen < cutoff }
+            assertEquals("第 $round 轮删掉的行数", stale, cleaner.cleanIfDue(RetentionPeriod.DAYS_30))
+            expected = expected.filter { it.lastSeen >= cutoff }
+            assertEquals("第 $round 轮", expected, stored(session))
+        }
+        assertEquals("被删过的第一行重新出现了，只有后来补的量", listOf(4L to 8L), stored(session).filter { it.remotePort == 1_000 }.map { it.bytesUp to it.bytesDown })
+    }
+
+    @Test
+    fun `写入和保留期清理同时来 - 不卡住，没过期的那一行一个字节不丢，过期的最后都清掉`() {
+        // 用存在文件里的库: 和正式的一样，写的一方和清理的一方各在自己的线程上抢同一个写连接。
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val name = "capture-cleanup-race.db"
+        // 测试自己的线程在这里算主线程: 开始会话、最后一次清理和核对都在它上面做。
+        val file = Room.databaseBuilder(context, MonitorDatabase::class.java, name).allowMainThreadQueries().build()
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val captures = CaptureRepository(file, clock = { now }, dispatcher = Dispatchers.Unconfined)
+            val session = runBlocking { captures.start(CaptureScope.All) }
+            val base = 1_000 * DAY
+            // 清理的时钟在两个相差一天的时刻之间来回跳，每一次都到了该清的时候。两个时刻算出来的保留期起点，下面两种行都不跨着。
+            val tick = AtomicLong(0)
+            val cleaner = RetentionCleaner(file, clock = { base + (tick.getAndIncrement() % 2) * DAY })
+            val rounds = 150
+            val go = CountDownLatch(1)
+            val writing = pool.submit<Unit> {
+                go.await()
+                runBlocking {
+                    repeat(rounds) {
+                        val batch = listOf(
+                            sample(host = "example.com", up = 1, down = 2, first = base - 40 * DAY, last = base + DAY),
+                            sample(host = "www.example.org", up = 1, down = 1, first = base - 40 * DAY, last = base - 31 * DAY),
+                        )
+                        check(captures.record(session, batch)) { "会话应该一直在" }
+                    }
+                }
+            }
+            val cleaning = pool.submit<Int> {
+                go.await()
+                (1..rounds).sumOf { checkNotNull(cleaner.cleanIfDue(RetentionPeriod.DAYS_30)) { "每一次都该清" } }
+            }
+            go.countDown()
+            writing.get(60, TimeUnit.SECONDS)
+            val deleted = cleaning.get(60, TimeUnit.SECONDS) + checkNotNull(cleaner.cleanIfDue(RetentionPeriod.DAYS_30))
+
+            val left = runBlocking { captures.flows(session).first().map { it.flow } }
+            assertEquals(
+                listOf(MergedFlow(10_001, a, FlowProtocol.TCP, ip("192.0.2.10"), 443, "example.com", HostSource.SNI, rounds.toLong(), 2L * rounds, base - 40 * DAY, base + DAY, rounds.toLong())),
+                left,
+            )
+            assertTrue("过期的那一行至少被删过一次，最多每写一次删一次: $deleted", deleted in 1..rounds)
+            assertFalse(runBlocking { captures.session(session).first()!!.finished })
+        } finally {
+            pool.shutdownNow()
+            file.close()
+            context.deleteDatabase(name)
+        }
     }
 
     // ---------------------------------------------------------------- 读

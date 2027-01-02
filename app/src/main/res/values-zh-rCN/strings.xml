@@ -895,7 +895,7 @@
     <string name="capture_option_minutes">%1$d\u00A0分钟</string>
     <string name="capture_option_unlimited">不限时</string>
     <string name="capture_duration_timed_note">到时间自动停止。</string>
-    <string name="capture_duration_unlimited_note">会一直运行并持续耗电，直到你手动停止。</string>
+    <string name="capture_duration_unlimited_note">会一直运行并持续耗电，直到你手动停止。连接记录按“设置 → %1$s”里选的时间保留。</string>
     <string name="capture_scope_title">抓哪些应用</string>
     <string name="capture_scope_option_selected">只抓我选的应用</string>
     <string name="capture_pick_row">选择应用</string>
@@ -1037,6 +1037,7 @@
     <string name="session_label_found">记到了什么</string>
     <string name="session_duration_unknown">不知道。这次抓包中途被打断了，没来得及记下结束时间，记录可能不完整。</string>
     <string name="session_duration_live">还在进行。停止以后才知道持续了多久。</string>
+    <string name="session_retention_note">这次抓包开了超过 %1$s。更早的连接记录会按保留期删除，下面的合计不包含已删除的记录。</string>
     <string name="session_traffic_value">共 %1$s（发出 %2$s，收到 %3$s）</string>
     <string name="session_empty">这次抓包没有记到任何连接。可能是这段时间被抓的应用没有联网，也可能是它们的连接抓包看不到（见下面）。</string>
     <string name="session_apps_title">按应用看</string>

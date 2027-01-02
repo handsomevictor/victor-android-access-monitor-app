@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -51,6 +52,7 @@ import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.core.capture.ConnectionLine
 import io.github.handsomevictor.accessmonitor.core.capture.Endpoint
 import io.github.handsomevictor.accessmonitor.core.capture.SessionLine
+import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.components.EmptyPage
 import io.github.handsomevictor.accessmonitor.ui.components.GroupBox
@@ -121,6 +123,8 @@ data class SessionExpansion(
  * - 只显示和删除这一次的记录，别的什么都不改。
  * - 这一次还在进行时也能看: 内容跟着新记到的连接变，标题写"目前记到的连接"（还不是最后的结果），
  *   "持续多久"写"还在进行"，不能删除（先停止抓包）。
+ * - 这一次开得比保留期还久时（[SessionUiState.pastRetention]），概况里在合计的上面多一句:
+ *   更早的连接记录会按保留期删除，合计里没有已经删掉的。
  *
  * @param initial 刚打开时哪些地方是展开的、停在哪。
  */
@@ -194,7 +198,7 @@ private fun SessionList(state: SessionUiState, session: SessionLine, actions: Se
     }
     LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.SESSION_LIST), state = listState, contentPadding = padding) {
         item(key = "overview", contentType = "overview") {
-            Overview(session = session, names = state.names, live = state.live, today = state.today, text = text)
+            Overview(session = session, names = state.names, live = state.live, pastRetention = state.pastRetention, today = state.today, text = text)
         }
 
         // 一条连接都没有记到时，概况里已经写明了，下面不再放"按应用看"。
@@ -386,9 +390,13 @@ private fun LazyListScope.appPieces(
     }
 }
 
-/** 顶上的概况: 一项一项地写，每一项上面是它叫什么，下面是内容。读屏时每一项读成一句。 */
+/**
+ * 顶上的概况: 一项一项地写，每一项上面是它叫什么，下面是内容。读屏时每一项读成一句。
+ *
+ * @param pastRetention 这一次开得比这个保留期还久。不是 null 时在合计的上面写一句说明。
+ */
 @Composable
-private fun Overview(session: SessionLine, names: Map<String, String>, live: Boolean, today: Long, text: CaptureText) {
+private fun Overview(session: SessionLine, names: Map<String, String>, live: Boolean, pastRetention: RetentionPeriod?, today: Long, text: CaptureText) {
     GroupBox(position = GroupPosition.ONLY, modifier = Modifier.testTag(TestTags.SESSION_OVERVIEW)) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m),
@@ -402,6 +410,18 @@ private fun Overview(session: SessionLine, names: Map<String, String>, live: Boo
                     ?: stringResource(if (live) R.string.session_duration_live else R.string.session_duration_unknown),
             )
             Fact(stringResource(R.string.session_label_scope), remember(session.selected, names, text) { text.scope(session.selected, names) })
+            if (pastRetention != null) {
+                // 放在合计的上面: 先知道下面的数不是从开始算起的全部，再看数。保留期的写法和设置页一样。
+                Text(
+                    stringResource(
+                        R.string.session_retention_note,
+                        pluralStringResource(R.plurals.settings_days, pastRetention.days, pastRetention.days),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(TestTags.SESSION_RETENTION_NOTE),
+                )
+            }
             if (session.empty) {
                 // 没有记到连接: 流量那一项只会是三个零，不放；这一项写成完整的一句。
                 Fact(stringResource(R.string.session_label_found), stringResource(R.string.session_empty))

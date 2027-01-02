@@ -10,6 +10,7 @@ import io.github.handsomevictor.accessmonitor.core.net.FlowProtocol
 import io.github.handsomevictor.accessmonitor.core.net.HostSource
 import io.github.handsomevictor.accessmonitor.core.net.IpAddress
 import io.github.handsomevictor.accessmonitor.core.net.MergedFlow
+import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 
 /**
  * 抓包页、抓包结果页、详情页"连接记录"的测试和截图共用的样例。
@@ -50,6 +51,9 @@ internal object CaptureSamples {
     /** 今天 11:40 开始，正在进行。不在 [sessions] 里: 只有拍"正在抓"的样子时才用。 */
     const val LIVE: Long = 4
 
+    /** 40 天前开始的不限时抓包，比 30 天的保留期还久。不在 [sessions] 里: 只有拍"开得比保留期还久"的样子时才用。 */
+    const val LONG_RUN: Long = 5
+
     /** 三个应用共用的一个身份（应用列表里它们的 UID 一样）。 */
     const val SUITE_UID: Int = 10_077
     const val SUITE_MAIL: String = "com.example.suite.mail"
@@ -59,6 +63,10 @@ internal object CaptureSamples {
     private const val RECENT_START = NOW - 2 * HOUR
     private const val UNFINISHED_START = NOW - DAY - 3 * HOUR
     const val LIVE_START: Long = NOW - 20 * MINUTE
+    private const val LONG_RUN_START = NOW - 40 * DAY - 3 * HOUR
+
+    /** 开了很久的那一次里，例子里的记录从什么时候算起: 三天前。更早的当成已经被保留期清理删掉了。 */
+    private const val LONG_RUN_RECENT = NOW - 3 * DAY
 
     val sessions: List<CaptureSession> = listOf(
         CaptureSession(RECENT, RECENT_START, RECENT_START + 30 * MINUTE, CaptureScope.All),
@@ -101,6 +109,7 @@ internal object CaptureSamples {
         val start = when (session) {
             RECENT -> RECENT_START
             LIVE -> LIVE_START
+            LONG_RUN -> LONG_RUN_RECENT
             else -> UNFINISHED_START
         }
         val uid = ownerUid ?: when (packageName) {
@@ -220,9 +229,24 @@ internal object CaptureSamples {
     /** 一次抓包的结果。 */
     fun session(id: Long = RECENT, flows: List<CaptureFlow> = this.flows, live: Boolean = false): SessionUiState {
         val session = if (id == LIVE) CaptureSession(LIVE, LIVE_START, null, CaptureScope.All) else sessions.single { it.id == id }
-        val result = CaptureViews.result(session, if (id == LIVE) liveFlows else flows, sharers)
+        return result(session, if (id == LIVE) liveFlows else flows, live)
+    }
+
+    /**
+     * 不限时、开了 40 天的那一次的结果。保留期是 30 天，所以概况里多一句说明；记录只有最近三天里的。
+     *
+     * @param live 还在进行。false 是它一小时前停了的样子。
+     */
+    fun outlasting(live: Boolean = true): SessionUiState {
+        val session = CaptureSession(LONG_RUN, LONG_RUN_START, if (live) null else NOW - HOUR, CaptureScope.All)
+        val period = RetentionPeriod.DAYS_30
+        return result(session, longRunFlows, live, pastRetention = period.takeIf { CaptureViews.outlastsRetention(session, NOW, it) })
+    }
+
+    private fun result(session: CaptureSession, flows: List<CaptureFlow>, live: Boolean, pastRetention: RetentionPeriod? = null): SessionUiState {
+        val result = CaptureViews.result(session, flows, sharers)
         return SessionUiState(
-            sessionId = id,
+            sessionId = session.id,
             loading = false,
             today = TODAY,
             session = result.session,
@@ -237,6 +261,7 @@ internal object CaptureSamples {
             },
             live = live,
             names = labels,
+            pastRetention = pastRetention,
         )
     }
 
@@ -275,4 +300,12 @@ internal object CaptureSamples {
 
     /** 名字很长的记录在详情页"连接记录"里的样子。 */
     fun longConnections(): AppConnections = CaptureViews.connectionsOf(CHAT, longFlows, sessions)
+
+    /** 开了很久的那一次现在还留着的记录: 两个应用，最近三天里的。时间是从三天前算起的分钟数。 */
+    private val longRunFlows: List<CaptureFlow> = listOf(
+        flow(LONG_RUN, CHAT, "example.com", "192.0.2.10", up = 900_000, down = 21_000_000, first = 0, last = 4_200, count = 310),
+        flow(LONG_RUN, CHAT, "api.example.net", "2001:db8::10", up = 80_000, down = 60_000, first = 45, last = 4_100, count = 24, protocol = FlowProtocol.UDP, source = HostSource.DNS),
+        flow(LONG_RUN, MAPS, "tiles.example.com", "192.0.2.40", up = 150_000, down = 30_000_000, first = 600, last = 3_000, count = 42),
+        flow(LONG_RUN, null, null, "203.0.113.53", up = 6_000, down = 9_000, first = 2, last = 4_250, count = 75, port = 53, protocol = FlowProtocol.UDP),
+    )
 }

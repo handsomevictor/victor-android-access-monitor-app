@@ -98,6 +98,8 @@ object TestTags {
     const val SESSION_LINE: String = "session_line"
     const val SESSION_ENDPOINT: String = "session_endpoint"
     const val SESSION_DELETE: String = "session_delete"
+    /** 抓包结果页的概况里"开得比保留期还久"的那一句说明（只有这种抓包才有）。 */
+    const val SESSION_RETENTION_NOTE: String = "session_retention_note"
     /** 抓包结果页上"几个应用共用一个身份"那一组展开以后的说明。 */
     const val SESSION_SHARED_NOTE: String = "session_shared_note"
     /** 详情页"连接记录"还是空的时候，去抓包页的按钮。 */

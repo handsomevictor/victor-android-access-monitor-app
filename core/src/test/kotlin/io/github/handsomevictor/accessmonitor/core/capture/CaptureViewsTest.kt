@@ -8,6 +8,8 @@ import io.github.handsomevictor.accessmonitor.core.net.HostSource
 import io.github.handsomevictor.accessmonitor.core.net.IpAddress
 import io.github.handsomevictor.accessmonitor.core.net.MergedFlow
 import io.github.handsomevictor.accessmonitor.core.testing.PropTest
+import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
+import io.github.handsomevictor.accessmonitor.core.time.TimeBuckets.DAY
 import io.kotest.property.Arb
 import io.kotest.property.arbitrary.arbitrary
 import io.kotest.property.arbitrary.boolean
@@ -370,6 +372,57 @@ class CaptureViewsTest {
         assertEquals(AppConnections.NONE, CaptureViews.connectionsOf(chat, listOf(flow(packageName = maps), flow(packageName = null)), listOf(session())))
         assertEquals(0, AppConnections.NONE.more)
         assertTrue(AppConnections.NONE.preview.isEmpty())
+    }
+
+    // ---------------------------------------------------------------- 开得比保留期还久
+
+    @Test
+    fun `开得比保留期还久 - 正好等于保留期的不算，多一毫秒就算`() {
+        for (period in RetentionPeriod.entries) {
+            val span = period.days * DAY
+            assertFalse(CaptureViews.outlastsRetention(session(startedAt = 5_000, endedAt = 5_000 + span - 1), now = 0, period), "$period 差一毫秒")
+            assertFalse(CaptureViews.outlastsRetention(session(startedAt = 5_000, endedAt = 5_000 + span), now = 0, period), "$period 正好")
+            assertTrue(CaptureViews.outlastsRetention(session(startedAt = 5_000, endedAt = 5_000 + span + 1), now = 0, period), "$period 多一毫秒")
+        }
+    }
+
+    @Test
+    fun `开得比保留期还久 - 还没结束的算到现在，结束了的只看它自己有多长`() {
+        val span = 30 * DAY
+        val running = session(startedAt = 1_000, endedAt = null)
+        assertFalse(CaptureViews.outlastsRetention(running, now = 1_000 + span, RetentionPeriod.DAYS_30))
+        assertTrue(CaptureViews.outlastsRetention(running, now = 1_000 + span + 1, RetentionPeriod.DAYS_30))
+        // 结束了的: 之后过了多久都不算。
+        assertFalse(CaptureViews.outlastsRetention(session(startedAt = 1_000, endedAt = 61_000), now = 1_000 + 400 * DAY, RetentionPeriod.DAYS_30))
+    }
+
+    @Test
+    fun `开得比保留期还久 - 按现在选的保留期算，选得越长越不容易超过`() {
+        val hundredDays = session(startedAt = 0, endedAt = 100 * DAY)
+        assertEquals(listOf(true, true, false), RetentionPeriod.entries.map { CaptureViews.outlastsRetention(hundredDays, now = 0, it) })
+    }
+
+    @Test
+    fun `开得比保留期还久 - 时钟被往回调过（结束或者现在早于开始）不算`() {
+        assertFalse(CaptureViews.outlastsRetention(session(startedAt = 500 * DAY, endedAt = 100 * DAY), now = 900 * DAY, RetentionPeriod.DAYS_30))
+        assertFalse(CaptureViews.outlastsRetention(session(startedAt = 500 * DAY, endedAt = null), now = 100 * DAY, RetentionPeriod.DAYS_30))
+        assertFalse(CaptureViews.outlastsRetention(session(startedAt = 5_000, endedAt = 5_000), now = 0, RetentionPeriod.DAYS_30))
+    }
+
+    @Test
+    fun `开得比保留期还久 - 时间极大极小时不溢出`() {
+        assertTrue(CaptureViews.outlastsRetention(session(startedAt = Long.MIN_VALUE, endedAt = Long.MAX_VALUE), now = 0, RetentionPeriod.DAYS_365))
+        assertFalse(CaptureViews.outlastsRetention(session(startedAt = Long.MIN_VALUE, endedAt = Long.MIN_VALUE + 5), now = 0, RetentionPeriod.DAYS_365))
+        assertFalse(CaptureViews.outlastsRetention(session(startedAt = Long.MAX_VALUE, endedAt = Long.MIN_VALUE), now = 0, RetentionPeriod.DAYS_30))
+    }
+
+    @Test
+    fun `开得比保留期还久 - 任意的时间上都等于用大数算的时长超过保留期`() {
+        PropTest.forAll(Arb.long(), Arb.long(), Arb.enum<RetentionPeriod>()) { start, stop, period ->
+            val expected = BigInteger.valueOf(stop) - BigInteger.valueOf(start) > BigInteger.valueOf(period.days * DAY)
+            assertEquals(expected, CaptureViews.outlastsRetention(session(startedAt = start, endedAt = stop), now = start, period))
+            assertEquals(expected, CaptureViews.outlastsRetention(session(startedAt = start, endedAt = null), now = stop, period))
+        }
     }
 
     // ---------------------------------------------------------------- 性质

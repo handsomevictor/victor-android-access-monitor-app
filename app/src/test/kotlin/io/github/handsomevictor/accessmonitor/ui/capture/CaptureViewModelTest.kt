@@ -19,6 +19,7 @@ import io.github.handsomevictor.accessmonitor.core.net.FlowProtocol
 import io.github.handsomevictor.accessmonitor.core.net.HostSource
 import io.github.handsomevictor.accessmonitor.core.net.IpAddress
 import io.github.handsomevictor.accessmonitor.core.net.MergedFlow
+import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import io.github.handsomevictor.accessmonitor.data.db.InMemoryDatabase
 import io.github.handsomevictor.accessmonitor.data.gateway.FakeAppOpsGateway
 import io.github.handsomevictor.accessmonitor.data.gateway.FakeComponentGateway
@@ -75,6 +76,7 @@ class CaptureViewModelTest {
     private val control = FakeCaptureControl()
     private val grants = MutableStateFlow<Grants?>(null)
     private var channelOn: Boolean? = null
+    private val retention = MutableStateFlow(RetentionPeriod.DAYS_90)
 
     private val chat = "com.example.chat"
     private val maps = "com.example.maps"
@@ -92,7 +94,7 @@ class CaptureViewModelTest {
         captures = CaptureRepository(db.database, clock = { now })
         viewModel = CaptureViewModel(
             captures, repository, control, grants,
-            channelOn = { channelOn }, clock = { now }, zone = { zone }, started = SharingStarted.Eagerly,
+            channelOn = { channelOn }, retention = retention, clock = { now }, zone = { zone }, started = SharingStarted.Eagerly,
         )
         // 页面在的时候一直有人订阅；这里模拟它。
         scope.launch(Dispatchers.Main) { viewModel.page.collect { } }
@@ -670,7 +672,9 @@ class CaptureViewModelTest {
         viewModel.start()
         running(sessionId = 41)
         control.current.value = CaptureState.Stopped(StopReason.USER, 41)
-        assertEquals(CaptureEnded(StopReason.USER, 41), history("第二次停了") { it.ended != null }.ended)
+        // 等的是第二次的那一条。点开始的那一下"已经关掉"先不算数了、状态还没来得及变，
+        // 上一次的说明可能再出现一瞬；只等"有说明"的话，偶尔会等到它。
+        assertEquals(CaptureEnded(StopReason.USER, 41), history("第二次停了") { it.ended?.sessionId == 41L }.ended)
     }
 
     @Test
@@ -822,5 +826,52 @@ class CaptureViewModelTest {
         runBlocking { check(captures.end(second)) }
         control.current.value = CaptureState.Stopped(StopReason.USER, second)
         assertFalse(session("停了") { it.sessionId == second && !it.live && it.session?.durationMs != null }.live)
+    }
+
+    // ---------------------------------------------------------------- 开得比保留期还久
+
+    @Test
+    fun `开得比保留期还久的抓包 - 带出现在选的保留期；没超过的不带；改了保留期跟着变`() {
+        val (first, _) = seed()
+        viewModel.showSession(first)
+        assertNull("20 分钟的", session("第一次") { it.sessionId == first && it.session != null }.pastRetention)
+
+        // 一次开了 31 天才停的。
+        val long = runBlocking {
+            val id = captures.start(CaptureScope.All)
+            now += 31 * day
+            check(captures.end(id))
+            id
+        }
+        viewModel.showSession(long)
+        assertNull("保留 90 天", session("31 天的那一次") { it.sessionId == long && it.session != null }.pastRetention)
+
+        retention.value = RetentionPeriod.DAYS_30
+        assertEquals(RetentionPeriod.DAYS_30, session("改成保留 30 天") { it.sessionId == long && it.pastRetention != null }.pastRetention)
+        // 结束了的只看它自己有多长: 又过了很久也一样。
+        now += 400 * day
+        retention.value = RetentionPeriod.DAYS_365
+        assertNull(session("改成保留 365 天") { it.sessionId == long && it.pastRetention == null }.pastRetention)
+        retention.value = RetentionPeriod.DAYS_30
+        assertEquals(RetentionPeriod.DAYS_30, session("再改回 30 天") { it.sessionId == long && it.pastRetention != null }.pastRetention)
+    }
+
+    @Test
+    fun `还在进行的抓包 - 算到现在；正好等于保留期时不带，超过了才带`() {
+        retention.value = RetentionPeriod.DAYS_30
+        val id = runBlocking { captures.start(CaptureScope.All) }
+        running(sessionId = id, endsAt = null)
+        viewModel.showSession(id)
+        assertNull(session("刚开始") { it.sessionId == id && it.live }.pastRetention)
+
+        now += 30 * day
+        runBlocking { check(captures.recordRows(id, listOf(row(chat, "example.com", "192.0.2.10", up = 1, down = 1)))) }
+        assertNull("正好 30 天", session("记到了一条") { it.sessionId == id && it.session?.traffic?.bytes == 2L }.pastRetention)
+
+        now += 1
+        runBlocking { check(captures.recordRows(id, listOf(row(chat, "example.com", "192.0.2.10", up = 1, down = 1, count = 0)))) }
+        val state = session("又记到一点") { it.sessionId == id && it.session?.traffic?.bytes == 4L }
+        assertEquals(RetentionPeriod.DAYS_30, state.pastRetention)
+        assertTrue(state.live)
     }
 }

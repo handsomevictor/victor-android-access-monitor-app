@@ -328,6 +328,14 @@ interface CaptureDao {
     @Query("DELETE FROM capture_flow WHERE sessionId = :sessionId")
     fun deleteFlowsOf(sessionId: Long): Int
 
+    /**
+     * 还没结束的会话里，最近一次出现早于这个时间的连接记录删掉。会话那一行和已经结束的会话的记录不动。返回删了几行。
+     *
+     * 同一时间最多一个没结束的会话，所以里面的子查询最多一行；它的记录走唯一索引的前缀（`sessionId`）找。
+     */
+    @Query("DELETE FROM capture_flow WHERE lastSeen < :cutoff AND sessionId IN (SELECT id FROM capture_session WHERE endedAt IS NULL)")
+    fun deleteStaleFlowsOfUnfinishedSessions(cutoff: Long): Int
+
     /** 删掉在这个时间之前结束的会话的连接记录。还没结束的会话不动。返回删了几行。 */
     @Query("DELETE FROM capture_flow WHERE sessionId IN (SELECT id FROM capture_session WHERE endedAt IS NOT NULL AND endedAt < :cutoff)")
     fun deleteFlowsOfSessionsEndedBefore(cutoff: Long): Int

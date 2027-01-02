@@ -937,7 +937,8 @@
     <string name="capture_option_minutes">%1$d\u00A0min</string>
     <string name="capture_option_unlimited">No time limit</string>
     <string name="capture_duration_timed_note">The capture stops by itself when the time is up.</string>
-    <string name="capture_duration_unlimited_note">The capture keeps running, and keeps using battery, until you stop it yourself.</string>
+    <!-- %1$s 是设置页里保留期那一项的名字（settings_retention） -->
+    <string name="capture_duration_unlimited_note">The capture keeps running, and keeps using battery, until you stop it yourself. Connection records are kept for the period set in Settings → %1$s.</string>
     <string name="capture_scope_title">Which apps</string>
     <string name="capture_scope_option_selected">Only apps I choose</string>
     <string name="capture_pick_row">Choose apps</string>
@@ -1086,6 +1087,8 @@
     <string name="session_label_found">What was recorded</string>
     <string name="session_duration_unknown">Not known. This capture was cut off before it could finish, so the record may be incomplete.</string>
     <string name="session_duration_live">Still running. The duration is known once the capture stops.</string>
+    <!-- %1$s 是保留期，写法和设置页一样（settings_days），比如 90 days -->
+    <string name="session_retention_note">This capture ran longer than %1$s. Older connection records are deleted under your retention setting, and the totals below leave out any that were deleted.</string>
     <string name="session_traffic_value">%1$s in total (%2$s sent, %3$s received)</string>
     <string name="session_empty">No connections were recorded in this capture. Either the captured apps didn\'t go online during this time, or their connections are ones a capture can\'t see (see below).</string>
     <string name="session_apps_title">By app</string>
