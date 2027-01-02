@@ -2,6 +2,9 @@ package io.github.handsomevictor.accessmonitor.ui.overview
 
 import androidx.compose.ui.test.hasTestTag
 import org.junit.Assert.assertTrue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -344,6 +347,39 @@ class OverviewScreenTest {
         assertEquals(listOf("accessed:LOCATION", "accessed:CLIPBOARD"), events)
     }
 
+    private val accessNote = "A use isn't a problem by itself; a maps app using location counts too. Tap a kind to see which apps."
+
+    @Test
+    fun `敏感访问 - 有行可列时，标题下面说一句用了不等于有问题、点一类看是谁`() {
+        show(OverviewSamples.state())
+        scrollToText(accessNote).assertIsDisplayed()
+        // 滚动会改变位置: 滚到第一行以后再一起量。标题和这一句就在它上面，这时都还在列表里。
+        scrollTo(hasText("Location") and hasText("3 apps") and hasClickAction())
+        val title = composeRule.onNode(heading("Sensitive access in the last 24 hours")).fetchSemanticsNode().positionInRoot.y
+        val note = composeRule.onNodeWithText(accessNote).fetchSemanticsNode().positionInRoot.y
+        val row = composeRule.onNode(hasText("Location") and hasText("3 apps") and hasClickAction()).fetchSemanticsNode().positionInRoot.y
+        assertTrue("$title $note $row", title < note && note < row)
+    }
+
+    @Test
+    fun `敏感访问 - 没有行可列时（没有访问、没授权、读不到）不写那一句`() {
+        val states = listOf(
+            OverviewSamples.state(access = emptyList()),
+            OverviewSamples.noGrants,
+            OverviewSamples.state(accessUnreadable = Reading.Reason.UNSUPPORTED),
+        )
+        var state by mutableStateOf(states[0])
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { OverviewScreen(state = state, actions = OverviewActions()) }
+        }
+        for (next in states) {
+            state = next
+            composeRule.waitForIdle()
+            scrollTo(heading("Sensitive access in the last 24 hours"))
+            composeRule.onNode(hasText("A use isn't a problem by itself", substring = true)).assertDoesNotExist()
+        }
+    }
+
     @Test
     fun `敏感访问 - 没授权时说要哪一项授权，带去设置，不显示成 0`() {
         show(OverviewSamples.noGrants)
@@ -413,6 +449,25 @@ class OverviewScreenTest {
     fun `后台流量 - 下面写明从什么时候算起`() {
         show(OverviewSamples.state())
         assertEquals(listOf("Total since Tuesday at 12:00 AM."), scrollToText("Total since").textsOf())
+    }
+
+    private val backgroundNote = "Background means while you weren't using the app: it wasn't on screen and wasn't running with an ongoing notification. " +
+        "Wi-Fi and mobile data are both counted."
+
+    @Test
+    fun `后台流量 - 从什么时候算起的下面，说后台是什么意思、算哪些网络`() {
+        show(OverviewSamples.state())
+        val since = scrollToText("Total since").fetchSemanticsNode().positionInRoot.y
+        val note = scrollToText(backgroundNote).assertIsDisplayed()
+        assertEquals(listOf(backgroundNote), note.textsOf())
+        assertTrue(since < note.fetchSemanticsNode().positionInRoot.y)
+    }
+
+    @Test
+    fun `后台流量 - 读不到流量时不解释后台`() {
+        show(OverviewSamples.state(trafficUnreadable = Reading.Reason.NOT_GRANTED, missingGrants = MissingGrants(usageAccess = true, accessRecords = false)))
+        scrollToText("turn on usage access for Watchful").assertIsDisplayed()
+        composeRule.onNode(hasText("Background means", substring = true)).assertDoesNotExist()
     }
 
     @Test

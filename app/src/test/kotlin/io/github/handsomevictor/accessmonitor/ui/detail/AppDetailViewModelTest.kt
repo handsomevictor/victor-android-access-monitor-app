@@ -17,6 +17,7 @@ import io.github.handsomevictor.accessmonitor.core.model.AppState
 import io.github.handsomevictor.accessmonitor.core.model.DataCategory
 import io.github.handsomevictor.accessmonitor.core.model.Evidence
 import io.github.handsomevictor.accessmonitor.core.model.Finding
+import io.github.handsomevictor.accessmonitor.core.model.NetUsage
 import io.github.handsomevictor.accessmonitor.core.model.OpAccess
 import io.github.handsomevictor.accessmonitor.core.model.OpMode
 import io.github.handsomevictor.accessmonitor.core.model.PermissionState
@@ -25,6 +26,7 @@ import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.model.RuleId
 import io.github.handsomevictor.accessmonitor.core.model.Severity
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
+import io.github.handsomevictor.accessmonitor.core.model.UsageDay
 import io.github.handsomevictor.accessmonitor.core.rules.AppFacts
 import io.github.handsomevictor.accessmonitor.data.db.InMemoryDatabase
 import io.github.handsomevictor.accessmonitor.data.gateway.FakeAppOpsGateway
@@ -65,6 +67,8 @@ class AppDetailViewModelTest {
     private val packages = FakePackageGateway()
     private val special = FakeSpecialAccessGateway()
     private val appOps = FakeAppOpsGateway()
+    private val net = FakeNetStatsGateway()
+    private val usage = FakeUsageGateway()
     private val components = FakeComponentGateway()
     private val scope = CoroutineScope(Dispatchers.IO + Job())
     private lateinit var db: InMemoryDatabase
@@ -84,14 +88,19 @@ class AppDetailViewModelTest {
             if (facts.state.packageName == chat) {
                 listOf(
                     Finding(chat, RuleId.R15, Severity.LOW, listOf(Evidence.GrantedPermission(p + "QUERY_ALL_PACKAGES", null))),
-                    Finding(chat, RuleId.R19, Severity.HIGH, listOf(Evidence.DeniedPermission(p + "CAMERA", now - day))),
+                    Finding(
+                        chat,
+                        RuleId.R19,
+                        Severity.HIGH,
+                        listOf(Evidence.DeniedPermission(p + "CAMERA", now - day), Evidence.Access(OpCatalog.CAMERA, now - hour, background = true)),
+                    ),
                     Finding(chat, RuleId.R03, Severity.MEDIUM, listOf(Evidence.Access(OpCatalog.FINE_LOCATION, now - hour, background = true))),
                 )
             } else {
                 emptyList()
             }
         }
-        val pipeline = RefreshPipeline(db.database, packages, special, appOps, FakeNetStatsGateway(), FakeUsageGateway(), rules = rules, clock = { now })
+        val pipeline = RefreshPipeline(db.database, packages, special, appOps, net, usage, rules = rules, clock = { now })
         repository = MonitorRepository(db.database, pipeline, components, clock = { now })
         captures = CaptureRepository(db.database, clock = { now })
         viewModel = AppDetailViewModel(repository, captures, started = SharingStarted.Eagerly)
@@ -222,6 +231,44 @@ class AppDetailViewModelTest {
         assertEquals(Reading.Reason.NOT_GRANTED, state.accessUnreadable)
         assertEquals(listOf(SpecialUnreadableUi(SpecialAccessType.ACCESSIBILITY, Reading.Reason.UNSUPPORTED)), state.specialUnreadable)
         assertNull(state.permissions.categories.first { it.category == DataCategory.CAMERA }.permissions.single().access)
+    }
+
+    @Test
+    fun `权限关着却有访问记录的那条提示 - 它点到的操作单独给页面，别的规则的访问依据不算`() {
+        seed()
+        viewModel.show(chat)
+        assertEquals(setOf(OpCatalog.CAMERA), loaded(chat).deniedAlerted)
+        viewModel.show(maps)
+        assertEquals(emptySet<String>(), loaded(maps).deniedAlerted)
+    }
+
+    private fun usageUnreadableWhen(netReading: Reading<List<NetUsage>>, usageReading: Reading<List<UsageDay>>): Boolean {
+        net.result = netReading
+        usage.result = usageReading
+        seed()
+        viewModel.show(chat)
+        return loaded(chat).usageUnreadable
+    }
+
+    @Test
+    fun `流量和使用情况都读得到 - 不用说有提示出不来`() {
+        assertEquals(false, usageUnreadableWhen(Reading.Ok(emptyList()), Reading.Ok(emptyList())))
+    }
+
+    @Test
+    fun `只有流量读不到 - 依赖它的提示出不来，要说`() {
+        assertEquals(true, usageUnreadableWhen(Reading.Unavailable(Reading.Reason.FAILED, "x"), Reading.Ok(emptyList())))
+    }
+
+    @Test
+    fun `只有使用情况读不到 - 依赖它的提示出不来，要说`() {
+        assertEquals(true, usageUnreadableWhen(Reading.Ok(emptyList()), Reading.Unavailable(Reading.Reason.NOT_GRANTED, "x")))
+    }
+
+    @Test
+    fun `流量和使用情况都读不到 - 要说`() {
+        val denied = Reading.Unavailable(Reading.Reason.NOT_GRANTED, "x")
+        assertEquals(true, usageUnreadableWhen(denied, denied))
     }
 
     @Test

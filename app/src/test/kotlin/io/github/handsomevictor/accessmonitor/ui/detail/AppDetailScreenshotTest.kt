@@ -184,6 +184,52 @@ class AppDetailScreenshotTest {
     @Config(fontScale = 2.0f)
     fun permissions_dark_en_font200() = capture("detail_permissions_dark_en_font200", dark = true, scrollTo = "Not granted (seen off since")
 
+    /** "这些状态是什么意思"点开以后: 四句在权限标题的下面。 */
+    @Test
+    fun statuses_open_light_en() = capture(
+        "detail_statuses_open_light_en",
+        dark = false,
+        initial = DetailExpansion(statuses = true),
+        scrollTo = "Only while in use: Android lets",
+    )
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun statuses_open_dark_zh_font200() = capture(
+        "detail_statuses_open_dark_zh_font200",
+        dark = true,
+        initial = DetailExpansion(statuses = true),
+        scrollTo = "仅使用期间：",
+    )
+
+    /** 权限关着却有访问时间、又没有对应的提示: 相机那一行写着常见的无害原因。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun denied_access_light_zh() = capture(
+        "detail_denied_access_light_zh",
+        dark = false,
+        state = DetailSamples.state(findings = emptyList()),
+        scrollTo = "关着却有访问时间",
+    )
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun denied_access_dark_en_font200() = capture(
+        "detail_denied_access_dark_en_font200",
+        dark = true,
+        state = DetailSamples.state(findings = emptyList()),
+        scrollTo = "Off, yet a use is on record",
+    )
+
+    /** 读不到流量或使用时长: 摘要里多一句。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun usage_unreadable_dark_zh() = capture(
+        "detail_usage_unreadable_dark_zh",
+        dark = true,
+        state = DetailSamples.state(findings = emptyList(), usageUnreadable = true),
+    )
+
     @Test
     fun technical_light_en() = capture(
         "detail_technical_light_en",

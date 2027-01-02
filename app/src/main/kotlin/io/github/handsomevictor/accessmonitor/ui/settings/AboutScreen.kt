@@ -42,10 +42,12 @@ internal val AboutLibraries: List<Int> = listOf(
  * 关于: 版本、源码、许可、隐私声明、用到的开源库。全部是写死的文字，不读数据。
  *
  * @param version 现在装的版本。读不到时是 null。
+ * @param updates 这个版本有没有应用内更新。没有时"什么时候联网"只说抓包这一种，和设置页的"联网"一组一致。
  * @param onOpenSource 点"源码": 用浏览器打开仓库的网页（是浏览器去联网，不是本 App）。
+ * @param onHowItWorks 点隐私声明最下面那一行: 去"它是怎么工作的"说明页，那里是讲全的一份。
  */
 @Composable
-fun AboutScreen(version: String?, onBack: () -> Unit, onOpenSource: () -> Unit) {
+fun AboutScreen(version: String?, updates: Boolean, onBack: () -> Unit, onOpenSource: () -> Unit, onHowItWorks: () -> Unit) {
     PageScaffold(title = stringResource(R.string.about_title), onBack = onBack) { padding ->
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) {
             Spacer(Modifier.height(Spacing.s))
@@ -69,20 +71,33 @@ fun AboutScreen(version: String?, onBack: () -> Unit, onOpenSource: () -> Unit) 
 
             SectionTitle(stringResource(R.string.about_privacy))
             val privacy = listOf(
-                R.string.about_privacy_local,
-                R.string.about_privacy_readonly,
-                R.string.about_privacy_no_tracking,
-                R.string.about_privacy_network,
+                stringResource(R.string.about_privacy_local),
+                stringResource(R.string.about_privacy_readonly),
+                stringResource(R.string.about_privacy_no_tracking),
+                if (updates) {
+                    // 关掉哪个开关，直接取更新页的标题和那个开关的文字: 用户照着字去找，字要和那边一样。
+                    stringResource(R.string.about_privacy_network, stringResource(R.string.update_title), stringResource(R.string.update_auto))
+                } else {
+                    stringResource(R.string.about_privacy_network_no_update)
+                },
             )
             privacy.forEachIndexed { index, line ->
-                GroupBox(position = GroupPosition.of(index, privacy.size)) {
+                // 下面还有去说明页的那一行，所以这几段都不是"最后一行"。
+                GroupBox(position = GroupPosition.of(index, privacy.size + 1)) {
                     Text(
-                        stringResource(line),
+                        line,
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
                     )
                 }
             }
+            ListRow(
+                title = stringResource(R.string.how_title),
+                summary = stringResource(R.string.how_summary),
+                position = GroupPosition.LAST,
+                trailing = { Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                onClick = onHowItWorks,
+            )
 
             SectionTitle(stringResource(R.string.about_libraries))
             AboutLibraries.forEachIndexed { index, name ->

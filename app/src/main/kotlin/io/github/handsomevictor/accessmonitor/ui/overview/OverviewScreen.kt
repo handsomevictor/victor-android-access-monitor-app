@@ -395,10 +395,16 @@ private val LEVELS: List<Severity> = Severity.entries.sortedDescending()
 // ---------------------------------------------------------------- 卡片 2: 最近 24 小时的敏感访问
 
 private fun LazyListScope.access(state: OverviewUiState, actions: OverviewActions) {
-    item(key = "access", contentType = "title") {
-        CardPiece(CardPart.TOP, modifier = Modifier.padding(top = Spacing.l)) { CardTitle(stringResource(R.string.overview_access_title)) }
-    }
     val unreadable = state.accessUnreadable
+    item(key = "access", contentType = "title") {
+        CardPiece(CardPart.TOP, modifier = Modifier.padding(top = Spacing.l)) {
+            CardTitle(
+                text = stringResource(R.string.overview_access_title),
+                // 下面只有"哪一类、几个应用"。有行可列时补一句: 用过本身不是问题，点进去看是谁。
+                note = if (unreadable == null && state.access.isNotEmpty()) stringResource(R.string.overview_access_note) else null,
+            )
+        }
+    }
     if (unreadable != null || state.access.isEmpty()) {
         item(key = "access:none", contentType = "message") {
             CardPiece(CardPart.BOTTOM) {
@@ -498,14 +504,24 @@ private fun LazyListScope.traffic(state: OverviewUiState, actions: OverviewActio
     item(key = "traffic:note", contentType = "note") {
         CardPiece(CardPart.BOTTOM) {
             if (state.traffic.isEmpty()) Message(stringResource(R.string.overview_traffic_none), bottom = Spacing.s)
-            Text(
-                remember(state.range, state.trafficSince, state.trafficRecordedSince, state.today, text) {
-                    text.trafficNote(state.range, state.trafficSince, state.trafficRecordedSince, state.today)
-                },
-                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Column(
                 modifier = Modifier.fillMaxWidth().padding(start = Spacing.l, top = if (state.traffic.isEmpty()) Spacing.xs else Spacing.m, end = Spacing.l, bottom = Spacing.l),
-            )
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                Text(
+                    remember(state.range, state.trafficSince, state.trafficRecordedSince, state.today, text) {
+                        text.trafficNote(state.range, state.trafficSince, state.trafficRecordedSince, state.today)
+                    },
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // "后台"和"流量"这两个词各有一种常见的误解（"后台"是什么时候；"流量"是不是只算移动网络）: 在数的下面说清楚。
+                Text(
+                    stringResource(R.string.overview_traffic_background_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -566,18 +582,30 @@ private fun CardPiece(part: CardPart, modifier: Modifier = Modifier, content: @C
     )
 }
 
-/** 卡片的标题。读屏时算一个标题，可以按标题跳着听。 */
+/**
+ * 卡片的标题。读屏时算一个标题，可以按标题跳着听。
+ *
+ * @param note 标题下面的一句小字，说明这张卡片里的数怎么看。可以没有。
+ */
 @Composable
-private fun CardTitle(text: String) {
+private fun CardTitle(text: String, note: String? = null) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = Spacing.l, top = Spacing.l, end = Spacing.l, bottom = Spacing.m)
+            .padding(start = Spacing.l, top = Spacing.l, end = Spacing.l, bottom = if (note == null) Spacing.m else Spacing.xs)
             .semantics { heading() },
     )
+    if (note != null) {
+        Text(
+            text = note,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.m),
+        )
+    }
 }
 
 /** 卡片里的一句话（没有内容可列时）。 */

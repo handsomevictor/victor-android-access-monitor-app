@@ -91,6 +91,7 @@ class SettingsActions(
     /** 用户在确认框里点了"全部清除"。 */
     val onClear: () -> Unit = {},
     val onUpdate: () -> Unit = {},
+    val onHowItWorks: () -> Unit = {},
     val onDiagnostics: () -> Unit = {},
     val onAbout: () -> Unit = {},
 )
@@ -222,9 +223,15 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, initialDial
                 )
             }
             LinkRow(
+                title = stringResource(R.string.how_title),
+                summary = stringResource(R.string.how_summary),
+                position = if (update != null) GroupPosition.MIDDLE else GroupPosition.FIRST,
+                onClick = actions.onHowItWorks,
+            )
+            LinkRow(
                 title = stringResource(R.string.diag_title),
                 summary = stringResource(R.string.settings_diag_summary),
-                position = if (update != null) GroupPosition.MIDDLE else GroupPosition.FIRST,
+                position = GroupPosition.MIDDLE,
                 onClick = actions.onDiagnostics,
             )
             LinkRow(

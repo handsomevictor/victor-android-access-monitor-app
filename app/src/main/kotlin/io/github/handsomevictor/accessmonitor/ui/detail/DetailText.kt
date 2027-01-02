@@ -9,6 +9,8 @@ import io.github.handsomevictor.accessmonitor.core.chart.Share
 import io.github.handsomevictor.accessmonitor.core.chart.UsageTotals
 import io.github.handsomevictor.accessmonitor.core.catalog.OpCatalog
 import io.github.handsomevictor.accessmonitor.core.catalog.PermissionCatalog
+import io.github.handsomevictor.accessmonitor.core.detail.DeniedAccessNote
+import io.github.handsomevictor.accessmonitor.core.detail.DetailNotes
 import io.github.handsomevictor.accessmonitor.core.detail.PermissionLine
 import io.github.handsomevictor.accessmonitor.core.detail.PermissionSections
 import io.github.handsomevictor.accessmonitor.core.format.ByteFormat
@@ -175,8 +177,21 @@ class DetailText(private val resources: Resources) {
         access.lastReject?.let { add(text(R.string.detail_access_reject, time(it, today))) }
     }
 
-    /** 写在"没有对应权限的访问"那几行的第一行。 */
-    fun accessOnly(): String = text(R.string.detail_access_only)
+    /**
+     * 写在"没有对应权限的访问"那几行的第一行: 为什么这条记录旁边没有权限的状态。
+     *
+     * 两种情况分开说，免得被读成"它没有权限却访问了":
+     * 这个操作有对应的权限、只是这个应用没有申请；或者它本来就不归哪一项普通权限单独管（比如读剪贴板）。
+     */
+    fun accessOnly(op: String): String =
+        text(if (op in PERMISSION_BY_OP) R.string.detail_access_unrequested else R.string.detail_access_only)
+
+    /** 权限关着却有访问时间的那一行下面补的一句（见 [DetailNotes.deniedAccess]）。 */
+    fun deniedAccess(note: DeniedAccessNote): String = when (note) {
+        DeniedAccessNote.SEE_ALERT -> text(R.string.detail_denied_access_alert, rule(RuleId.R19))
+        DeniedAccessNote.LIKELY_EARLIER -> text(R.string.detail_denied_access_earlier)
+        DeniedAccessNote.NOT_REQUIRED -> text(R.string.detail_denied_access_not_required)
+    }
 
     /**
      * 一条依据写成一句话。

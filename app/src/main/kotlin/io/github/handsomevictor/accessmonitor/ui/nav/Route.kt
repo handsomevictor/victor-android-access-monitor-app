@@ -32,6 +32,9 @@ sealed interface Route {
     /** 关于（从设置页进）。 */
     data object About : Route
 
+    /** "它是怎么工作的"说明页（从设置页进，或者从关于页进）。 */
+    data object HowItWorks : Route
+
     /** 更新（从设置页进，或者从总览上"有新版本"的横幅进）。只有正式版有。 */
     data object Update : Route
 
@@ -60,6 +63,7 @@ sealed interface Route {
         Diagnostics -> "diagnostics"
         TrustList -> "trust"
         About -> "about"
+        HowItWorks -> "how-it-works"
         Update -> "update"
         CapturePicker -> "capture-apps"
         is AppDetail -> APP_PREFIX + packageName
@@ -93,6 +97,7 @@ sealed interface Route {
             text == "diagnostics" -> Diagnostics
             text == "trust" -> TrustList
             text == "about" -> About
+            text == "how-it-works" -> HowItWorks
             text == "update" -> Update
             text == "capture-apps" -> CapturePicker
             text.startsWith(APP_PREFIX) && text.length > APP_PREFIX.length -> AppDetail(text.removePrefix(APP_PREFIX))

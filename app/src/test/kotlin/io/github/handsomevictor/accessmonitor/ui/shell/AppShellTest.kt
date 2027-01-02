@@ -80,6 +80,7 @@ class AppShellTest {
         feed: @Composable (ShellNav) -> Unit = { Text("feed page") },
         detail: @Composable (String) -> Unit = { packageName -> Text("detail of $packageName") },
         capturing: Boolean = false,
+        inAppUpdates: Boolean = false,
     ) {
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = false, dynamicColor = false) {
@@ -95,6 +96,7 @@ class AppShellTest {
                         )
                     },
                     capturing = capturing,
+                    inAppUpdates = inAppUpdates,
                     apps = { apps() },
                     feed = { nav -> feed(nav) },
                     detail = { packageName, _ -> detail(packageName) },
@@ -115,6 +117,7 @@ class AppShellTest {
                                 onGrant = nav.openOnboarding,
                                 onTrustList = nav.openTrustList,
                                 onUpdate = nav.openUpdate,
+                                onHowItWorks = nav.openHowItWorks,
                                 onDiagnostics = nav.openDiagnostics,
                                 onAbout = nav.openAbout,
                             ),
@@ -433,6 +436,58 @@ class AppShellTest {
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.waitForIdle()
         assertEquals(Route.Settings, navigator.current)
+    }
+
+    @Test
+    fun `从设置进说明页，底部导航收起，返回箭头回到设置`() {
+        val navigator = Navigator(listOf(Route.Overview, Route.Settings))
+        show(navigator)
+
+        composeRule.onNode(hasText("How Watchful works") and hasClickAction()).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(Route.HowItWorks, navigator.current)
+        assertFalse(navigator.showsTabs)
+        composeRule.onNodeWithText("What it reads").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
+        assertEquals(Route.Settings, navigator.current)
+    }
+
+    @Test
+    fun `从关于页进说明页，返回回到关于页`() {
+        val navigator = Navigator(listOf(Route.Overview, Route.Settings, Route.About))
+        show(navigator)
+
+        composeRule.onNode(hasText("How Watchful works") and hasClickAction()).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(Route.Overview, Route.Settings, Route.About, Route.HowItWorks), navigator.backStack.toList())
+        composeRule.onNodeWithText("What it reads").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
+        assertEquals(Route.About, navigator.current)
+        composeRule.onNodeWithText("View the source on GitHub").assertIsDisplayed()
+    }
+
+    @Test
+    fun `说明页和关于页 - 什么时候联网那几句跟着这个版本有没有应用内更新走`() {
+        val navigator = Navigator(listOf(Route.Overview, Route.Settings, Route.HowItWorks))
+        show(navigator, inAppUpdates = true)
+        composeRule.onNode(hasText("It uses the network at only two times:", substring = true)).performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText("It uses the network at only one time:", substring = true)).assertDoesNotExist()
+
+        val _ = navigator.back()
+        navigator.open(Route.About)
+        composeRule.waitForIdle()
+        composeRule.onNode(hasText("Watchful uses the network at only two times:", substring = true)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `没有应用内更新的版本 - 说明页只说抓包这一种时候联网`() {
+        show(Navigator(listOf(Route.Overview, Route.Settings, Route.HowItWorks)))
+        composeRule.onNode(hasText("It uses the network at only one time:", substring = true)).performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText("two times", substring = true)).assertDoesNotExist()
     }
 
     @Test

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.handsomevictor.accessmonitor.core.model.Severity
 import io.github.handsomevictor.accessmonitor.core.model.RuleId
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -24,7 +25,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.handsomevictor.accessmonitor.core.catalog.OpCatalog
 import io.github.handsomevictor.accessmonitor.core.model.AppComponents
+import io.github.handsomevictor.accessmonitor.core.model.OpAccess
+import io.github.handsomevictor.accessmonitor.core.model.OpMode
+import io.github.handsomevictor.accessmonitor.core.model.PermissionState
+import io.github.handsomevictor.accessmonitor.core.model.Protection
 import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.model.SpecialAccessType
 import io.github.handsomevictor.accessmonitor.ui.TestTags
@@ -176,6 +182,22 @@ class AppDetailScreenTest {
     }
 
     @Test
+    fun `摘要 - 读不到流量或使用时长时也在摘要里说`() {
+        show(DetailSamples.state(findings = emptyList(), usageUnreadable = true))
+        val summary = composeRule.onNodeWithTag(TestTags.DETAIL_SUMMARY)
+        summary.assert(hasAnyDescendant(hasText("No alerts")))
+        summary.assert(hasAnyDescendant(hasText("Data usage or time in use can't be read, so alerts that rely on them can't appear.")))
+        // 访问记录读得到: 那一句不跟着出来。
+        gone("Recent access can't be read", substring = true)
+    }
+
+    @Test
+    fun `摘要 - 流量和使用时长都读得到时没有这一句`() {
+        show(DetailSamples.state())
+        gone("Data usage or time in use can't be read", substring = true)
+    }
+
+    @Test
     fun `摘要 - 信任的提示不算进条数，单独写一句`() {
         val trusted = DetailSamples.findings.map { it.copy(trusted = true) }
         show(DetailSamples.state(findings = trusted))
@@ -248,7 +270,7 @@ class AppDetailScreenTest {
             "What this means",
             "You turned this permission off, but the phone recorded a use after that.",
             "What you can do",
-            "Check in system settings that it is still off; if you're not comfortable, uninstall the app.",
+            "Compare the times below first. Check in system settings that the permission is still off; if you're not comfortable, uninstall the app.",
             "Based on",
             "• Camera permission is off",
             "• Used camera in the background",
@@ -303,7 +325,7 @@ class AppDetailScreenTest {
         show(DetailSamples.state(removedAt = NOW - DetailSamples.DAY))
         scrollTo("Permission is off, yet access was recorded").performClick()
         scrollTo("What this means").assertIsDisplayed()
-        scrollTo("You turned this permission off, but the phone recorded a use after that.").assertIsDisplayed()
+        scrollTo("You turned this permission off, but the phone recorded a use after that.", substring = true).assertIsDisplayed()
         scrollTo("• Camera permission is off", substring = true).assertIsDisplayed()
         nowhere("What you can do")
         nowhere("Manage this app in system settings")
@@ -316,6 +338,13 @@ class AppDetailScreenTest {
         show(DetailSamples.state())
         scrollTo("Permission is off, yet access was recorded").performClick()
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(isToggleable())
+        // 开关下面写着打开以后会怎样，和开关读成一项。
+        composeRule.onNode(isToggleable()).assert(
+            hasText(
+                "When on, this alert is no longer counted, no longer shown on Overview, and no longer sends notifications. " +
+                    "It stays visible here, and you can turn it off anytime.",
+            ),
+        )
         composeRule.onNode(isToggleable()).assertIsOff().performClick()
         assertEquals(listOf("trust:R19:true"), events)
         scrollTo("Permission is off, yet access was recorded").performClick()
@@ -373,7 +402,94 @@ class AppDetailScreenTest {
         scrollTo("Read clipboard").assertIsDisplayed()
         nowhere("read_clipboard", substring = true)
         nowhere("READ_CLIPBOARD", substring = true)
-        scrollTo("Access without a matching permission\nLast use while you were using it: today at 6:00", substring = true).assertIsDisplayed()
+        // 第一行说明为什么它旁边没有权限的状态，并且写明这不代表越权。
+        scrollTo("No ordinary permission covers this by itself (doesn't mean a violation)\nLast use while you were using it: today at 6:00", substring = true).assertIsDisplayed()
+    }
+
+    // ---------------------------------------------------------------- 权限关着却有访问时间
+
+    private val cameraRow = hasText("Not granted (seen off since May 26 at 12:00", substring = true)
+
+    @Test
+    fun `权限关着却有访问时间 - 这次访问在提示里时，这一行指到那条提示`() {
+        show(DetailSamples.state())
+        val row = cameraRow and hasText("See the alert “Permission is off, yet access was recorded” above")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(row)
+        composeRule.onNode(row).assertIsDisplayed()
+        nowhere("Off, yet a use is on record", substring = true)
+    }
+
+    @Test
+    fun `权限关着却有访问时间 - 没有那条提示时，说常见的无害原因，并说有把握的才会列进提示`() {
+        show(DetailSamples.state(findings = emptyList()))
+        val row = cameraRow and hasText(
+            "Off, yet a use is on record: most likely it happened before the permission was turned off, or you allowed it just once. " +
+                "It is listed under Alerts only when Watchful is confident it happened afterward.",
+        )
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(row)
+        composeRule.onNode(row).assertIsDisplayed()
+        nowhere("See the alert", substring = true)
+    }
+
+    @Test
+    fun `权限关着、只被系统拒绝过 - 没有访问时间，不加这一句`() {
+        val rejected = DetailSamples.ops + (OpCatalog.CAMERA to OpAccess(OpMode.IGNORED, lastReject = NOW - 50 * DetailSamples.HOUR))
+        show(DetailSamples.state(findings = emptyList(), ops = rejected))
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(cameraRow)
+        composeRule.onNode(cameraRow and hasText("Last blocked by the system: Saturday at 10:00", substring = true)).assertIsDisplayed()
+        nowhere("Off, yet a use is on record", substring = true)
+        nowhere("See the alert", substring = true)
+    }
+
+    @Test
+    fun `权限开着、有访问时间 - 是正常的，不加这一句`() {
+        val granted = DetailSamples.permissionStates + ("android.permission.CAMERA" to PermissionState(true, Protection.DANGEROUS))
+        show(DetailSamples.state(findings = emptyList(), permissions = granted))
+        scrollTo("Last use in the background: today at 9:00", substring = true).assertIsDisplayed()
+        nowhere("Off, yet a use is on record", substring = true)
+        nowhere("See the alert", substring = true)
+    }
+
+    // ---------------------------------------------------------------- 这些状态是什么意思
+
+    private val statusNotes = listOf(
+        "Last use: the most recent one the phone recorded, not every use.",
+        "Blocked by the system: the app tried, Android said no, and it got nothing that time.",
+        "No use on record: the phone has no record of a use.",
+        "Only while in use: Android lets the app use it only while you are using the app.",
+    )
+
+    @Test
+    fun `这些状态是什么意思 - 在权限标题下面，默认收着；点开是四句，再点收起；读屏时说得出开合`() {
+        show(DetailSamples.state())
+        val row = hasText("What these statuses mean") and hasClickAction()
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(row)
+        composeRule.onNode(row).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+        for (note in statusNotes) gone(note, substring = true)
+        composeRule.onNode(row).performClick()
+        composeRule.onNode(row).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+        val tops = statusNotes.map { composeRule.onNodeWithText(it, substring = true).assertIsDisplayed().fetchSemanticsNode().positionInRoot.y }
+        assertEquals(tops.sorted(), tops)
+        assertEquals(tops.size, tops.toSet().size)
+        // 它在"权限"标题和第一类权限之间。
+        val heading = composeRule.onNodeWithText("Permissions").fetchSemanticsNode().positionInRoot.y
+        assertTrue(heading < composeRule.onNode(row).fetchSemanticsNode().positionInRoot.y)
+        composeRule.onNode(row).performClick()
+        for (note in statusNotes) gone(note, substring = true)
+        // 点它不通知任何人。
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `这些状态是什么意思 - 读不到访问记录时那几种状态不出现，这一行也不出现`() {
+        show(DetailSamples.state(ops = null, accessUnreadable = Reading.Reason.NOT_GRANTED))
+        nowhere("What these statuses mean")
+    }
+
+    @Test
+    fun `这些状态是什么意思 - 没有申请任何权限时不出现`() {
+        show(DetailSamples.state(permissions = emptyMap(), ops = emptyMap()))
+        nowhere("What these statuses mean")
     }
 
     @Test
@@ -391,7 +507,10 @@ class AppDetailScreenTest {
         val row = scrollTo("Other permissions (4)")
         gone("Network access")
         gone("INTERNET")
+        gone("Mostly ordinary permissions", substring = true)
         row.performClick()
+        // 展开后最上面一句: 这一长串为什么被收起来。
+        scrollTo("Mostly ordinary permissions that Android grants at install without asking you").assertIsDisplayed()
         // 有通俗名称的: 名称当标题，原始的名字是下面的小字。
         scrollTo("Network access").assertIsDisplayed()
         composeRule.onNode(hasText("Network access") and hasText("INTERNET")).assertIsDisplayed()
@@ -400,6 +519,7 @@ class AppDetailScreenTest {
         scrollTo("Other permissions (4)").performClick()
         gone("Network access")
         gone("INTERNET")
+        gone("Mostly ordinary permissions", substring = true)
     }
 
     @Test
@@ -407,6 +527,11 @@ class AppDetailScreenTest {
         show(DetailSamples.state())
         scrollTo("Notification access").assertIsDisplayed()
         scrollTo("Display over other apps").assertIsDisplayed()
+        // 小标题下面有一句这是什么。
+        scrollTo("Powerful abilities that aren't granted in a normal permission prompt; each is turned on separately, usually in system settings").assertIsDisplayed()
+        val title = composeRule.onNodeWithText("Special access").fetchSemanticsNode().positionInRoot.y
+        val note = composeRule.onNodeWithText("Powerful abilities", substring = true).fetchSemanticsNode().positionInRoot.y
+        assertTrue(title < note)
     }
 
     @Test
@@ -455,6 +580,8 @@ class AppDetailScreenTest {
         row.performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("components"), events)
+        // 展开后最上面一句: 这一块是给谁看的。
+        scrollTo("For people who want to check the details themselves. It is fine to skip this section.").assertIsDisplayed()
         scrollTo("ID the system gave it (UID)").assertIsDisplayed()
         scrollTo("10234").assertIsDisplayed()
         scrollTo("Target SDK").assertIsDisplayed()

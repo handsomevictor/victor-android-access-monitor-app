@@ -66,7 +66,7 @@ class FeedTextTest {
             listOf(InfoDetail.Renamed("Example Map", "Example Maps"), InfoDetail.Launcher(false), InfoDetail.Installer("com.example.store"), InfoDetail.Other),
         )
         assertEquals(
-            "Renamed from “Example Map” to “Example Maps”\nNo longer has a home-screen icon\nInstall source changed to com.example.store\nApp details changed",
+            "Renamed from “Example Map” to “Example Maps”\nNo longer has a home-screen icon (the app is still installed)\nInstall source changed to com.example.store\nOther app details changed (current values are on the app's page)",
             text.change(change),
         )
         assertEquals(
@@ -98,9 +98,9 @@ class FeedTextTest {
         assertEquals(
             listOf(
                 "Signature replaced. The new version may not come from the same developer.",
-                "Signature changed (a signer was added or removed)",
-                "Signature recorded for the first time",
-                "The signature couldn't be read this time",
+                "Signature changed, but the old and new ones still share a signer",
+                "Signature recorded for the first time, to compare against later",
+                "The signature couldn't be read this time (this doesn't mean it changed)",
             ),
             sentences,
         )
@@ -112,11 +112,11 @@ class FeedTextTest {
     @Test
     fun `权限 - 六种变法各有各的说法，名称用通俗的`() {
         assertEquals("New permission, already granted: Camera", text.change(permissions(PermissionShift.REQUESTED_GRANTED, "CAMERA")))
-        assertEquals("New permission requested: Camera", text.change(permissions(PermissionShift.REQUESTED, "CAMERA")))
+        assertEquals("New permission requested, not granted yet: Camera", text.change(permissions(PermissionShift.REQUESTED, "CAMERA")))
         assertEquals("Newly granted: Microphone", text.change(permissions(PermissionShift.GRANTED, "RECORD_AUDIO")))
         assertEquals("No longer granted: Microphone", text.change(permissions(PermissionShift.REVOKED, "RECORD_AUDIO")))
         assertEquals("No longer requested: Read contacts", text.change(permissions(PermissionShift.DROPPED, "READ_CONTACTS")))
-        assertEquals("Permission type changed: Network access", text.change(permissions(PermissionShift.OTHER, "INTERNET")))
+        assertEquals("How Android classifies this permission changed; whether the app holds it did not: Network access", text.change(permissions(PermissionShift.OTHER, "INTERNET")))
         val sentences = PermissionShift.entries.map { text.change(permissions(it, "CAMERA")) }
         assertEquals("每一种的说法都不一样", sentences.size, sentences.toSet().size)
     }
@@ -140,7 +140,7 @@ class FeedTextTest {
             text.change(permissions(PermissionShift.GRANTED, "BIND_EXAMPLE_SERVICE", "CAMERA", "EXAMPLE_INTERNAL_FLAG")),
         )
         // 一个有名称的都没有时，只写有几项。
-        assertEquals("New permission requested: Other permissions (1)", text.change(permissions(PermissionShift.REQUESTED, "BIND_EXAMPLE_SERVICE")))
+        assertEquals("New permission requested, not granted yet: Other permissions (1)", text.change(permissions(PermissionShift.REQUESTED, "BIND_EXAMPLE_SERVICE")))
         // 没有名称的排在前面，也不占那四个位置。
         assertEquals(
             "Newly granted: Camera · Microphone · Read contacts · Network access · Other permissions (3)",
@@ -226,14 +226,14 @@ class FeedTextTest {
         assertEquals("已更新：4.1 → 4.2", text.change(FeedChange.Updated(FeedVersion("4.1", 410), FeedVersion("4.2", 420))))
         assertEquals("已更新：4.1（409） → 4.1（410）", text.change(FeedChange.Updated(FeedVersion("4.1", 409), FeedVersion("4.1", 410))))
         assertEquals("已更新或重装，版本没变（4.1）", text.change(FeedChange.Updated(FeedVersion("4.1", 410), FeedVersion("4.1", 410))))
-        assertEquals("名称从“甲”改成了“乙”\n桌面图标没有了", text.change(FeedChange.Info(listOf(InfoDetail.Renamed("甲", "乙"), InfoDetail.Launcher(false)))))
+        assertEquals("名称从“甲”改成了“乙”\n桌面图标没有了（应用还装着）", text.change(FeedChange.Info(listOf(InfoDetail.Renamed("甲", "乙"), InfoDetail.Launcher(false)))))
         assertEquals(
             "签名换了。新版本可能不是同一个开发者发布的。",
             text.change(FeedChange.Signature(SignatureShift.REPLACED, old, new)),
         )
-        assertEquals("签名有变动（多了或少了一个签名者）", text.change(FeedChange.Signature(SignatureShift.PARTIAL, old, old + new)))
-        assertEquals("第一次记下它的签名", text.change(FeedChange.Signature(SignatureShift.FIRST_READ, emptySet(), old)))
-        assertEquals("这次没读到它的签名", text.change(FeedChange.Signature(SignatureShift.UNREAD, old, emptySet())))
+        assertEquals("签名有变动，但新旧签名里仍有相同的签名者", text.change(FeedChange.Signature(SignatureShift.PARTIAL, old, old + new)))
+        assertEquals("第一次记下它的签名，留着以后对比", text.change(FeedChange.Signature(SignatureShift.FIRST_READ, emptySet(), old)))
+        assertEquals("这次没读到它的签名（不代表签名变了）", text.change(FeedChange.Signature(SignatureShift.UNREAD, old, emptySet())))
         assertEquals(
             "安装来源变成了“示例商店”",
             text.change(FeedChange.Info(listOf(InfoDetail.Installer("com.example.store"))), installerLabel = "示例商店"),

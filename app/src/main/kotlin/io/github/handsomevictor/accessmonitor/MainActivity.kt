@@ -162,6 +162,7 @@ class MainActivity : ComponentActivity() {
                         captureSession = { id, focusApp, nav -> CaptureSessionPage(viewModel = captureViewModel, sessionId = id, focusApp = focusApp, nav = nav) },
                         capturePicker = { nav -> CapturePickerPage(viewModel = captureViewModel, nav = nav) },
                         capturing = captureState.busy,
+                        inAppUpdates = container.updates.supported,
                     )
                 }
             }

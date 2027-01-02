@@ -51,6 +51,7 @@ import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.nav.Navigator
 import io.github.handsomevictor.accessmonitor.ui.nav.Route
 import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingStep
+import io.github.handsomevictor.accessmonitor.ui.settings.HowItWorksScreen
 
 /**
  * App 的外壳: 底部四个标签，加上中间那块"现在显示哪个页面"。
@@ -58,6 +59,7 @@ import io.github.handsomevictor.accessmonitor.ui.onboarding.OnboardingStep
  * 页面需要的东西从参数传进来，这里不碰数据层。
  *
  * @param capturing 现在正在抓包: 抓包标签上多一个小点，在别的页面上也看得出来。
+ * @param inAppUpdates 这个版本有没有应用内更新。关于页和说明页里"什么时候联网"那几句按它来写。
  */
 @Composable
 fun AppShell(
@@ -76,6 +78,7 @@ fun AppShell(
     captureSession: @Composable (sessionId: Long, focusApp: String?, nav: ShellNav) -> Unit = { _, _, _ -> },
     capturePicker: @Composable (nav: ShellNav) -> Unit = {},
     capturing: Boolean = false,
+    inAppUpdates: Boolean = false,
 ) {
     val nav = remember(navigator) {
         ShellNav(
@@ -85,6 +88,7 @@ fun AppShell(
             openDiagnostics = { navigator.open(Route.Diagnostics) },
             openTrustList = { navigator.open(Route.TrustList) },
             openAbout = { navigator.open(Route.About) },
+            openHowItWorks = { navigator.open(Route.HowItWorks) },
             openUpdate = { navigator.open(Route.Update) },
             openSettings = { navigator.open(Route.Settings) },
             openTab = navigator::selectTab,
@@ -126,7 +130,8 @@ fun AppShell(
                 entry<Route.Capture>(metadata = TabTransitions) { capture(nav) }
                 entry<Route.Settings> { settings(nav) }
                 entry<Route.TrustList> { trustList(nav) }
-                entry<Route.About> { AboutPage(onBack = nav.back) }
+                entry<Route.About> { AboutPage(updates = inAppUpdates, onBack = nav.back, onHowItWorks = nav.openHowItWorks) }
+                entry<Route.HowItWorks> { HowItWorksScreen(updates = inAppUpdates, onBack = nav.back) }
                 entry<Route.Update> { update(nav) }
                 entry<Route.Diagnostics> { DiagnosticsRoute(run = runSelfCheck, onBack = nav.back) }
                 entry<Route.AppDetail> { route -> detail(route.packageName, nav) }
@@ -149,6 +154,7 @@ class ShellNav(
     val openDiagnostics: () -> Unit = {},
     val openTrustList: () -> Unit = {},
     val openAbout: () -> Unit = {},
+    val openHowItWorks: () -> Unit = {},
     val openUpdate: () -> Unit = {},
     val openSettings: () -> Unit = {},
 

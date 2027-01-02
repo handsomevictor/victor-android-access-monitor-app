@@ -4,11 +4,13 @@ import io.github.handsomevictor.accessmonitor.core.catalog.OpCatalog
 import io.github.handsomevictor.accessmonitor.core.chart.BarCharts
 import io.github.handsomevictor.accessmonitor.core.chart.ChartRange
 import io.github.handsomevictor.accessmonitor.core.chart.TrafficSplit
+import io.github.handsomevictor.accessmonitor.core.detail.DetailNotes
 import io.github.handsomevictor.accessmonitor.core.detail.DetailSummary
 import io.github.handsomevictor.accessmonitor.core.detail.PermissionSections
 import io.github.handsomevictor.accessmonitor.core.model.AppComponents
 import io.github.handsomevictor.accessmonitor.core.model.AppRecord
 import io.github.handsomevictor.accessmonitor.core.model.Evidence
+import io.github.handsomevictor.accessmonitor.core.model.Finding
 import io.github.handsomevictor.accessmonitor.core.model.OpAccess
 import io.github.handsomevictor.accessmonitor.core.model.OpMode
 import io.github.handsomevictor.accessmonitor.core.model.PermissionState
@@ -116,6 +118,7 @@ internal object DetailSamples {
         special: List<SpecialAccessType> = listOf(SpecialAccessType.NOTIFICATION_LISTENER, SpecialAccessType.OVERLAY),
         specialUnreadable: List<SpecialUnreadableUi> = emptyList(),
         accessUnreadable: io.github.handsomevictor.accessmonitor.core.model.Reading.Reason? = null,
+        usageUnreadable: Boolean = false,
         components: ComponentsUi = ComponentsUi.Loaded(this.components),
         removedAt: Long? = null,
         installerLabel: String? = "Example Store",
@@ -147,6 +150,9 @@ internal object DetailSamples {
         special = special,
         specialUnreadable = specialUnreadable,
         accessUnreadable = accessUnreadable,
+        usageUnreadable = usageUnreadable,
+        // 和 ViewModel 里一样的算法。
+        deniedAlerted = DetailNotes.deniedAccessAlerted(findings.map { Finding(PACKAGE, it.rule, it.severity, it.evidence) }),
         components = components,
         timelineRange = timelineRange,
         timeline = timeline,

@@ -41,6 +41,7 @@
     <string name="overview_alerts_noted">Also noted (good to know) · %1$d</string>
     <string name="overview_alerts_levels">What the levels mean</string>
     <string name="overview_access_title">Sensitive access in the last 24 hours</string>
+    <string name="overview_access_note">A use isn\'t a problem by itself; a maps app using location counts too. Tap a kind to see which apps.</string>
     <string name="overview_access_none">No app used your location, camera, microphone or other sensitive data in the last 24 hours.</string>
     <string name="overview_access_needs_grant">To see which apps used your location, camera or microphone, Watchful needs the access-records permission.</string>
     <string name="overview_traffic_title">Top 5 by background data</string>
@@ -57,6 +58,7 @@
     <string name="overview_traffic_since">Total since %1$s.</string>
     <string name="overview_traffic_day_note">Data usage is recorded per day, not per hour. This is the total since %1$s, a little more than 24 hours.</string>
     <string name="overview_traffic_since_partial">The data-usage records only go back to %1$s. This is the total since then.</string>
+    <string name="overview_traffic_background_note">Background means while you weren\'t using the app: it wasn\'t on screen and wasn\'t running with an ongoing notification. Wi-Fi and mobile data are both counted.</string>
     <string name="overview_traffic_needs_grant">To see how much data each app uses in the background, turn on usage access for Watchful.</string>
     <string name="overview_changes_title">Recent changes</string>
     <string name="overview_changes_none">No changes recorded yet. Installs, updates and permission changes will show up here.</string>
@@ -152,21 +154,21 @@
     <string name="feed_updated">Updated from %1$s to %2$s</string>
     <string name="feed_updated_same">Updated or reinstalled, still version %1$s</string>
     <string name="feed_renamed">Renamed from “%1$s” to “%2$s”</string>
-    <string name="feed_launcher_gone">No longer has a home-screen icon</string>
+    <string name="feed_launcher_gone">No longer has a home-screen icon (the app is still installed)</string>
     <string name="feed_launcher_added">Now has a home-screen icon</string>
     <string name="feed_installer_changed">Install source changed to %1$s</string>
     <string name="feed_installer_cleared">The system no longer records where it was installed from</string>
-    <string name="feed_info_other">App details changed</string>
+    <string name="feed_info_other">Other app details changed (current values are on the app\'s page)</string>
     <string name="feed_signature_replaced">Signature replaced. The new version may not come from the same developer.</string>
-    <string name="feed_signature_partial">Signature changed (a signer was added or removed)</string>
-    <string name="feed_signature_first">Signature recorded for the first time</string>
-    <string name="feed_signature_unread">The signature couldn\'t be read this time</string>
+    <string name="feed_signature_partial">Signature changed, but the old and new ones still share a signer</string>
+    <string name="feed_signature_first">Signature recorded for the first time, to compare against later</string>
+    <string name="feed_signature_unread">The signature couldn\'t be read this time (this doesn\'t mean it changed)</string>
     <string name="feed_perm_requested_granted">New permission, already granted: %1$s</string>
-    <string name="feed_perm_requested">New permission requested: %1$s</string>
+    <string name="feed_perm_requested">New permission requested, not granted yet: %1$s</string>
     <string name="feed_perm_granted">Newly granted: %1$s</string>
     <string name="feed_perm_revoked">No longer granted: %1$s</string>
     <string name="feed_perm_dropped">No longer requested: %1$s</string>
-    <string name="feed_perm_other">Permission type changed: %1$s</string>
+    <string name="feed_perm_other">How Android classifies this permission changed; whether the app holds it did not: %1$s</string>
     <string name="feed_perm_others">Other permissions (%1$d)</string>
     <string name="feed_special_on">Turned on: %1$s</string>
     <string name="feed_special_off">Turned off: %1$s</string>
@@ -206,7 +208,7 @@
     <string name="onboarding_access_notice">This step needs a computer. No computer, or not right now? Tap “Not now” below. Everything else still works.</string>
     <string name="onboarding_access_with">The time each app last used the camera, microphone, location and similar data.</string>
     <string name="onboarding_access_cannot">Times only. It can\'t see what was recorded or photographed, or where you were. The permission goes to Watchful alone and affects no other app.</string>
-    <string name="onboarding_access_why">Android doesn\'t let an app ask for this on the phone. It can only be granted from a computer. You do it once, and again after reinstalling Watchful.</string>
+    <string name="onboarding_access_why">Android doesn\'t let an app ask for this on the phone. It can only be granted from a computer. You do it once, and again after reinstalling Watchful. Afterward you can usually turn “USB debugging” off again; the permission stays granted.</string>
     <string name="onboarding_access_later">Settings → Permissions &amp; setup → Access records shows these steps again.</string>
     <string name="onboarding_access_1">1. Turn on Developer options: Settings → About phone → tap “Build number” 7 times. The exact place differs between phones.</string>
     <string name="onboarding_access_2">2. In Developer options, turn on “USB debugging”, connect the phone to the computer with a cable, and tap “Allow” when the phone asks.</string>
@@ -268,6 +270,7 @@
     </plurals>
     <string name="detail_summary_top">Most serious: %1$s</string>
     <string name="detail_summary_access_unreadable">Recent access can\'t be read, so alerts that rely on it can\'t appear.</string>
+    <string name="detail_summary_usage_unreadable">Data usage or time in use can\'t be read, so alerts that rely on them can\'t appear.</string>
     <plurals name="detail_summary_trusted">
         <item quantity="one">%1$d alert you trust is not counted</item>
         <item quantity="other">%1$d alerts you trust are not counted</item>
@@ -281,6 +284,7 @@
     <string name="detail_finding_since">First noticed %1$s</string>
     <string name="detail_finding_downgraded">Lowered because this is a preinstalled system component</string>
     <string name="detail_finding_trust">I trust this, don\'t alert me</string>
+    <string name="detail_finding_trust_note">When on, this alert is no longer counted, no longer shown on Overview, and no longer sends notifications. It stays visible here, and you can turn it off anytime.</string>
     <string name="detail_finding_meaning">What this means</string>
     <string name="detail_finding_action">What you can do</string>
     <string name="detail_finding_evidence">Based on</string>
@@ -292,6 +296,7 @@
     <string name="detail_permissions_none">This app requests no permissions.</string>
     <string name="detail_other_dangerous">Other permissions that need your consent</string>
     <string name="detail_rest">Other permissions (%1$d)</string>
+    <string name="detail_rest_note">Mostly ordinary permissions that Android grants at install without asking you</string>
     <string name="detail_granted">Granted</string>
     <string name="detail_granted_foreground">Granted · only while in use</string>
     <string name="detail_denied">Not granted</string>
@@ -301,12 +306,23 @@
     <string name="detail_access_reject">Last blocked by the system: %1$s</string>
     <string name="detail_access_running">In use right now</string>
     <string name="detail_access_none">No use on record</string>
-    <string name="detail_access_only">Access without a matching permission</string>
+    <string name="detail_access_only">No ordinary permission covers this by itself (doesn\'t mean a violation)</string>
+    <string name="detail_access_unrequested">The app hasn\'t requested the matching permission (doesn\'t mean a violation)</string>
+    <string name="detail_denied_access_alert">See the alert “%1$s” above</string>
+    <string name="detail_denied_access_earlier">Off, yet a use is on record: most likely it happened before the permission was turned off, or you allowed it just once. It is listed under Alerts only when Watchful is confident it happened afterward.</string>
+    <string name="detail_denied_access_not_required">Off, yet a use is on record: this kind of data can sometimes be used without this permission, or the use happened before it was turned off. Watchful doesn\'t raise an alert for this.</string>
+    <string name="detail_statuses">What these statuses mean</string>
+    <string name="detail_statuses_last">Last use: the most recent one the phone recorded, not every use. “While you were using it” means the app was on screen or running with an ongoing notification; anything else is background.</string>
+    <string name="detail_statuses_reject">Blocked by the system: the app tried, Android said no, and it got nothing that time.</string>
+    <string name="detail_statuses_none">No use on record: the phone has no record of a use. The phone\'s records aren\'t guaranteed to be complete, so this doesn\'t prove it was never used.</string>
+    <string name="detail_statuses_foreground_only">Only while in use: Android lets the app use it only while you are using the app.</string>
     <string name="detail_special">Special access</string>
+    <string name="detail_special_note">Powerful abilities that aren\'t granted in a normal permission prompt; each is turned on separately, usually in system settings</string>
     <string name="detail_special_on">On</string>
     <string name="detail_special_none">No special access is on.</string>
     <string name="detail_special_unreadable">Can\'t read \"%1$s\": %2$s</string>
     <string name="detail_section_technical">Technical details</string>
+    <string name="detail_technical_note">For people who want to check the details themselves. It is fine to skip this section.</string>
     <string name="detail_uid">ID the system gave it (UID)</string>
     <string name="detail_target_sdk">Target SDK</string>
     <string name="detail_shared_uid">ID shared with other apps (shared user ID)</string>
@@ -387,8 +403,8 @@
     <string name="rule_r02_meaning">It has no home-screen icon, so you don\'t normally see it, yet it holds sensitive permissions and used data in the last 7 days. Most built-in background components look like this. An app you installed yourself rarely does.</string>
     <string name="rule_r02_action">If you don\'t recognize it, open it in system settings to see what it is and when it was installed. Turn off permissions it doesn\'t need. If you installed it and don\'t use it, uninstall it.</string>
     <string name="rule_r03_meaning">It used location, camera or microphone while you weren\'t using it. That is normal for navigation, recording and calling apps.</string>
-    <string name="rule_r03_action">If it shouldn\'t, change the permission to “Allow only while using the app”.</string>
-    <string name="rule_r04_meaning">The new version was signed by a different developer identity than the old one, so it may come from a different source.</string>
+    <string name="rule_r03_action">If it shouldn\'t, open this app\'s permissions in system settings and set this permission to allow it only while you are using the app, or turn it off.</string>
+    <string name="rule_r04_meaning">A signature is the developer\'s seal on the install file, and a normal update keeps the same one. This version carries a different seal than the last, so it may come from a different source. Reinstalling it yourself from another place, such as the developer\'s website instead of a store, also causes this.</string>
     <string name="rule_r04_action">If you didn\'t reinstall it yourself, avoid signing in or paying in it; uninstall it and install it again from a source you trust.</string>
     <string name="rule_r05_meaning">An accessibility service can read what\'s on screen and tap for you. Screen readers and password managers need it.</string>
     <string name="rule_r05_action">If you didn\'t turn it on yourself, turn it off in system settings → Accessibility.</string>
@@ -418,8 +434,8 @@
     <string name="rule_r17_action">If you installed it yourself from a source you trust, mark this alert as trusted. If you don\'t remember installing it, uninstall it.</string>
     <string name="rule_r18_meaning">This is a built-in component that is always running and shares its identity with the core system, so it can do more than an ordinary app. Every phone has a few of these. That is normal.</string>
     <string name="rule_r18_action">Nothing to do. It is part of the system and usually can\'t be uninstalled.</string>
-    <string name="rule_r19_meaning">You turned this permission off, but the phone recorded a use after that.</string>
-    <string name="rule_r19_action">Check in system settings that it is still off; if you\'re not comfortable, uninstall the app.</string>
+    <string name="rule_r19_meaning">You turned this permission off, but the phone recorded a use after that. With the permission off the app shouldn\'t be able to do this, so it is worth a look now. One harmless explanation: you turned the permission on and off again in system settings, and the use happened in between.</string>
+    <string name="rule_r19_action">Compare the times below first. Check in system settings that the permission is still off; if you\'re not comfortable, uninstall the app.</string>
     <string name="rule_r20_meaning">It isn\'t your default SMS app, yet the phone recorded it sending an SMS in the last 7 days. Some apps send an SMS to confirm your number, and carrier services send registration messages on their own. An SMS can cost money.</string>
     <string name="rule_r20_action">Compare the time below with when you were using the app. If it doesn\'t match, turn off its SMS permission in system settings; if you\'re not comfortable, uninstall the app.</string>
     <string name="rule_r21_meaning">You haven\'t opened it in 7 days, yet on at least 6 of those days it sent data out in the background. Sync, backup and usage reporting all do this. Data volume alone can\'t show what was sent or to whom.</string>
@@ -566,7 +582,7 @@
 
     <!-- 诊断页 -->
     <string name="diag_title">Diagnostics</string>
-    <string name="diag_intro">Reads each kind of data once to see whether it works. This page shows only counts and timings, never the names of your apps.</string>
+    <string name="diag_intro">Reads each kind of data once to see whether it works. This page shows only counts and timings, never the names of your apps. “Readable · count 0” means the read worked and found nothing, which is different from “Can\'t read”.</string>
     <string name="diag_running">Checking…</string>
     <string name="diag_section_grants">Permissions</string>
     <string name="diag_section_sources">Data sources</string>
@@ -650,6 +666,46 @@
     <string name="settings_section_more">More</string>
     <string name="settings_about">About</string>
     <string name="settings_about_summary">Version, source code, license and privacy</string>
+    <string name="how_title">How Watchful works</string>
+    <string name="how_summary">What it reads, where it keeps it, network and battery use</string>
+    <string name="how_reads_title">What it reads</string>
+    <string name="how_reads_permissions">Which apps are installed, which permissions each one has and which are on, and which apps hold special access such as an accessibility service or notification access.</string>
+    <string name="how_reads_access">The phone\'s own record of the last use: which app used your location, camera, microphone and similar data, and when. Times only, never content.</string>
+    <string name="how_reads_usage">How much data each app used and how long you used it.</string>
+    <string name="how_reads_not">It can\'t see inside your apps: no messages, photos, web pages or passwords. It changes nothing on the phone.</string>
+    <string name="how_when_title">When it reads, and battery use</string>
+    <string name="how_when_open">It reads once when you open Watchful, unless it has just read, and again whenever you pull down to refresh.</string>
+    <string name="how_when_auto">In addition, an automatic check runs at most once every 6\u00A0hours, and only while the phone is idle and the battery isn\'t low. You can turn it off in Settings.</string>
+    <string name="how_when_rest">The rest of the time it does nothing and keeps no service running. So it isn\'t instant: something that happens between two checks shows up at the next one.</string>
+    <string name="how_when_capture">A capture is the only feature that uses a noticeable amount of battery, and it runs only when you start it.</string>
+    <string name="how_store_title">Where it keeps things</string>
+    <string name="how_store_local">Only on this phone, in a place only Watchful can read. Nothing is uploaded and there is no account. A copy leaves that place only if you export one yourself in Settings.</string>
+    <string name="how_store_keep">You choose how long history is kept in Settings. Uninstalling Watchful, or tapping “%1$s” in Settings, deletes all of it.</string>
+    <string name="how_network_title">Network use</string>
+    <string name="how_network_two">It uses the network at only two times: to check for and download its own updates, from GitHub only; and, while a capture is running, to pass the captured apps\' connections on to where they were already going.</string>
+    <string name="how_network_one">It uses the network at only one time: while a capture is running, to pass the captured apps\' connections on to where they were already going.</string>
+    <string name="how_network_none">Nothing it records is sent anywhere. No analytics, no crash reporting, no ads.</string>
+    <string name="how_network_more">Settings → %1$s has the details, including how to keep it off the network entirely.</string>
+    <string name="how_capture_title">What it does during a capture</string>
+    <string name="how_capture_vpn">After you start one, the phone sets up a VPN that stays on this phone. Your apps\' traffic passes through Watchful, which notes which app connected where and how much data it used, then lets it through unchanged.</string>
+    <string name="how_capture_content">Nothing is decrypted and no content is saved. Only the domain names and addresses that connections go to are recorded.</string>
+    <string name="how_limits_title">What it can\'t see</string>
+    <string name="how_limits_sensors">Sensors that need no permission, such as the one that senses movement. The phone doesn\'t record who used them.</string>
+    <string name="how_limits_bypass">Access that gets around the system\'s checks. The phone itself has no record of it.</string>
+    <string name="how_limits_baseband">Lower-level communication between the phone and the cell network.</string>
+    <string name="how_limits_privileged">Where privileged parts of the system connect: they can bypass a capture.</string>
+    <string name="how_limits_so">So “no alerts” means nothing stood out in what could be read. It is not a guarantee.</string>
+    <string name="how_terms">What the terms mean</string>
+    <string name="how_term_alert">Alert: something Watchful flags by fixed rules as worth a look. There are four levels: High, Medium, Low and Info. An alert doesn\'t mean the app is doing something wrong.</string>
+    <string name="how_term_foreground">While you were using it / While you weren\'t using it (background): the phone draws this line itself. “Using it” means the app was on screen, or running with an ongoing notification, as navigation, music and calls do. Anything else counts as background.</string>
+    <string name="how_term_access">Access records: the phone\'s own log of when each app last used data such as the camera or location.</string>
+    <string name="how_term_traffic">Data usage: how much an app sends and receives over the network. Wi-Fi and mobile data are both counted.</string>
+    <string name="how_term_special">Special access: powerful abilities that aren\'t granted in a normal permission prompt and are turned on separately, such as an accessibility service or notification access.</string>
+    <string name="how_term_signature">Signature: the developer\'s seal on an install file. Updates to the same app should carry the same seal.</string>
+    <string name="how_term_system">System app / No home-screen icon: a system app came with the phone. An app with no home-screen icon isn\'t normally visible and is usually part of the system. The “Watching” count on Overview includes both.</string>
+    <string name="how_term_domain">Domain name / Address: a domain name is a server\'s name, such as example.com. An address is a string of numbers, such as 192.0.2.10.</string>
+    <string name="how_term_vpn">VPN: a channel that makes the phone\'s traffic pass through one app first. Watchful\'s VPN stays on this phone and doesn\'t route the traffic through any other server.</string>
+    <string name="how_term_shared">Shared ID: when several apps share one internal ID on the phone, their data usage and connections can\'t be told apart and are shown together.</string>
     <string name="action_cancel">Cancel</string>
 
     <!-- 设置页: 通知 -->
@@ -755,7 +811,8 @@
     <string name="about_privacy_local">Everything the app records stays on this phone, in a place only Watchful can read. Uninstalling the app deletes all of it.</string>
     <string name="about_privacy_readonly">The app only reads. It never changes other apps or system settings.</string>
     <string name="about_privacy_no_tracking">No analytics, no crash reporting, no ads.</string>
-    <string name="about_privacy_network">Watchful uses the network at only two times: to check for and download its own updates from GitHub, and, while a capture is running, to pass the captured apps\' connections on to where they were already going. Nothing it has recorded about your apps is sent anywhere. You can turn the automatic check off in Settings.</string>
+    <string name="about_privacy_network">Watchful uses the network at only two times: to check for and download its own updates from GitHub, and, while a capture is running, to pass the captured apps\' connections on to where they were already going. Nothing it has recorded about your apps is sent anywhere. To stop the automatic update check, turn off “%2$s” under Settings → %1$s.</string>
+    <string name="about_privacy_network_no_update">Watchful uses the network at only one time: while a capture is running, to pass the captured apps\' connections on to where they were already going. Nothing it has recorded about your apps is sent anywhere.</string>
     <string name="about_libraries">Open-source libraries</string>
     <string name="about_libraries_license">Apache License 2.0</string>
     <string name="about_lib_androidx" translatable="false">AndroidX and Jetpack Compose (Google)</string>
@@ -1052,6 +1109,7 @@
     <string name="session_limits_content">It doesn\'t keep what is sent in any connection, and it can\'t see inside encrypted connections at all.</string>
     <string name="session_limits_dns">When the phone looks up domain names in encrypted form (the Private DNS setting does this), many connections show only an address and no domain name.</string>
     <string name="session_limits_bypass">Some parts of the system can bypass a capture, so their connections don\'t appear here and their data isn\'t in the totals above. It is still counted under Data usage on each app\'s details page.</string>
+    <string name="session_limits_judge">Watchful doesn\'t judge whether a server is good or bad. If you don\'t recognize a domain name, you can search for it to see who runs it.</string>
 
     <!-- 详情页的连接记录 -->
     <plurals name="detail_connections_intro">

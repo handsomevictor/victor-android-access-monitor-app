@@ -35,6 +35,12 @@ object TestTags {
     const val OVERVIEW_TRAFFIC: String = "overview_traffic"
     const val DETAIL_LIST: String = "detail_list"
     const val DETAIL_SUMMARY: String = "detail_summary"
+
+    /** 说明页最下面"名词解释"那一行，连同它展开的内容。 */
+    const val HOW_TERMS: String = "how_terms"
+
+    /** 详情页权限分区里"这些状态是什么意思"那一行，连同它展开的内容。 */
+    const val DETAIL_STATUSES: String = "detail_statuses"
     const val ONBOARDING: String = "onboarding"
     const val ONBOARDING_DIVIDER: String = "onboarding_divider"
 

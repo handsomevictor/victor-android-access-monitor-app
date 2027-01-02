@@ -166,6 +166,8 @@ class OnboardingScreenTest {
         present("affects no other app")
         present("The app still works. Permissions, data usage and most alerts are unaffected.")
         present("the alert “permission is off, yet access was recorded”")
+        // 做完以后 USB 调试可以关回去。
+        present("You do it once, and again after reinstalling Watchful. Afterward you can usually turn “USB debugging” off again; the permission stays granted.")
         button("Copy command").performScrollTo().performClick()
         button("Check").performScrollTo().performClick()
         assertEquals(listOf("copy:$command", "check"), events)

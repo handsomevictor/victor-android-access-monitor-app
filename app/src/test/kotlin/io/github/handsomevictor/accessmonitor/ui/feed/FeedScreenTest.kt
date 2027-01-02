@@ -104,22 +104,22 @@ class FeedScreenTest {
             // 六项里写四项的名称，写不下的两项合成"其他权限"；原始的权限名不出现。
             "New permission, already granted: Location in the background · Find Bluetooth devices · " +
                 "Keep running with an ongoing notification · Network access · Other permissions (2)",
-            "New permission requested: Camera",
+            "New permission requested, not granted yet: Camera",
             "Newly granted: Read contacts",
             "No longer granted: Microphone",
             "No longer requested: Read shared storage",
-            "Permission type changed: Phone state and identity",
+            "How Android classifies this permission changed; whether the app holds it did not: Phone state and identity",
             "Turned on: Accessibility service",
             "Turned off: Device admin",
             // 签名的几种变化只说发生了什么，不写摘要。
             "Signature replaced. The new version may not come from the same developer.",
-            "Signature changed (a signer was added or removed)",
-            "Signature recorded for the first time",
-            "The signature couldn't be read this time",
+            "Signature changed, but the old and new ones still share a signer",
+            "Signature recorded for the first time, to compare against later",
+            "The signature couldn't be read this time (this doesn't mean it changed)",
             "First background access on record: Location",
-            "Renamed from “Example Map” to “Example Maps”\nNo longer has a home-screen icon",
+            "Renamed from “Example Map” to “Example Maps”\nNo longer has a home-screen icon (the app is still installed)",
             // 安装来源写的是那个商店的名称。
-            "Install source changed to Example Store\nApp details changed",
+            "Install source changed to Example Store\nOther app details changed (current values are on the app's page)",
             "Now has a home-screen icon\nThe system no longer records where it was installed from",
         )
         for (sentence in sentences) {

@@ -227,6 +227,7 @@ private fun SessionList(state: SessionUiState, session: SessionLine, actions: Se
                 Note(stringResource(R.string.session_limits_content))
                 Note(stringResource(R.string.session_limits_dns))
                 Note(stringResource(R.string.session_limits_bypass))
+                Note(stringResource(R.string.session_limits_judge))
             }
         }
         item(key = "bottom", contentType = "space") { Spacer(Modifier.size(Spacing.xl)) }

@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.handsomevictor.accessmonitor.core.catalog.OpCatalog
 import io.github.handsomevictor.accessmonitor.core.catalog.PermissionCatalog
+import io.github.handsomevictor.accessmonitor.core.detail.DeniedAccessNote
 import io.github.handsomevictor.accessmonitor.core.detail.PermissionLine
 import io.github.handsomevictor.accessmonitor.core.model.Evidence
 import io.github.handsomevictor.accessmonitor.core.model.OpAccess
@@ -151,6 +152,40 @@ class DetailTextTest {
                 today = today,
             ).plain(),
         )
+    }
+
+    @Test
+    fun `没有对应权限的访问 - 它没申请那项权限，和这一项本来就不归普通权限管，是两句话`() {
+        // 通讯录有对应的权限: 列在这里是因为这个应用没有申请它。
+        assertEquals("The app hasn't requested the matching permission (doesn't mean a violation)", text.accessOnly(OpCatalog.READ_CONTACTS))
+        // 剪贴板没有对应的权限。
+        assertEquals("No ordinary permission covers this by itself (doesn't mean a violation)", text.accessOnly(OpCatalog.READ_CLIPBOARD))
+        // 名单里的每个操作都落在这两句之一: 有通俗名称的那些（没有对应权限）是第二句，别的是第一句。
+        for (op in OpCatalog.WATCHED_OPS) {
+            val expected = if (op in DetailText.OP_LABELS) text.accessOnly(OpCatalog.READ_CLIPBOARD) else text.accessOnly(OpCatalog.READ_CONTACTS)
+            assertEquals(op, expected, text.accessOnly(op))
+        }
+    }
+
+    @Test
+    fun `权限关着却有访问时间 - 三种情况各有一句；指到提示的那句带着那条提示的标题`() {
+        assertEquals("See the alert “${text.rule(RuleId.R19)}” above", text.deniedAccess(DeniedAccessNote.SEE_ALERT))
+        assertEquals("See the alert “Permission is off, yet access was recorded” above", text.deniedAccess(DeniedAccessNote.SEE_ALERT))
+        assertTrue(text.deniedAccess(DeniedAccessNote.LIKELY_EARLIER).startsWith("Off, yet a use is on record: most likely it happened before the permission was turned off"))
+        assertTrue(text.deniedAccess(DeniedAccessNote.LIKELY_EARLIER).endsWith("It is listed under Alerts only when Watchful is confident it happened afterward."))
+        assertTrue(text.deniedAccess(DeniedAccessNote.NOT_REQUIRED).endsWith("Watchful doesn't raise an alert for this."))
+        val all = DeniedAccessNote.entries.map(text::deniedAccess)
+        assertEquals(all.size, all.toSet().size)
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun `权限关着却有访问时间、没有对应权限的访问 - 中文`() {
+        assertEquals("见上面的提示“权限关着，却有访问记录”", text.deniedAccess(DeniedAccessNote.SEE_ALERT))
+        assertTrue(text.deniedAccess(DeniedAccessNote.LIKELY_EARLIER).startsWith("关着却有访问时间：多半是关掉之前用的"))
+        assertTrue(text.deniedAccess(DeniedAccessNote.NOT_REQUIRED).endsWith("这种情况不会列进“提示”。"))
+        assertEquals("它没有申请对应的权限（不代表越权）", text.accessOnly(OpCatalog.READ_CONTACTS))
+        assertEquals("没有单独管这一项的普通权限（不代表越权）", text.accessOnly(OpCatalog.READ_CLIPBOARD))
     }
 
     @Test

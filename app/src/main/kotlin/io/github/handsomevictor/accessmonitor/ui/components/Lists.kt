@@ -187,9 +187,13 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** 一段说明里并列的一条: 前面一个圆点，文字换行以后和第一行对齐。 */
+/**
+ * 一段说明里并列的一条: 前面一个圆点，文字换行以后和第一行对齐。
+ *
+ * @param color 文字的颜色。默认是次要色（卡片里的补充说明）；整页都是这样的条目时用正文的颜色。
+ */
 @Composable
-fun BulletPoint(text: String, modifier: Modifier = Modifier) {
+fun BulletPoint(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
         // 圆点只是版式: 读屏时不念。
         Text(
@@ -198,7 +202,11 @@ fun BulletPoint(text: String, modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.clearAndSetSemantics {},
         )
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else color,
+        )
     }
 }
 

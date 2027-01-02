@@ -59,6 +59,7 @@ import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.core.chart.ChartRange
 import io.github.handsomevictor.accessmonitor.core.chart.TrafficSplit
 import io.github.handsomevictor.accessmonitor.core.detail.AccessLine
+import io.github.handsomevictor.accessmonitor.core.detail.DetailNotes
 import io.github.handsomevictor.accessmonitor.core.detail.DetailSummary
 import io.github.handsomevictor.accessmonitor.core.detail.PermissionLine
 import io.github.handsomevictor.accessmonitor.core.detail.PermissionSections
@@ -122,6 +123,9 @@ class DetailActions(
 @Immutable
 data class DetailExpansion(
     val findings: Set<RuleId> = emptySet(),
+
+    /** 权限分区里"这些状态是什么意思"那一行。 */
+    val statuses: Boolean = false,
     val rest: Boolean = false,
     val technical: Boolean = false,
 
@@ -202,7 +206,15 @@ private fun DetailList(
         if (removed) {
             item(key = "removed", contentType = "text") { Paragraph(stringResource(R.string.detail_removed_note)) }
         }
-        item(key = "summary", contentType = "summary") { Summary(summary = state.summary, removed = removed, accessUnreadable = state.accessUnreadable != null, text = text) }
+        item(key = "summary", contentType = "summary") {
+            Summary(
+                summary = state.summary,
+                removed = removed,
+                accessUnreadable = state.accessUnreadable != null,
+                usageUnreadable = state.usageUnreadable,
+                text = text,
+            )
+        }
 
         item(key = "h-findings", contentType = "heading") { Heading(stringResource(R.string.detail_section_findings)) }
         if (state.findings.isEmpty()) {
@@ -227,6 +239,7 @@ private fun DetailList(
             permissions(
                 state = state,
                 text = text,
+                statusesOpen = initial.statuses,
                 restOpen = restOpen,
                 onToggleRest = { restOpen = !restOpen },
                 onSetUpAccess = actions.onSetUpAccess,
@@ -345,7 +358,7 @@ private fun Header(app: AppRecord, removedAt: Long?, today: Long, text: DetailTe
  * 只数事实，不写"安全"或"危险"。已经卸载的 App 查不到权限，不写第三句。
  */
 @Composable
-private fun Summary(summary: DetailSummary, removed: Boolean, accessUnreadable: Boolean, text: DetailText) {
+private fun Summary(summary: DetailSummary, removed: Boolean, accessUnreadable: Boolean, usageUnreadable: Boolean, text: DetailText) {
     val stacked = isLargeText()
     val top = summary.top
     GroupBox(position = GroupPosition.ONLY, modifier = Modifier.testTag(TestTags.DETAIL_SUMMARY)) {
@@ -373,6 +386,8 @@ private fun Summary(summary: DetailSummary, removed: Boolean, accessUnreadable: 
             }
             // 读不到访问记录时，依赖它的规则查不了。"没有提示"不等于"查过了没问题": 在摘要里就说清楚。
             if (accessUnreadable) UnreadableNote(stringResource(R.string.detail_summary_access_unreadable))
+            // 流量和使用情况也一样: 有一样读不到，靠它们的规则就查不了。
+            if (usageUnreadable) UnreadableNote(stringResource(R.string.detail_summary_usage_unreadable))
             if (summary.trusted > 0) Detail(pluralStringResource(R.plurals.detail_summary_trusted, summary.trusted, summary.trusted))
             if (!removed) {
                 val names = summary.granted.map { stringResource(it.label) }
@@ -484,7 +499,11 @@ private fun FindingItem(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.l),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.detail_finding_trust), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    // 打开以后会怎样写在开关的名字下面，和它读成一项: 不用先去别的页面才知道后果。
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.detail_finding_trust), style = MaterialTheme.typography.bodyMedium)
+                        Fine(stringResource(R.string.detail_finding_trust_note))
+                    }
                     Switch(checked = finding.trusted, onCheckedChange = null)
                 }
             }
@@ -536,9 +555,83 @@ private fun ExpandRow(title: String, open: Boolean, onToggle: () -> Unit) {
     )
 }
 
+/**
+ * "这些状态是什么意思": 平时是收着的一行小字，点开是四句。
+ *
+ * 每一行的状态只有几个字（"被系统拒绝""没有访问记录"），好坏和含义都不在字面上；
+ * 逐行解释会让每一行都变长，所以收成一处。
+ */
+@Composable
+private fun Statuses(initiallyOpen: Boolean) {
+    var open by rememberSaveable { mutableStateOf(initiallyOpen) }
+    val state = stringResource(if (open) R.string.detail_state_expanded else R.string.detail_state_collapsed)
+    Column(modifier = Modifier.pageWidth().testTag(TestTags.DETAIL_STATUSES)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                // 展开还是收起由这一行自己读出来，箭头只是装饰。
+                .semantics { stateDescription = state }
+                .clickable { open = !open }
+                .heightIn(min = Spacing.touch),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.detail_statuses),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                AppIcons.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(scaledIconSize(20.dp)).rotate(if (open) 180f else 0f),
+            )
+        }
+        if (open) {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                for (line in STATUS_NOTES) Fine(stringResource(line))
+            }
+        }
+    }
+}
+
+private val STATUS_NOTES: List<Int> = listOf(
+    R.string.detail_statuses_last,
+    R.string.detail_statuses_reject,
+    R.string.detail_statuses_none,
+    R.string.detail_statuses_foreground_only,
+)
+
+/** 小分区标题下面的一句说明。紧跟着标题，和标题左边对齐。 */
+@Composable
+private fun SectionNote(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.pageWidth().padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.s),
+    )
+}
+
+/** 展开的一组最上面的一句说明: 和下面的行在同一个容器里，所以用同一个底色，下面有分隔线。 */
+@Composable
+private fun ExpandedNote(text: String) {
+    GroupBox(position = GroupPosition.MIDDLE) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m),
+        )
+    }
+}
+
 private fun LazyListScope.permissions(
     state: AppDetailUiState,
     text: DetailText,
+    statusesOpen: Boolean,
     restOpen: Boolean,
     onToggleRest: () -> Unit,
     onSetUpAccess: () -> Unit,
@@ -560,6 +653,10 @@ private fun LazyListScope.permissions(
     if (sections.permissionCount == 0 && sections.categories.isEmpty()) {
         item(key = "permissions-none", contentType = "text") { Paragraph(stringResource(R.string.detail_permissions_none)) }
     }
+    // 下面每一行的状态只有几个字，是好是坏看不出来。读不到访问记录时那几种状态根本不出现，就不放。
+    if (accessReadable && sections.categories.isNotEmpty()) {
+        item(key = "statuses", contentType = "note") { Statuses(initiallyOpen = statusesOpen) }
+    }
     for (section in sections.categories) {
         val count = section.permissions.size + section.accesses.size
         item(key = "c:${section.category}", contentType = "section") { SectionTitle(stringResource(section.category.label)) }
@@ -570,6 +667,7 @@ private fun LazyListScope.permissions(
                 text = text,
                 accessReadable = accessReadable,
                 today = state.today,
+                alerted = state.deniedAlerted,
                 // 这一类只有这一行、名称又和类别的标题一样（"相机 / 相机"）时，不再写一遍名称。
                 titled = count > 1 || text.permission(line.permission) != stringResource(section.category.label),
             )
@@ -598,7 +696,12 @@ private fun LazyListScope.permissions(
         }
     }
 
-    item(key = "c:special", contentType = "section") { SectionTitle(stringResource(R.string.detail_special)) }
+    item(key = "c:special", contentType = "section") {
+        Column {
+            SectionTitle(stringResource(R.string.detail_special))
+            SectionNote(stringResource(R.string.detail_special_note))
+        }
+    }
     if (state.special.isEmpty() && state.specialUnreadable.isEmpty()) {
         item(key = "special-none", contentType = "text") { Paragraph(stringResource(R.string.detail_special_none)) }
     }
@@ -623,8 +726,9 @@ private fun LazyListScope.permissions(
             }
         }
         if (restOpen) {
+            item(key = "rest-note", contentType = "note") { ExpandedNote(stringResource(R.string.detail_rest_note)) }
             itemsIndexed(sections.rest, key = { _, line -> "p:${line.permission}" }, contentType = { _, _ -> "row" }) { index, line ->
-                // 前面有那一行标题，所以这些行都不是"第一行"。
+                // 前面有标题和那句说明，所以这些行都不是"第一行"。
                 PermissionRow(
                     line = line,
                     position = GroupPosition.of(index + 1, sections.rest.size + 1),
@@ -654,15 +758,27 @@ private fun PermissionRow(
     today: Long,
     showRawName: Boolean = false,
     titled: Boolean = true,
+    alerted: Set<String> = emptySet(),
 ) {
     val status = remember(line, accessReadable, today, text) { text.permissionStatus(line, accessReadable, today) }
     val raw = if (showRawName) text.permissionRawName(line.permission) else null
+    // 权限关着、下面却写着访问时间: 两行看着矛盾，补一句这通常是怎么回事。别的行不补。
+    val note = remember(line, alerted, text) { DetailNotes.deniedAccess(line, alerted)?.let(text::deniedAccess) }
     ListRow(
         title = if (titled) text.permission(line.permission) else status.substringBefore('\n'),
         summary = if (titled) status else status.substringAfter('\n', "").ifEmpty { null },
         position = position,
-        below = raw?.let { name ->
-            { Text(name, style = MaterialTheme.typography.labelSmall.monospace(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        below = if (raw == null && note == null) {
+            null
+        } else {
+            {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    if (note != null) Fine(note)
+                    if (raw != null) {
+                        Text(raw, style = MaterialTheme.typography.labelSmall.monospace(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
         },
     )
 }
@@ -675,10 +791,11 @@ private fun PermissionRow(
 @Composable
 private fun AccessRow(line: AccessLine, position: GroupPosition, text: DetailText, today: Long, titled: Boolean = true) {
     val records = remember(line, today, text) { text.accessLines(line.access, today).joinToString("\n") }
+    val why = text.accessOnly(line.op)
     if (titled) {
-        ListRow(title = text.op(line.op), summary = (listOf(text.accessOnly()) + records).filter(String::isNotEmpty).joinToString("\n"), position = position)
+        ListRow(title = text.op(line.op), summary = (listOf(why) + records).filter(String::isNotEmpty).joinToString("\n"), position = position)
     } else {
-        ListRow(title = text.accessOnly(), summary = records.ifEmpty { null }, position = position)
+        ListRow(title = why, summary = records.ifEmpty { null }, position = position)
     }
 }
 
@@ -695,6 +812,7 @@ private fun LazyListScope.technical(state: AppDetailUiState, app: AppRecord, tex
     }
     item(key = "technical-body", contentType = "technical") {
         Column {
+            ExpandedNote(stringResource(R.string.detail_technical_note))
             ListRow(title = stringResource(R.string.detail_uid), summary = app.uid.toString(), position = GroupPosition.MIDDLE)
             ListRow(title = stringResource(R.string.detail_target_sdk), summary = app.targetSdk.toString(), position = GroupPosition.MIDDLE)
             ListRow(

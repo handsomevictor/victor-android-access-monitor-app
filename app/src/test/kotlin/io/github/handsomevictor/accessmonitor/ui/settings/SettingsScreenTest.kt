@@ -73,6 +73,7 @@ class SettingsScreenTest {
         onExport = { events += "export" },
         onClear = { events += "clear" },
         onUpdate = { events += "update" },
+        onHowItWorks = { events += "how" },
         onDiagnostics = { events += "diagnostics" },
         onAbout = { events += "about" },
     )
@@ -112,9 +113,28 @@ class SettingsScreenTest {
         row("Language", "Follow system").assertIsDisplayed()
         row("Theme", "Follow system").assertIsDisplayed()
         switch("Use wallpaper colors").assertIsOn()
+        row("How Watchful works", "What it reads, where it keeps it, network and battery use").assertIsDisplayed()
         row("Diagnostics", "See which kinds of data can be read right now").assertIsDisplayed()
         row("About", "Version, source code, license and privacy").assertIsDisplayed()
         noDialog()
+    }
+
+    @Test
+    fun `其他 - 没有更新那一行时，从上到下是说明页、诊断、关于`() {
+        show(SettingsSamples.loaded)
+        row("About", "Version, source code, license and privacy").assertIsDisplayed()
+        val tops = listOf("How Watchful works", "Diagnostics", "About").map { top(it) }
+        assertEquals(tops.sorted(), tops)
+        assertEquals(tops.size, tops.toSet().size)
+    }
+
+    @Test
+    fun `其他 - 有更新那一行时，从上到下是更新、说明页、诊断、关于`() {
+        show(SettingsSamples.withUpdates)
+        row("About", "Version, source code, license and privacy").assertIsDisplayed()
+        val tops = listOf("Updates", "How Watchful works", "Diagnostics", "About").map { top(it) }
+        assertEquals(tops.sorted(), tops)
+        assertEquals(tops.size, tops.toSet().size)
     }
 
     @Test
@@ -772,6 +792,7 @@ class SettingsScreenTest {
             "Access records" to "grant ACCESS",
             "Notifications (optional)" to "grant NOTIFICATIONS",
             "Trusted alerts" to "trust",
+            "How Watchful works" to "how",
             "Diagnostics" to "diagnostics",
             "About" to "about",
         )

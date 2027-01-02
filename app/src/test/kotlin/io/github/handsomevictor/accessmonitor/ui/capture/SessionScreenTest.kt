@@ -658,6 +658,8 @@ class SessionScreenTest {
             "When the phone looks up domain names in encrypted form (the Private DNS setting does this), many connections show only an address and no domain name.",
             "Some parts of the system can bypass a capture, so their connections don't appear here and their data isn't in the totals above. " +
                 "It is still counted under Data usage on each app's details page.",
+            // 域名不认识怎么办，访问监控自己不评价。
+            "Watchful doesn't judge whether a server is good or bad. If you don't recognize a domain name, you can search for it to see who runs it.",
         )
         for (sentence in sentences) scrollTo(says(sentence)).assertIsDisplayed()
     }

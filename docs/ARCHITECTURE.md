@@ -635,11 +635,19 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - `DetailChartSections.kt`: 三个带图的分区。每个分区在列表里拆成"标题、范围按钮、图、说明"几项，滚动时一项一项地生成。
   - 图上"放大到哪、选中了哪个、隐藏了哪个系列"放在页面这一层记着（`DetailChartStates`），不放在各张图里面: 图滚出屏幕、或者暂时换成"正在加载"时，这些状态不能丢。
   - 读不到某项数据时: 没授权的说清楚授权以后能看到什么，给一个去引导的入口；别的原因写明原因。同一屏上两个分区因为同一项授权读不到时，第二个只说一句"同上"，不再放一个指向同一处的按钮。
-  - 一条提示展开以后从上到下是: 这个级别是什么意思、这条提示是什么意思、可以怎么做、依据，然后是去系统设置的按钮和"我信任"的开关。
+  - 一条提示展开以后从上到下是: 这个级别是什么意思、这条提示是什么意思、可以怎么做、依据，然后是去系统设置的按钮和"我信任"的开关（开关下面一句打开以后会怎样）。
+  - 摘要: 读不到访问记录时说一句；读不到流量或使用时长时也说一句（`AppDetailUiState.usageUnreadable`）。这几样读不到，依赖它们的规则不会命中，"没有提示"不能被当成"都查过了"。
+  - 权限分区的标题下面有一行默认收起的"这些状态是什么意思"（最近一次访问、被系统拒绝、没有访问记录、仅使用期间各一句）。读不到访问记录时这几种状态不会出现，这一行也不出现。
+  - 权限关着、却写着访问时间的那一行，下面加一句说明（`:core` 的 `DetailNotes.deniedAccess`）。三种情况:
+    - 这次访问正是"权限关着，却有访问记录"那条提示的依据: 指到上面那条提示。按这一行的操作在不在那条提示的依据里判断，不是按应用有没有那条提示（精确位置和大致位置各算各的）。
+    - 这个操作归那条规则管，但这次没有命中: 说常见的无害原因，并说有把握的才会列进提示。
+    - 这个操作不归那条规则管（不一定要这项权限才用得到）: 说明这一类不会列进提示。
+    - 只被系统拒绝过、没有访问时间的行不加: 拒绝是权限在起作用。
+  - 没有对应权限状态的访问（`AccessLine`）写明为什么它旁边没有权限状态: 这个应用没有申请对应的权限，或者本来就没有单独管这一项的普通权限。两种都写明不代表越权。
   - 连接记录: 要靠抓包才有（`connectionsSection`）。库里还没有这个应用的记录时是一句说明（去抓包页抓一次，抓的时候用一用这个应用）和一个去抓包页的按钮；有记录时的样子见"抓包"的"已经实现的界面"。
 - 文字: `DetailText`（`app/…/ui/detail/DetailText.kt`）把数据写成句子: 权限状态、访问记录、每种依据、每条规则的三段说明。普通的类，直接测。
 - "在系统设置中打开": 打开系统设置里这个 App 的"应用信息"页（`Pages.kt` 的 `openAppSettings`）。这是用户自己去改东西的唯一出口。
-- 测试: `PermissionSectionsTest`、`DetailSummaryTest`（`:core`）；`AppDetailViewModelTest`、`AppDetailChartsViewModelTest`、`AppDetailChartSectionsTest`、`AppDetailScreenTest`、`DetailTextTest`、`AppDetailScreenshotTest`（`:app`）；`ScrollBenchmark.detailOpenAndReturn` 量进出详情页。
+- 测试: `PermissionSectionsTest`、`DetailSummaryTest`、`DetailNotesTest`（`:core`）；`AppDetailViewModelTest`、`AppDetailChartsViewModelTest`、`AppDetailChartSectionsTest`、`AppDetailScreenTest`、`DetailTextTest`、`AppDetailScreenshotTest`（`:app`）；`ScrollBenchmark.detailOpenAndReturn` 量进出详情页。
 
 ### 动态页
 
@@ -821,11 +829,18 @@ UsageStatsManager ───┘           5. 在一个事务里写库
   - 存着的偏好不动，原因消除以后开关回到原来的选择。
   - 看不出来发不发得出去时不算发不出来。
 - 信任列表（`TrustListScreen`）: 来自仓库的 `trusts`（信任表配上 App 的名称）。可以一项一项移除，不用确认（随时可以在详情页里重新标上）。已经卸载的应用写卸载前的名称，后面标"已卸载"。
-- 关于页（`AboutScreen`）: 版本、源码、许可、隐私声明、用到的开源库。全部是写死的文字。
+- 关于页（`AboutScreen`）: 版本、源码、许可、隐私声明、去说明页的一行、用到的开源库。全部是写死的文字。
+  - 隐私声明里"什么时候联网"那一句跟着这个版本有没有应用内更新走（和"联网"一组同一个判断）: 没有时只说抓包那一种。有时写明自动检查更新在哪里关，开关的名字用格式参数取更新页上那条字符串本身。
   - 版本号问系统要（本 App 自己的安装信息）。
   - "源码"用浏览器打开网页，联网的是浏览器，不是本 App。
   - 开源库清单写在 `AboutScreen.kt` 的 `AboutLibraries`，T-DEPS 核对发布版带的每个库都列在里面。
-- 测试: `DataStoreSettingsTest`（`:data`）；`SettingsViewModelTest`、`SettingsScreenTest`、`TrustAndAboutScreenTest`、`AppLanguageTest`、`SystemLanguageSwitchTest`、`SettingsScreenshotTest`（`:app`）。
+- 说明页（`HowItWorksScreen`，`Route.HowItWorks`）: 把"它读什么、什么时候读、存在哪、联不联网、抓包时做什么、查不到什么"讲全的一页，最下面是默认收起的名词解释。入口有两个: 设置页"其他"一组里"诊断"的上面，和关于页隐私声明的下面。
+  - 全部是写死的文字，不读数据，没有 ViewModel，所以没有加载中，也不会读不到。
+  - 唯一的输入是"这个版本有没有应用内更新"（`AppShell` 的 `inAppUpdates` 参数，`MainActivity` 从 `AppContainer.updates.supported` 拿），关于页用的是同一个。没有时"联不联网"只说抓包那一种。
+  - 耗电只写做法（最多多久自动检查一次、在什么条件下、没有常驻的服务、抓包是唯一明显耗电的功能），不写数字: 数字因手机而异，写了就成了保证。
+  - 提到的设置项（"清除所有数据"、"联网"一组）的名字用格式参数取那几条字符串本身。
+  - 名词解释每一条是"词：解释"，显示时把第一个冒号前面的词加粗（`termText`）。
+- 测试: `DataStoreSettingsTest`（`:data`）；`SettingsViewModelTest`、`SettingsScreenTest`、`TrustAndAboutScreenTest`、`HowItWorksScreenTest`、`AppLanguageTest`、`SystemLanguageSwitchTest`、`SettingsScreenshotTest`、`HowItWorksScreenshotTest`（`:app`）。
 
 ### 诊断页
 
@@ -886,7 +901,7 @@ UsageStatsManager ───┘           5. 在一个事务里写库
 ### 导航和外壳
 
 - 单 Activity（`MainActivity`），Compose，Navigation 3。
-- `Route`（`app/…/ui/nav/Route.kt`）: 能去的每个页面。四个标签页（总览、应用、动态、抓包），加上设置、诊断、信任列表、关于、更新、应用详情（带包名）、引导（带从哪一步开始）。
+- `Route`（`app/…/ui/nav/Route.kt`）: 能去的每个页面。四个标签页（总览、应用、动态、抓包），加上设置、诊断、信任列表、关于、说明页（"它是怎么工作的"）、更新、应用详情（带包名）、引导（带从哪一步开始）。
 - `Navigator`（`Navigator.kt`）: "现在在哪、按返回去哪"，就是一个列表，最后一个是正在显示的页面。
   - 列表的第一个永远是总览。
   - 选别的标签时，列表变成 [总览, 那个标签]。所以在别的标签上按返回会先回到总览，在总览上按返回才退出 App。系统的返回手势（含预测性返回的动画）不需要任何特殊处理。

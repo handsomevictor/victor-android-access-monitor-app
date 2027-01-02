@@ -249,7 +249,9 @@ class OverviewPageTest {
         composeRule.onNodeWithText("feed page").assertIsDisplayed()
 
         navigator.selectTab(Route.Overview)
-        await("回到总览") { exists(hasText("Watching 4 apps")) }
+        // 回来时列表还停在刚才滚到的地方，最上面的那一项可能不在屏幕上，所以认列表本身。
+        await("回到总览") { composeRule.onAllNodesWithTag(TestTags.OVERVIEW_LIST).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(listOf<Route>(Route.Overview), navigator.backStack)
         tapInOverview(hasText("See all") and hasClickAction())
         assertEquals(listOf(Route.Overview, Route.Feed), navigator.backStack)
     }

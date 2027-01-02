@@ -228,7 +228,7 @@ class SettingsScreenshotTest {
     // ---------------------------------------------------------------- 关于
 
     private fun about(name: String, dark: Boolean, scrollTo: String? = null) =
-        capture(name, dark, scrollTo) { AboutScreen(version = "1.2.3", onBack = {}, onOpenSource = {}) }
+        capture(name, dark, scrollTo) { AboutScreen(version = "1.2.3", updates = true, onBack = {}, onOpenSource = {}, onHowItWorks = {}) }
 
     @Test
     fun about_light_en() = about("about_light_en", dark = false)

@@ -464,6 +464,7 @@ fun SettingsPage(viewModel: SettingsViewModel, nav: ShellNav) {
             },
             onClear = viewModel::clearAll,
             onUpdate = nav.openUpdate,
+            onHowItWorks = nav.openHowItWorks,
             onDiagnostics = nav.openDiagnostics,
             onAbout = nav.openAbout,
         )
@@ -478,9 +479,13 @@ fun TrustListPage(viewModel: SettingsViewModel, nav: ShellNav) {
     TrustListScreen(items = items, onBack = nav.back, onRemove = viewModel::removeTrust, onOpenApp = nav.openApp)
 }
 
-/** 关于页。版本号问系统要（本 App 自己的安装信息），读不到就写"未知"。 */
+/**
+ * 关于页。版本号问系统要（本 App 自己的安装信息），读不到就写"未知"。
+ *
+ * @param updates 这个版本有没有应用内更新（隐私声明里"什么时候联网"按它写）。
+ */
 @Composable
-fun AboutPage(onBack: () -> Unit) {
+fun AboutPage(updates: Boolean, onBack: () -> Unit, onHowItWorks: () -> Unit) {
     val context = LocalContext.current
     val version = remember(context) {
         try {
@@ -490,7 +495,13 @@ fun AboutPage(onBack: () -> Unit) {
         }
     }
     val url = stringResource(R.string.about_source_url)
-    AboutScreen(version = version, onBack = onBack, onOpenSource = { openInBrowser(context, url) })
+    AboutScreen(
+        version = version,
+        updates = updates,
+        onBack = onBack,
+        onOpenSource = { openInBrowser(context, url) },
+        onHowItWorks = onHowItWorks,
+    )
 }
 
 /** 用浏览器打开一个网页。联网的是浏览器，不是本 App。没有浏览器时什么都不做。 */

@@ -83,7 +83,8 @@ private fun LazyListScope.content(report: SelfCheckReport) {
     item { Section(R.string.diag_section_grants) }
     item { Line(stringResource(R.string.diag_grant_appops), grantText(report.grants.appOpsStats), !report.grants.appOpsStats) }
     item { Line(stringResource(R.string.diag_grant_usage), grantText(report.grants.usageAccess), !report.grants.usageAccess) }
-    item { Line(stringResource(R.string.diag_grant_notifications), grantText(report.grants.notifications), !report.grants.notifications) }
+    // 通知是可选的: 没开不算有问题，不用警示色。
+    item { Line(stringResource(R.string.diag_grant_notifications), grantText(report.grants.notifications), problem = false) }
 
     item { Section(R.string.diag_section_sources) }
     items(report.items, key = { it.source }) { item -> Line(sourceName(item.source), resultText(item), !item.ok) }

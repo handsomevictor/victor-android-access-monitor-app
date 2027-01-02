@@ -14,6 +14,7 @@ import io.github.handsomevictor.accessmonitor.core.chart.ChartRange
 import io.github.handsomevictor.accessmonitor.core.chart.TimeWindow
 import io.github.handsomevictor.accessmonitor.core.chart.Timeline
 import io.github.handsomevictor.accessmonitor.core.chart.TrafficSplit
+import io.github.handsomevictor.accessmonitor.core.detail.DetailNotes
 import io.github.handsomevictor.accessmonitor.core.detail.DetailSummary
 import io.github.handsomevictor.accessmonitor.core.detail.PermissionSections
 import io.github.handsomevictor.accessmonitor.core.model.AppComponents
@@ -114,6 +115,12 @@ data class AppDetailUiState(
 
     /** 访问记录现在读不到的原因。读得到时是 null。 */
     val accessUnreadable: Reading.Reason? = null,
+
+    /** 流量和使用情况里有读不到的。这时依赖它们的提示出不来，摘要里要说明。 */
+    val usageUnreadable: Boolean = false,
+
+    /** "权限关着，却有访问记录"那条提示点到的操作。权限分区把对应的那一行指到这条提示上。 */
+    val deniedAlerted: Set<String> = emptySet(),
     val components: ComponentsUi = ComponentsUi.Idle,
 
     /** 访问时间线看多长时间，和它的内容。 */
@@ -218,6 +225,8 @@ class AppDetailViewModel(
                 sources[Sources.special(type)]?.unavailable?.let { SpecialUnreadableUi(type, it.reason) }
             },
             accessUnreadable = sources[Sources.APP_OPS]?.unavailable?.reason,
+            usageUnreadable = sources[Sources.NET]?.unavailable != null || sources[Sources.USAGE]?.unavailable != null,
+            deniedAlerted = DetailNotes.deniedAccessAlerted(findings.map { it.finding }),
             components = loaded?.takeIf { it.first == name }?.second ?: ComponentsUi.Idle,
         )
         // 这里不先发一个"加载中": 离开页面一会儿再回来时会重新订阅，那样页面会闪一下，展开的地方和滚动位置都丢掉。
