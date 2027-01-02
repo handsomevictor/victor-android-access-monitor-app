@@ -20,6 +20,7 @@ import io.github.handsomevictor.accessmonitor.ui.detail.DetailSamples.NOW
 import java.util.TimeZone
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -157,9 +158,9 @@ class DetailTextTest {
     @Test
     fun `没有对应权限的访问 - 它没申请那项权限，和这一项本来就不归普通权限管，是两句话`() {
         // 通讯录有对应的权限: 列在这里是因为这个应用没有申请它。
-        assertEquals("The app hasn't requested the matching permission (doesn't mean a violation)", text.accessOnly(OpCatalog.READ_CONTACTS))
+        assertEquals("The app hasn't requested the matching permission (doesn't mean the app broke a rule)", text.accessOnly(OpCatalog.READ_CONTACTS))
         // 剪贴板没有对应的权限。
-        assertEquals("No ordinary permission covers this by itself (doesn't mean a violation)", text.accessOnly(OpCatalog.READ_CLIPBOARD))
+        assertEquals("Android has no separate permission for this (doesn't mean the app broke a rule)", text.accessOnly(OpCatalog.READ_CLIPBOARD))
         // 名单里的每个操作都落在这两句之一: 有通俗名称的那些（没有对应权限）是第二句，别的是第一句。
         for (op in OpCatalog.WATCHED_OPS) {
             val expected = if (op in DetailText.OP_LABELS) text.accessOnly(OpCatalog.READ_CLIPBOARD) else text.accessOnly(OpCatalog.READ_CONTACTS)
@@ -168,11 +169,17 @@ class DetailTextTest {
     }
 
     @Test
-    fun `权限关着却有访问时间 - 三种情况各有一句；指到提示的那句带着那条提示的标题`() {
+    fun `权限关着却有访问时间 - 四种情况各有一句；指到提示的那句带着那条提示的标题`() {
         assertEquals("See the alert “${text.rule(RuleId.R19)}” above", text.deniedAccess(DeniedAccessNote.SEE_ALERT))
         assertEquals("See the alert “Permission is off, yet access was recorded” above", text.deniedAccess(DeniedAccessNote.SEE_ALERT))
-        assertTrue(text.deniedAccess(DeniedAccessNote.LIKELY_EARLIER).startsWith("Off, yet a use is on record: most likely it happened before the permission was turned off"))
-        assertTrue(text.deniedAccess(DeniedAccessNote.LIKELY_EARLIER).endsWith("It is listed under Alerts only when Watchful is confident it happened afterward."))
+        val earlier = text.deniedAccess(DeniedAccessNote.MAYBE_EARLIER)
+        assertTrue(earlier.startsWith("Off, yet a use is on record: it may have happened while the permission was still on"))
+        assertTrue(earlier.endsWith("It is listed under Alerts only when Watchful is confident the permission was off at that moment."))
+        // 访问在看到它关着之后的那一句: 不能再说是关掉之前用的，也不下"它在关着时用了"的结论。
+        val later = text.deniedAccess(DeniedAccessNote.LATER_UNSURE)
+        assertTrue(later.startsWith("A use here is later than when the permission was first seen off, but Watchful can't be sure"))
+        assertTrue(later.contains("so it isn't listed under Alerts"))
+        assertFalse(later.contains("before"))
         assertTrue(text.deniedAccess(DeniedAccessNote.NOT_REQUIRED).endsWith("Watchful doesn't raise an alert for this."))
         val all = DeniedAccessNote.entries.map(text::deniedAccess)
         assertEquals(all.size, all.toSet().size)
@@ -182,7 +189,10 @@ class DetailTextTest {
     @Config(qualifiers = "zh-rCN")
     fun `权限关着却有访问时间、没有对应权限的访问 - 中文`() {
         assertEquals("见上面的提示“权限关着，却有访问记录”", text.deniedAccess(DeniedAccessNote.SEE_ALERT))
-        assertTrue(text.deniedAccess(DeniedAccessNote.LIKELY_EARLIER).startsWith("关着却有访问时间：多半是关掉之前用的"))
+        assertTrue(text.deniedAccess(DeniedAccessNote.MAYBE_EARLIER).startsWith("关着却有访问时间：可能是权限还开着时用的"))
+        val later = text.deniedAccess(DeniedAccessNote.LATER_UNSURE)
+        assertTrue(later.startsWith("有访问晚于看到它关着的时间，但没有把握是在权限关着时用的，所以没列进上面的“提示”。"))
+        assertFalse(later.contains("之前"))
         assertTrue(text.deniedAccess(DeniedAccessNote.NOT_REQUIRED).endsWith("这种情况不会列进“提示”。"))
         assertEquals("它没有申请对应的权限（不代表越权）", text.accessOnly(OpCatalog.READ_CONTACTS))
         assertEquals("没有单独管这一项的普通权限（不代表越权）", text.accessOnly(OpCatalog.READ_CLIPBOARD))
@@ -248,7 +258,7 @@ class DetailTextTest {
             Evidence.GrantedPermission(p + "CAMERA", null) to "Camera permission is on",
             Evidence.GrantedPermission(p + "INTERNET", null) to "Network access permission is on",
             Evidence.GrantedPermission(p + "CAMERA", NOW) to "Camera permission is on (first seen today at 12:00 PM)",
-            Evidence.DeniedPermission(p + "CAMERA", NOW) to "Camera permission is off (off since today at 12:00 PM)",
+            Evidence.DeniedPermission(p + "CAMERA", NOW) to "Camera permission is off (seen off at every check since today at 12:00 PM)",
             Evidence.Access(OpCatalog.CAMERA, NOW, background = true) to "Used camera in the background, today at 12:00 PM",
             Evidence.Access(OpCatalog.RECORD_AUDIO, NOW, background = false) to
                 "Used microphone while you were using the app, today at 12:00 PM",
@@ -307,7 +317,7 @@ class DetailTextTest {
         assertEquals("最近 7 天里有 6 天在后台往外发数据，共 2.0\u00a0MB", text.evidence(Evidence.RegularUpload(6, 7, 2_000_000), today))
         assertEquals("你最近 30 天没有打开过它", text.evidence(Evidence.NotUsed(30, null), today))
         assertEquals("已授予 · 仅使用期间", text.permissionStatus(line(true, OpAccess(OpMode.FOREGROUND)), accessReadable = false, today = today))
-        assertEquals("相机权限是关着的（今天 12:00 起一直关着）", text.evidence(Evidence.DeniedPermission(p + "CAMERA", NOW), today).plain())
+        assertEquals("相机权限是关着的（今天 12:00 起，每次检查看到它都是关着的）", text.evidence(Evidence.DeniedPermission(p + "CAMERA", NOW), today).plain())
         assertEquals("今天 12:00，它在后台用了位置", text.evidence(Evidence.Access(OpCatalog.FINE_LOCATION, NOW, background = true), today).plain())
         assertEquals("今天 12:00，它在后台读了剪贴板", text.evidence(Evidence.Access(OpCatalog.READ_CLIPBOARD, NOW, background = true), today).plain())
         assertEquals("从“示例商店”安装", text.evidence(Evidence.Installer("com.example.store"), today, installerLabel = "示例商店"))

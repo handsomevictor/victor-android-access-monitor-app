@@ -512,8 +512,8 @@ class SettingsScreenTest {
     private fun top(text: String): Float = composeRule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
 
     private val english = object {
-        val two = "Watchful uses the network at only two times:"
-        val one = "Watchful uses the network at only one time:"
+        val two = "Watchful uses the network in only two cases:"
+        val one = "Watchful uses the network in only one case:"
         val updates = "To check for and download its own updates. It connects only to GitHub."
         val capture = "While a capture is running, to pass the captured apps' connections on to where they were already going. Watchful adds nothing to them."
         val records = "What it records stays on this phone and is never sent anywhere."

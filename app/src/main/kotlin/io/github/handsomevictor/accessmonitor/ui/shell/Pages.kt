@@ -326,11 +326,12 @@ fun AppDetailPage(viewModel: AppDetailViewModel, packageName: String, nav: Shell
  * 走到第几步记在页面自己这里（转屏不丢）。授权都由用户在系统界面或电脑上完成；这里只负责打开对应的系统页面，
  * 用户回来以后（或点"检查"以后）再看一次状态。
  *
+ * @param updates 这个版本有没有应用内更新。第 1 步里"什么时候联网"那一句按它来写。
  * @param start 打开时停在哪一步。
  * @param onClose 走完了，或者在打开时的那一步上按了返回。
  */
 @Composable
-fun OnboardingPage(grants: GrantMonitor, start: OnboardingStep, onClose: () -> Unit) {
+fun OnboardingPage(grants: GrantMonitor, updates: Boolean, start: OnboardingStep, onClose: () -> Unit) {
     val current by grants.state.collectAsStateWithLifecycle()
     var stepIndex by rememberSaveable { mutableIntStateOf(start.ordinal) }
     var checked by rememberSaveable { mutableStateOf(false) }
@@ -370,6 +371,7 @@ fun OnboardingPage(grants: GrantMonitor, start: OnboardingStep, onClose: () -> U
             notificationsDenied = notificationsDenied,
             // Android 15 起系统才限制"使用情况访问"的开关；更早的系统上这段说明用不上。
             restrictedSettingsHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            updates = updates,
         ),
         actions = actions,
     )

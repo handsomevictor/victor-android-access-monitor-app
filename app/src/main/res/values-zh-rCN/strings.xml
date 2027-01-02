@@ -40,7 +40,7 @@
     <string name="overview_alerts_levels">这些级别是什么意思</string>
     <string name="overview_access_title">最近 24 小时的敏感访问</string>
     <string name="overview_access_note">用过不等于有问题，地图用位置也算。点一类看是哪些应用。</string>
-    <string name="overview_access_none">最近 24 小时，没有应用用过位置、相机、麦克风这类敏感数据。</string>
+    <string name="overview_access_none">最近 24 小时，手机没有记到有应用用过位置、相机、麦克风这类敏感数据。</string>
     <string name="overview_access_needs_grant">要看到哪些应用用了位置、相机、麦克风，需要先给访问监控“访问记录”这项授权。</string>
     <string name="overview_traffic_title">后台流量前 5 名</string>
     <string name="overview_range_day">24 小时</string>
@@ -55,7 +55,7 @@
     <string name="overview_traffic_since">%1$s 到现在的合计。</string>
     <string name="overview_traffic_day_note">流量是按天记的，分不到小时。%1$s 到现在的都算在这里，比 24 小时多一些。</string>
     <string name="overview_traffic_since_partial">%1$s 才开始有流量的记录。这里是从那时到现在的合计。</string>
-    <string name="overview_traffic_background_note">后台指你没在用它的时候：它不在屏幕上，也没有带着常驻通知在运行。Wi-Fi 和移动网络都算在内。</string>
+    <string name="overview_traffic_background_note">后台：它不在屏幕上，也没有带着常驻通知在运行。Wi-Fi 和移动网络都算。</string>
     <string name="overview_traffic_needs_grant">要看到每个应用在后台用了多少流量，需要先给访问监控打开“使用情况访问”。</string>
     <string name="overview_changes_title">最近变化</string>
     <string name="overview_changes_none">还没有记录到变化。应用安装、更新，或者权限变了，都会出现在这里。</string>
@@ -154,7 +154,7 @@
     <string name="feed_installer_cleared">系统不再记录它的安装来源</string>
     <string name="feed_info_other">应用的其他信息有变化（现在的值在它的详情页里）</string>
     <string name="feed_signature_replaced">签名换了。新版本可能不是同一个开发者发布的。</string>
-    <string name="feed_signature_partial">签名有变动，但新旧签名里仍有相同的签名者</string>
+    <string name="feed_signature_partial">签名变了一部分，新旧签名里还有相同的部分</string>
     <string name="feed_signature_first">第一次记下它的签名，留着以后对比</string>
     <string name="feed_signature_unread">这次没读到它的签名（不代表签名变了）</string>
     <string name="feed_perm_requested_granted">新申请并已授予：%1$s</string>
@@ -162,7 +162,7 @@
     <string name="feed_perm_granted">新授予：%1$s</string>
     <string name="feed_perm_revoked">不再有权限：%1$s</string>
     <string name="feed_perm_dropped">不再申请：%1$s</string>
-    <string name="feed_perm_other">系统对这项权限的归类变了，它有没有这项权限没变：%1$s</string>
+    <string name="feed_perm_other">系统调整了这项权限的分类（应用有没有它没变）：%1$s</string>
     <string name="feed_perm_others">其他权限（%1$d 项）</string>
     <string name="feed_special_on">新开启：%1$s</string>
     <string name="feed_special_off">已关闭：%1$s</string>
@@ -175,6 +175,7 @@
     <string name="onboarding_intro_1">帮你看清这台手机上每个应用能做什么、最近有没有用过相机、麦克风、位置，以及用了多少流量。</string>
     <string name="onboarding_intro_2">只看，不动：它卸载不了、也停用不了任何应用，不改任何系统设置。</string>
     <string name="onboarding_intro_3">数据只存在这台手机上，不上传。它只在两种时候联网：检查自己有没有新版本；你开着抓包的时候，替被抓的应用把它们的连接原样接到本来要去的地方。如果你的手机可以关掉某个应用的联网权限，可以把访问监控的关掉，其他功能照常能用。</string>
+    <string name="onboarding_intro_3_no_update">数据只存在这台手机上，不上传。它只在一种时候联网：你开着抓包的时候，替被抓的应用把它们的连接原样接到本来要去的地方。如果你的手机可以关掉某个应用的联网权限，可以把访问监控的关掉，其他功能照常能用。</string>
     <string name="onboarding_intro_4">读不到的数据会明说，不会当成“没有”。</string>
     <string name="onboarding_intro_next">接下来有三项给访问监控自己的授权。每一页都会写明：给了以后它能看到什么、它做不到什么、不给会怎样。三项都不给也能用，以后可以在“设置 → 授权与引导”里补。</string>
     <string name="onboarding_start">开始</string>
@@ -296,7 +297,8 @@
     <string name="detail_access_only">没有单独管这一项的普通权限（不代表越权）</string>
     <string name="detail_access_unrequested">它没有申请对应的权限（不代表越权）</string>
     <string name="detail_denied_access_alert">见上面的提示“%1$s”</string>
-    <string name="detail_denied_access_earlier">关着却有访问时间：多半是关掉之前用的，或者你只允许过它一次。有把握是关掉以后用的，才会列进上面的“提示”。</string>
+    <string name="detail_denied_access_earlier">关着却有访问时间：可能是权限还开着时用的，比如关掉之前，或者你只允许过它一次。有把握是关着时用的，才会列进上面的“提示”。</string>
+    <string name="detail_denied_access_later">有访问晚于看到它关着的时间，但没有把握是在权限关着时用的，所以没列进上面的“提示”。比如那之后你打开过这个应用（可能只允许了它一次），或者读不到那段时间你有没有用过它。</string>
     <string name="detail_denied_access_not_required">关着却有访问时间：这一类不一定要这项权限才用得到，也可能是关掉之前用的。这种情况不会列进“提示”。</string>
     <string name="detail_statuses">这些状态是什么意思</string>
     <string name="detail_statuses_last">最近一次访问：手机记下的最后一次，不是全部。“在你用它时”指它在屏幕上，或者带着常驻通知在运行；别的时候都算后台。</string>
@@ -304,7 +306,7 @@
     <string name="detail_statuses_none">没有访问记录：手机没有记到它用过。手机的记录不保证齐全，所以不等于从来没用过。</string>
     <string name="detail_statuses_foreground_only">仅使用期间：只有你在用它时，系统才让它用。</string>
     <string name="detail_special">特殊权限</string>
-    <string name="detail_special_note">不在普通的权限弹窗里给，一般要在系统设置里单独打开的几种大能力</string>
+    <string name="detail_special_note">不在普通的权限弹窗里给，一般要在系统设置里单独打开的几种能力很大的权限</string>
     <string name="detail_special_on">已开启</string>
     <string name="detail_special_none">没有开着的特殊权限。</string>
     <string name="detail_special_unreadable">读不到“%1$s”：%2$s</string>
@@ -330,7 +332,7 @@
     <string name="evidence_no_launcher">它没有桌面图标</string>
     <string name="evidence_granted">%1$s权限是开着的</string>
     <string name="evidence_granted_seen">%1$s权限是开着的（%2$s 发现它新开了）</string>
-    <string name="evidence_denied">%1$s权限是关着的（%2$s 起一直关着）</string>
+    <string name="evidence_denied">%1$s权限是关着的（%2$s 起，每次检查看到它都是关着的）</string>
     <string name="evidence_access_foreground">%2$s，你在用它的时候，它用了%1$s</string>
     <string name="evidence_access_background">%2$s，它在后台用了%1$s</string>
     <string name="evidence_sms_foreground">%1$s，你在用它的时候，它发了短信</string>
@@ -395,7 +397,7 @@
     <string name="rule_r07_meaning">设备管理员可以锁屏、规定锁屏密码怎么设，有的还能清除手机上的数据。公司邮箱、“查找手机”类应用需要它。它开着的时候，这个应用卸载不了。</string>
     <string name="rule_r07_action">不是你自己开的，就到系统设置 → 安全 → 设备管理应用里停用它，之后才能卸载。</string>
     <string name="rule_r08_meaning">你没在用它的时候，它也可以读取位置。天气、导航、运动记录类应用常这样设置。这条说的是它有这项许可，不是说它刚刚用过。</string>
-    <string name="rule_r08_action">不需要它随时知道位置的话，到系统设置里把位置权限从“始终允许”改成“仅在使用该应用时允许”。</string>
+    <string name="rule_r08_action">不需要它随时知道位置的话，到系统设置里把它的位置权限改成只在你用它的时候才允许。</string>
     <string name="rule_r09_meaning">它能读写手机共享存储里的全部文件，包括照片、下载的文件和其他应用存在那里的文档。文件管理、备份类应用需要它。</string>
     <string name="rule_r09_action">不该有的话，到系统设置 → 应用 → 特殊应用权限 → 所有文件访问权限里关掉。</string>
     <string name="rule_r10_meaning">你打的每个字都经过输入法，包括密码。这个输入法不是手机自带的，并且可以联网。云输入、同步词库都要联网，所以这很常见；这条只是告诉你它有这个能力。</string>
@@ -416,8 +418,8 @@
     <string name="rule_r17_action">是你自己装的、来源也信得过，就把这条标成“我信任”。不记得装过它，就卸载。</string>
     <string name="rule_r18_meaning">这是系统自带的组件，一直在运行，并且和系统核心共用一个身份，所以能做的事比普通应用多。每台手机上都有几个这样的组件，这是正常的。</string>
     <string name="rule_r18_action">不用做什么。它是系统的一部分，一般卸载不了。</string>
-    <string name="rule_r19_meaning">你已经关掉这项权限，手机却记到它之后又用了一次。按理说权限关着它就用不了，所以值得马上看一眼。一种无害的可能：你在系统设置里把权限打开过又关上，它是在那中间用的。</string>
-    <string name="rule_r19_action">先对一下下面的时间。到系统设置里确认这项权限还是关着的；不放心就卸载。</string>
+    <string name="rule_r19_meaning">访问监控看到这项权限是关着的，手机却记到这个应用在那以后又用了一次。按理说权限关着它就用不了。一种无害的可能：两次检查之间，你在系统设置里把权限打开过又关上，它是在那中间用的。</string>
+    <string name="rule_r19_action">先回想一下：下面那次访问的时间前后，你有没有在系统设置里把这项权限打开过。没有的话，到系统设置里确认它现在还是关着的；不放心就卸载。</string>
     <string name="rule_r20_meaning">它不是你设的默认短信应用，手机却记到它最近 7 天里发过短信。有的应用会发短信来验证手机号，运营商的服务也会自己发注册短信。短信可能产生费用。</string>
     <string name="rule_r20_action">对一下下面的时间，看那时是不是你在用它。对不上的话，到系统设置里关掉它的短信权限；不放心就卸载。</string>
     <string name="rule_r21_meaning">你 7 天没打开过它，这 7 天里它却至少有 6 天在后台往外发数据。同步、备份、统计上报都会这样；只看流量，看不出发的是什么、发给了谁。</string>
@@ -649,12 +651,12 @@
     <string name="how_reads_permissions">装了哪些应用，每个应用有哪些权限、哪些开着，谁开着无障碍服务、通知读取这类特殊权限。</string>
     <string name="how_reads_access">手机自己记的“最近一次使用”：哪个应用什么时候用了位置、相机、麦克风这类数据。只有时间，没有内容。</string>
     <string name="how_reads_usage">每个应用用了多少流量，你用了它多久。</string>
-    <string name="how_reads_not">它看不到应用里面的内容：聊天、照片、网页、密码都看不到。它也不改手机上的任何东西。</string>
+    <string name="how_reads_not">它看不到应用里面的内容：聊天、照片、网页、密码都看不到。它也不改其他应用和系统设置。</string>
     <string name="how_when_title">什么时候读，耗不耗电</string>
     <string name="how_when_open">你打开访问监控时读一次（刚读过就不重读）；往下拉可以马上再读。</string>
     <string name="how_when_auto">另外每 6\u00A0小时最多自动检查一次，只在手机闲着并且电量不低时运行。可以在设置里关掉。</string>
     <string name="how_when_rest">其余时间它什么都不做，也没有常驻的服务。所以它不是实时的：两次检查之间发生的事，下一次才知道。</string>
-    <string name="how_when_capture">抓包是唯一会明显耗电的功能，只在你自己开启时运行。</string>
+    <string name="how_when_capture">抓包开着时会多耗电，只在你自己开启时运行。</string>
     <string name="how_store_title">存在哪</string>
     <string name="how_store_local">只存在这台手机上、只有访问监控自己读得到的地方。不上传，没有账号。只有你自己在设置里导出时，才会多出一份。</string>
     <string name="how_store_keep">历史记录保留多久在设置里选。卸载访问监控，或者在设置里点“%1$s”，就全部删除。</string>
@@ -670,17 +672,17 @@
     <string name="how_limits_sensors">不需要权限的传感器（比如感应手机晃动的）。手机不记谁用了。</string>
     <string name="how_limits_bypass">绕过了系统检查的访问。手机自己没有记录。</string>
     <string name="how_limits_baseband">手机和基站之间更底层的通信。</string>
-    <string name="how_limits_privileged">系统里有特权的部件连到了哪里：它们可以绕过抓包。</string>
+    <string name="how_limits_privileged">系统自己的一些部件连到了哪里：它们可以绕过抓包。</string>
     <string name="how_limits_so">所以“没有提示”是“在读得到的数据里没发现”，不是“保证没问题”。</string>
     <string name="how_terms">名词解释</string>
     <string name="how_term_alert">提示：访问监控按固定的规则标出来、值得你看一眼的事，分高、中、低、信息四级。有提示不等于这个应用有问题。</string>
     <string name="how_term_foreground">你在用它时 / 你没在用它时（后台）：按手机自己的分法。“在用它”是它的页面在屏幕上，或者它带着一条常驻通知在运行（比如导航、放音乐、通话）。两样都不是，就算后台。</string>
     <string name="how_term_access">访问记录：手机自己记的一本账，记着每个应用最近一次什么时候用了相机、位置这类数据。</string>
     <string name="how_term_traffic">流量：应用通过网络收发的数据量。Wi-Fi 和移动网络都算。</string>
-    <string name="how_term_special">特殊权限：不在普通的权限弹窗里给、要另外单独打开的几种大能力，比如无障碍服务、通知读取。</string>
+    <string name="how_term_special">特殊权限：不在普通的权限弹窗里给、要另外单独打开的几种能力很大的权限，比如无障碍服务、通知读取。</string>
     <string name="how_term_signature">签名：开发者给安装包盖的章。同一个应用的更新应该是同一个章。</string>
     <string name="how_term_system">系统应用 / 无桌面图标：系统应用是手机出厂自带的。无桌面图标的应用平时看不到，多半是系统的部件。总览上“正在监控”的数量把它们都算上了。</string>
-    <string name="how_term_domain">域名 / 地址：域名是服务器的名字，比如 example.com。地址是一串数字，比如 192.0.2.10。</string>
+    <string name="how_term_domain">域名 / 地址：域名是服务器的名字，比如 example.com。地址是一串数字，比如 192.0.2.10；有的更长，带字母和冒号。</string>
     <string name="how_term_vpn">VPN：让手机的流量先经过某个应用的通道。访问监控的 VPN 只在这台手机上，不经过任何别的服务器中转。</string>
     <string name="how_term_shared">共用编号：几个应用在手机里共用一个内部编号时，它们的流量和连接分不清是谁的，会合在一起显示。</string>
     <string name="action_cancel">取消</string>

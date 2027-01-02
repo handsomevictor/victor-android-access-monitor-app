@@ -108,6 +108,9 @@ data class OnboardingUiState(
      * 这时再问一次多半没有反应，所以按钮换成"打开通知设置"。
      */
     val notificationsDenied: Boolean = false,
+
+    /** 这个版本有没有应用内更新。没有时第 1 步里"什么时候联网"只说抓包那一种，和设置页的"联网"一组一致。 */
+    val updates: Boolean = true,
 )
 
 /** 引导页上用户能做的事。 */
@@ -166,7 +169,7 @@ private fun OnboardingStepPage(state: OnboardingUiState, actions: OnboardingActi
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 when (step) {
-                    OnboardingStep.INTRO -> Intro()
+                    OnboardingStep.INTRO -> Intro(state.updates)
                     OnboardingStep.USAGE -> Usage(state.grants, state.restrictedSettingsHint, actions)
                     OnboardingStep.ACCESS -> Access(state, actions)
                     OnboardingStep.NOTIFICATIONS -> Notifications(state.grants, state.notificationsDenied, actions)
@@ -190,7 +193,7 @@ private fun OnboardingStepPage(state: OnboardingUiState, actions: OnboardingActi
 }
 
 @Composable
-private fun Intro() {
+private fun Intro(updates: Boolean) {
     AppMark()
     Text(
         stringResource(R.string.onboarding_intro_headline),
@@ -199,7 +202,7 @@ private fun Intro() {
     )
     Point(R.string.onboarding_intro_1)
     Point(R.string.onboarding_intro_2)
-    Point(R.string.onboarding_intro_3)
+    Point(if (updates) R.string.onboarding_intro_3 else R.string.onboarding_intro_3_no_update)
     Point(R.string.onboarding_intro_4)
     Body(R.string.onboarding_intro_next)
 }

@@ -347,7 +347,7 @@ class OverviewScreenTest {
         assertEquals(listOf("accessed:LOCATION", "accessed:CLIPBOARD"), events)
     }
 
-    private val accessNote = "A use isn't a problem by itself; a maps app using location counts too. Tap a kind to see which apps."
+    private val accessNote = "A use isn't a problem by itself; a maps app using location counts too. Tap a row to see which apps."
 
     @Test
     fun `敏感访问 - 有行可列时，标题下面说一句用了不等于有问题、点一类看是谁`() {
@@ -386,7 +386,7 @@ class OverviewScreenTest {
         scrollToText("Watchful needs the access-records permission").assertIsDisplayed()
         composeRule.onAllNodesWithTag(TestTags.OVERVIEW_ACCESS).assertCountEquals(0)
         composeRule.onNode(hasText("0 apps", substring = true)).assertDoesNotExist()
-        composeRule.onNode(hasText("No app used your location", substring = true)).assertDoesNotExist()
+        composeRule.onNode(hasText("no record of any app using", substring = true)).assertDoesNotExist()
         // 流量那张卡片也有一个"去设置"，在下面: 上面的这个是访问记录的。
         composeRule.onAllNodes(hasText("Set up") and hasClickAction()).onFirst().performClick()
         assertEquals(listOf("setup:ACCESS"), events)
@@ -401,9 +401,11 @@ class OverviewScreenTest {
     }
 
     @Test
-    fun `敏感访问 - 读得到、确实没有时才说没有`() {
+    fun `敏感访问 - 读得到、一条都没有时说手机没有记到，不说成没有应用用过`() {
         show(OverviewSamples.state(access = emptyList()))
-        scrollToText("No app used your location, camera, microphone or other sensitive data in the last 24 hours.").assertIsDisplayed()
+        scrollToText("The phone has no record of any app using your location, camera, microphone or other sensitive data in the last 24 hours.").assertIsDisplayed()
+        // 手机的记录不保证齐全: 不把"没记到"说成"没用过"。
+        composeRule.onNode(hasText("No app used", substring = true)).assertDoesNotExist()
     }
 
     // ---- 后台流量 ----
@@ -451,8 +453,7 @@ class OverviewScreenTest {
         assertEquals(listOf("Total since Tuesday at 12:00 AM."), scrollToText("Total since").textsOf())
     }
 
-    private val backgroundNote = "Background means while you weren't using the app: it wasn't on screen and wasn't running with an ongoing notification. " +
-        "Wi-Fi and mobile data are both counted."
+    private val backgroundNote = "Background: not on screen and not running with an ongoing notification. Wi-Fi and mobile data both count."
 
     @Test
     fun `后台流量 - 从什么时候算起的下面，说后台是什么意思、算哪些网络`() {
@@ -467,7 +468,7 @@ class OverviewScreenTest {
     fun `后台流量 - 读不到流量时不解释后台`() {
         show(OverviewSamples.state(trafficUnreadable = Reading.Reason.NOT_GRANTED, missingGrants = MissingGrants(usageAccess = true, accessRecords = false)))
         scrollToText("turn on usage access for Watchful").assertIsDisplayed()
-        composeRule.onNode(hasText("Background means", substring = true)).assertDoesNotExist()
+        composeRule.onNode(hasText("Background: not on screen", substring = true)).assertDoesNotExist()
     }
 
     @Test

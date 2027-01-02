@@ -98,7 +98,7 @@ class FeedTextTest {
         assertEquals(
             listOf(
                 "Signature replaced. The new version may not come from the same developer.",
-                "Signature changed, but the old and new ones still share a signer",
+                "Part of the signature changed; the old and new ones still have a part in common",
                 "Signature recorded for the first time, to compare against later",
                 "The signature couldn't be read this time (this doesn't mean it changed)",
             ),
@@ -116,7 +116,7 @@ class FeedTextTest {
         assertEquals("Newly granted: Microphone", text.change(permissions(PermissionShift.GRANTED, "RECORD_AUDIO")))
         assertEquals("No longer granted: Microphone", text.change(permissions(PermissionShift.REVOKED, "RECORD_AUDIO")))
         assertEquals("No longer requested: Read contacts", text.change(permissions(PermissionShift.DROPPED, "READ_CONTACTS")))
-        assertEquals("How Android classifies this permission changed; whether the app holds it did not: Network access", text.change(permissions(PermissionShift.OTHER, "INTERNET")))
+        assertEquals("Android reclassified this permission (whether the app has it didn't change): Network access", text.change(permissions(PermissionShift.OTHER, "INTERNET")))
         val sentences = PermissionShift.entries.map { text.change(permissions(it, "CAMERA")) }
         assertEquals("每一种的说法都不一样", sentences.size, sentences.toSet().size)
     }
@@ -231,7 +231,7 @@ class FeedTextTest {
             "签名换了。新版本可能不是同一个开发者发布的。",
             text.change(FeedChange.Signature(SignatureShift.REPLACED, old, new)),
         )
-        assertEquals("签名有变动，但新旧签名里仍有相同的签名者", text.change(FeedChange.Signature(SignatureShift.PARTIAL, old, old + new)))
+        assertEquals("签名变了一部分，新旧签名里还有相同的部分", text.change(FeedChange.Signature(SignatureShift.PARTIAL, old, old + new)))
         assertEquals("第一次记下它的签名，留着以后对比", text.change(FeedChange.Signature(SignatureShift.FIRST_READ, emptySet(), old)))
         assertEquals("这次没读到它的签名（不代表签名变了）", text.change(FeedChange.Signature(SignatureShift.UNREAD, old, emptySet())))
         assertEquals(

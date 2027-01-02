@@ -474,20 +474,20 @@ class AppShellTest {
     fun `说明页和关于页 - 什么时候联网那几句跟着这个版本有没有应用内更新走`() {
         val navigator = Navigator(listOf(Route.Overview, Route.Settings, Route.HowItWorks))
         show(navigator, inAppUpdates = true)
-        composeRule.onNode(hasText("It uses the network at only two times:", substring = true)).performScrollTo().assertIsDisplayed()
-        composeRule.onNode(hasText("It uses the network at only one time:", substring = true)).assertDoesNotExist()
+        composeRule.onNode(hasText("It uses the network in only two cases:", substring = true)).performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText("It uses the network in only one case:", substring = true)).assertDoesNotExist()
 
         val _ = navigator.back()
         navigator.open(Route.About)
         composeRule.waitForIdle()
-        composeRule.onNode(hasText("Watchful uses the network at only two times:", substring = true)).performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText("Watchful uses the network in only two cases:", substring = true)).performScrollTo().assertIsDisplayed()
     }
 
     @Test
     fun `没有应用内更新的版本 - 说明页只说抓包这一种时候联网`() {
         show(Navigator(listOf(Route.Overview, Route.Settings, Route.HowItWorks)))
-        composeRule.onNode(hasText("It uses the network at only one time:", substring = true)).performScrollTo().assertIsDisplayed()
-        composeRule.onNode(hasText("two times", substring = true)).assertDoesNotExist()
+        composeRule.onNode(hasText("It uses the network in only one case:", substring = true)).performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText("two cases", substring = true)).assertDoesNotExist()
     }
 
     @Test

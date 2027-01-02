@@ -154,7 +154,7 @@ class MainActivity : ComponentActivity() {
                         apps = { nav -> AppsPage(viewModel = appsViewModel, nav = nav) },
                         feed = { nav -> FeedPage(viewModel = feedViewModel, nav = nav) },
                         detail = { packageName, nav -> AppDetailPage(viewModel = detailViewModel, packageName = packageName, nav = nav) },
-                        onboarding = { step, nav -> OnboardingPage(grants = container.grantMonitor, start = step, onClose = nav.back) },
+                        onboarding = { step, nav -> OnboardingPage(grants = container.grantMonitor, updates = container.updates.supported, start = step, onClose = nav.back) },
                         settings = { nav -> SettingsPage(viewModel = settingsViewModel, nav = nav) },
                         trustList = { nav -> TrustListPage(viewModel = settingsViewModel, nav = nav) },
                         update = { nav -> UpdatePage(viewModel = updateViewModel, nav = nav) },

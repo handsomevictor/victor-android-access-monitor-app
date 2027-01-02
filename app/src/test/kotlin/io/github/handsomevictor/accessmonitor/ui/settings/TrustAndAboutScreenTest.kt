@@ -177,7 +177,7 @@ class TrustAndAboutScreenTest {
             "The app only reads. It never changes other apps or system settings.",
             "No analytics, no crash reporting, no ads.",
             // 最后一句说的是"自动检查更新"，并且写明去哪里关、关哪个开关（字和更新页上的一样）。
-            "Watchful uses the network at only two times: to check for and download its own updates from GitHub, and, while a capture is running, " +
+            "Watchful uses the network in only two cases: to check for and download its own updates from GitHub, and, while a capture is running, " +
                 "to pass the captured apps' connections on to where they were already going. " +
                 "Nothing it has recorded about your apps is sent anywhere. " +
                 "To stop the automatic update check, turn off “Check when the app is opened” under Settings → Updates.",
@@ -189,10 +189,10 @@ class TrustAndAboutScreenTest {
     fun `关于 - 没有应用内更新的版本 - 只说抓包这一种时候联网，不提更新`() {
         showAbout("1.2.3", updates = false)
         composeRule.onNodeWithText(
-            "Watchful uses the network at only one time: while a capture is running, to pass the captured apps' connections on to where they were already going. " +
+            "Watchful uses the network in only one case: while a capture is running, to pass the captured apps' connections on to where they were already going. " +
                 "Nothing it has recorded about your apps is sent anywhere.",
         ).performScrollTo().assertIsDisplayed()
-        composeRule.onNode(hasText("two times", substring = true)).assertDoesNotExist()
+        composeRule.onNode(hasText("two cases", substring = true)).assertDoesNotExist()
         composeRule.onNode(hasText("update", substring = true, ignoreCase = true)).assertDoesNotExist()
         // 另外三句不变。
         composeRule.onNodeWithText("No analytics, no crash reporting, no ads.").performScrollTo().assertIsDisplayed()

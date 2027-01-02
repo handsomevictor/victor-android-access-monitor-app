@@ -58,11 +58,12 @@ class OnboardingScreenTest {
         checkedWithoutGrant: Boolean = false,
         restrictedSettingsHint: Boolean = false,
         notificationsDenied: Boolean = false,
+        updates: Boolean = true,
     ) {
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = false, dynamicColor = false) {
                 OnboardingScreen(
-                    OnboardingUiState(step, grants, command, checkedWithoutGrant, restrictedSettingsHint, notificationsDenied),
+                    OnboardingUiState(step, grants, command, checkedWithoutGrant, restrictedSettingsHint, notificationsDenied, updates),
                     actions,
                 )
             }
@@ -100,13 +101,34 @@ class OnboardingScreenTest {
         present("Everything stays on this phone.")
         present("it says so instead of showing it as empty")
         // 联网的两种时候都写着: 查更新，和抓包时替别的应用转发。
-        present("It uses the network at only two times")
+        present("It uses the network in only two cases")
         present("to check for its own updates")
         present("while a capture you started is running")
         absent("one thing only")
+        absent("only one case")
         present("You can say no to all three and still use the app")
         button("Get started").performClick()
         assertEquals(listOf("next"), events)
+    }
+
+    @Test
+    fun `说明 - 没有应用内更新的版本 - 只说抓包这一种时候联网，不提更新`() {
+        show(OnboardingStep.INTRO, updates = false)
+        present("Everything stays on this phone.")
+        present("It uses the network in only one case: while a capture you started is running")
+        absent("two cases")
+        absent("update")
+        // 后半句不变: 关掉联网权限照样能用。
+        present("you can block Watchful and everything else keeps working")
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `说明 - 联网那一句 - 中文也分有没有应用内更新`() {
+        show(OnboardingStep.INTRO, updates = false)
+        present("它只在一种时候联网：你开着抓包的时候")
+        absent("两种时候")
+        absent("新版本")
     }
 
     @Test

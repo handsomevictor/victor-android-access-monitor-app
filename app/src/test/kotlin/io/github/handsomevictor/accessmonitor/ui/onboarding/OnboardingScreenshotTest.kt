@@ -37,11 +37,12 @@ class OnboardingScreenshotTest {
         restrictedSettingsHint: Boolean = false,
         notificationsDenied: Boolean = false,
         scrollTo: String? = null,
+        updates: Boolean = true,
     ) {
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = dark, dynamicColor = false) {
                 OnboardingScreen(
-                    OnboardingUiState(step, grants, command, checkedWithoutGrant, restrictedSettingsHint, notificationsDenied),
+                    OnboardingUiState(step, grants, command, checkedWithoutGrant, restrictedSettingsHint, notificationsDenied, updates),
                     OnboardingActions(),
                 )
             }
@@ -60,6 +61,10 @@ class OnboardingScreenshotTest {
     @Test
     @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
     fun intro_light_zh_font200() = capture("onboarding_intro_light_zh_font200", dark = false, OnboardingStep.INTRO)
+
+    /** 没有应用内更新的版本: "什么时候联网"那一条只说抓包这一种。 */
+    @Test
+    fun intro_no_update_dark_en() = capture("onboarding_intro_no_update_dark_en", dark = true, OnboardingStep.INTRO, updates = false)
 
     @Test
     fun usage_dark_en() = capture("onboarding_usage_dark_en", dark = true, OnboardingStep.USAGE)

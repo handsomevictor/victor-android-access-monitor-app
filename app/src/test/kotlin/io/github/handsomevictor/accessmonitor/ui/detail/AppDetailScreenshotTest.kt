@@ -202,13 +202,13 @@ class AppDetailScreenshotTest {
         scrollTo = "仅使用期间：",
     )
 
-    /** 权限关着却有访问时间、又没有对应的提示: 相机那一行写着常见的无害原因。 */
+    /** 权限关着却有访问时间、又没有对应的提示，访问在看到它关着之前: 相机那一行说可能是权限还开着时用的。 */
     @Test
     @Config(qualifiers = "+zh-rCN")
     fun denied_access_light_zh() = capture(
         "detail_denied_access_light_zh",
         dark = false,
-        state = DetailSamples.state(findings = emptyList()),
+        state = DetailSamples.state(findings = emptyList(), deniedSince = DetailSamples.deniedSinceRecently),
         scrollTo = "关着却有访问时间",
     )
 
@@ -217,8 +217,27 @@ class AppDetailScreenshotTest {
     fun denied_access_dark_en_font200() = capture(
         "detail_denied_access_dark_en_font200",
         dark = true,
-        state = DetailSamples.state(findings = emptyList()),
+        state = DetailSamples.state(findings = emptyList(), deniedSince = DetailSamples.deniedSinceRecently),
         scrollTo = "Off, yet a use is on record",
+    )
+
+    /** 同样没有对应的提示，但访问在看到它关着之后: 不说"关掉之前用的"，说没有把握、所以没列进提示。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun denied_access_later_dark_zh() = capture(
+        "detail_denied_access_later_dark_zh",
+        dark = true,
+        state = DetailSamples.state(findings = emptyList()),
+        scrollTo = "有访问晚于看到它关着的时间",
+    )
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun denied_access_later_light_en_font200() = capture(
+        "detail_denied_access_later_light_en_font200",
+        dark = false,
+        state = DetailSamples.state(findings = emptyList()),
+        scrollTo = "A use here is later than",
     )
 
     /** 读不到流量或使用时长: 摘要里多一句。 */

@@ -491,20 +491,27 @@ private fun FindingItem(
                         Fine(stringResource(R.string.detail_finding_manage_note))
                     }
                 }
-                Row(
+                // 打开以后会怎样写在开关那一行的下面，和它读成一项: 不用先去别的页面才知道后果。
+                // 说明占满整行，不和开关并排: 并排时大字体下它被挤成很窄的一列。
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .toggleable(value = finding.trusted, role = Role.Switch) { onSetTrusted(finding.rule, it) }
-                        .heightIn(min = Spacing.touch),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.l),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .toggleable(value = finding.trusted, role = Role.Switch) { onSetTrusted(finding.rule, it) },
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    // 打开以后会怎样写在开关的名字下面，和它读成一项: 不用先去别的页面才知道后果。
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(R.string.detail_finding_trust), style = MaterialTheme.typography.bodyMedium)
-                        Fine(stringResource(R.string.detail_finding_trust_note))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.touch),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.l),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.detail_finding_trust),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(checked = finding.trusted, onCheckedChange = null)
                     }
-                    Switch(checked = finding.trusted, onCheckedChange = null)
+                    Fine(stringResource(R.string.detail_finding_trust_note))
                 }
             }
         }

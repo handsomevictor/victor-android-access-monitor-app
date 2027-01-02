@@ -189,7 +189,8 @@ class DetailText(private val resources: Resources) {
     /** 权限关着却有访问时间的那一行下面补的一句（见 [DetailNotes.deniedAccess]）。 */
     fun deniedAccess(note: DeniedAccessNote): String = when (note) {
         DeniedAccessNote.SEE_ALERT -> text(R.string.detail_denied_access_alert, rule(RuleId.R19))
-        DeniedAccessNote.LIKELY_EARLIER -> text(R.string.detail_denied_access_earlier)
+        DeniedAccessNote.MAYBE_EARLIER -> text(R.string.detail_denied_access_earlier)
+        DeniedAccessNote.LATER_UNSURE -> text(R.string.detail_denied_access_later)
         DeniedAccessNote.NOT_REQUIRED -> text(R.string.detail_denied_access_not_required)
     }
 

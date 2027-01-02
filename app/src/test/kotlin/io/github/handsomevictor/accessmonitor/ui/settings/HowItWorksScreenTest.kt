@@ -87,7 +87,7 @@ class HowItWorksScreenTest {
             "Which apps are installed, which permissions each one has and which are on",
             "Times only, never content.",
             "How much data each app used and how long you used it.",
-            "It can't see inside your apps: no messages, photos, web pages or passwords. It changes nothing on the phone.",
+            "It can't see inside your apps: no messages, photos, web pages or passwords. It never changes your other apps or system settings.",
             "It reads once when you open Watchful, unless it has just read, and again whenever you pull down to refresh.",
             "The rest of the time it does nothing and keeps no service running.",
             "Only on this phone, in a place only Watchful can read. Nothing is uploaded and there is no account.",
@@ -97,14 +97,14 @@ class HowItWorksScreenTest {
             "Sensors that need no permission",
             "Access that gets around the system's checks.",
             "Lower-level communication between the phone and the cell network.",
-            "Where privileged parts of the system connect: they can bypass a capture.",
+            "Where some parts of the system itself connect: they can bypass a capture.",
             "So “no alerts” means nothing stood out in what could be read. It is not a guarantee.",
         )
         for (line in lines) composeRule.onNode(says(line)).performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun `耗电 - 只写事实 - 最多每 6 小时一次、手机闲着且电量不低、没有常驻的服务、抓包是唯一明显耗电的`() {
+    fun `耗电 - 只写事实 - 最多每 6 小时一次、手机闲着且电量不低、没有常驻的服务、抓包开着时多耗电`() {
         show()
         composeRule.onNode(
             hasText(
@@ -113,8 +113,11 @@ class HowItWorksScreenTest {
             ),
         ).performScrollTo().assertIsDisplayed()
         composeRule.onNode(
-            hasText("A capture is the only feature that uses a noticeable amount of battery, and it runs only when you start it."),
+            hasText("A capture uses extra battery while it is running, and it runs only when you start it."),
         ).performScrollTo().assertIsDisplayed()
+        // 不拿抓包和别的功能比: "只有它耗电"等于说别的不耗电。
+        composeRule.onNode(hasText("the only feature", substring = true, ignoreCase = true)).assertDoesNotExist()
+        composeRule.onNode(hasText("noticeable", substring = true, ignoreCase = true)).assertDoesNotExist()
         // 不给耗电的数字，也不说"几乎不耗电"这类保证。
         composeRule.onNode(says("%")).assertDoesNotExist()
         composeRule.onNode(hasText("almost no", substring = true, ignoreCase = true)).assertDoesNotExist()
@@ -126,7 +129,9 @@ class HowItWorksScreenTest {
     fun `耗电 - 中文也只写事实`() {
         show()
         composeRule.onNode(hasText("另外每 6\u00A0小时最多自动检查一次，只在手机闲着并且电量不低时运行。可以在设置里关掉。")).performScrollTo().assertIsDisplayed()
-        composeRule.onNode(hasText("抓包是唯一会明显耗电的功能，只在你自己开启时运行。")).performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText("抓包开着时会多耗电，只在你自己开启时运行。")).performScrollTo().assertIsDisplayed()
+        composeRule.onNode(says("唯一")).assertDoesNotExist()
+        composeRule.onNode(says("明显")).assertDoesNotExist()
         composeRule.onNode(says("%")).assertDoesNotExist()
         composeRule.onNode(says("几乎")).assertDoesNotExist()
     }
@@ -136,20 +141,20 @@ class HowItWorksScreenTest {
         show(updates = true)
         composeRule.onNode(
             hasText(
-                "It uses the network at only two times: to check for and download its own updates, from GitHub only; " +
+                "It uses the network in only two cases: to check for and download its own updates, from GitHub only; " +
                     "and, while a capture is running, to pass the captured apps' connections on to where they were already going.",
             ),
         ).performScrollTo().assertIsDisplayed()
-        composeRule.onNode(says("only one time")).assertDoesNotExist()
+        composeRule.onNode(says("only one case")).assertDoesNotExist()
     }
 
     @Test
     fun `联网 - 没有应用内更新的版本只说抓包，整页不提更新`() {
         show(updates = false)
         composeRule.onNode(
-            hasText("It uses the network at only one time: while a capture is running, to pass the captured apps' connections on to where they were already going."),
+            hasText("It uses the network in only one case: while a capture is running, to pass the captured apps' connections on to where they were already going."),
         ).performScrollTo().assertIsDisplayed()
-        composeRule.onNode(says("two times")).assertDoesNotExist()
+        composeRule.onNode(says("two cases")).assertDoesNotExist()
         composeRule.onNode(hasText("update", substring = true, ignoreCase = true)).assertDoesNotExist()
         composeRule.onNode(says("GitHub")).assertDoesNotExist()
     }
@@ -174,7 +179,7 @@ class HowItWorksScreenTest {
             "Sensors that need no permission",
             "Access that gets around",
             "Lower-level communication",
-            "Where privileged parts",
+            "Where some parts of the system itself",
             "So “no alerts” means",
         )
         val tops = order.map { top(says(it)) }

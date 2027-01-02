@@ -103,7 +103,11 @@ internal object DetailSamples {
         OpCatalog.READ_CLIPBOARD to OpAccess(OpMode.ALLOWED, lastAccessForeground = NOW - 6 * HOUR),
     )
 
+    /** 相机: 很早就看到它关着，下面那次后台访问（3 小时前）在这之后。 */
     val deniedSince: Map<String, Long> = mapOf(P + "CAMERA" to NOW - 20 * DAY)
+
+    /** 相机: 1 小时前才第一次看到它关着，那次后台访问（3 小时前）在这之前。 */
+    val deniedSinceRecently: Map<String, Long> = mapOf(P + "CAMERA" to NOW - HOUR)
 
     val components = AppComponents(
         services = listOf("com.example.chat.push.PushService", "com.example.chat.sync.SyncService"),
@@ -115,6 +119,7 @@ internal object DetailSamples {
         findings: List<FindingUi> = this.findings,
         ops: Map<String, OpAccess>? = this.ops,
         permissions: Map<String, PermissionState> = permissionStates,
+        deniedSince: Map<String, Long> = this.deniedSince,
         special: List<SpecialAccessType> = listOf(SpecialAccessType.NOTIFICATION_LISTENER, SpecialAccessType.OVERLAY),
         specialUnreadable: List<SpecialUnreadableUi> = emptyList(),
         accessUnreadable: io.github.handsomevictor.accessmonitor.core.model.Reading.Reason? = null,

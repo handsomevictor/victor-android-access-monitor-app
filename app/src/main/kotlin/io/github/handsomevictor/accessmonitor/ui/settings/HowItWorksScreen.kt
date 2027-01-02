@@ -98,11 +98,12 @@ fun HowItWorksScreen(updates: Boolean, onBack: () -> Unit, initialTermsOpen: Boo
                 Point(stringResource(R.string.how_limits_bypass))
                 Point(stringResource(R.string.how_limits_baseband))
                 Point(stringResource(R.string.how_limits_privileged))
-                // 这一句是上面四条的结论，不是第五条: 不带圆点，字重一档。
+                // 这一句是上面四条的结论，不是第五条: 不带圆点，加粗。
+                // 用 SemiBold，不用 Medium: 中文字体常常没有 Medium 这一档，那样这一句在中文下和正文一样粗。
                 Text(
                     stringResource(R.string.how_limits_so),
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
             Terms(initiallyOpen = initialTermsOpen)

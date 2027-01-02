@@ -248,7 +248,7 @@ class AppDetailScreenTest {
         gone("Camera permission is off", substring = true)
         gone("What this means")
         title.performClick()
-        scrollTo("• Camera permission is off (off since May 26 at 12:00", substring = true).assertIsDisplayed()
+        scrollTo("• Camera permission is off (seen off at every check since May 26 at 12:00", substring = true).assertIsDisplayed()
         scrollTo("• Used camera in the background, today at 9:00", substring = true).assertIsDisplayed()
         scrollTo("First noticed today at 10:00", substring = true).assertIsDisplayed()
         nowhere("Lowered because", substring = true)
@@ -268,9 +268,10 @@ class AppDetailScreenTest {
         val order = listOf(
             "High: worth a look now",
             "What this means",
-            "You turned this permission off, but the phone recorded a use after that.",
+            "This permission is off, yet the phone recorded a use after Watchful saw it off.",
             "What you can do",
-            "Compare the times below first. Check in system settings that the permission is still off; if you're not comfortable, uninstall the app.",
+            "First think back: around the time of the use listed below, did you turn this permission on in system settings? " +
+                "If not, check in system settings that it is still off; if you're not comfortable, uninstall the app.",
             "Based on",
             "• Camera permission is off",
             "• Used camera in the background",
@@ -325,7 +326,7 @@ class AppDetailScreenTest {
         show(DetailSamples.state(removedAt = NOW - DetailSamples.DAY))
         scrollTo("Permission is off, yet access was recorded").performClick()
         scrollTo("What this means").assertIsDisplayed()
-        scrollTo("You turned this permission off, but the phone recorded a use after that.", substring = true).assertIsDisplayed()
+        scrollTo("This permission is off, yet the phone recorded a use after Watchful saw it off.", substring = true).assertIsDisplayed()
         scrollTo("• Camera permission is off", substring = true).assertIsDisplayed()
         nowhere("What you can do")
         nowhere("Manage this app in system settings")
@@ -403,7 +404,7 @@ class AppDetailScreenTest {
         nowhere("read_clipboard", substring = true)
         nowhere("READ_CLIPBOARD", substring = true)
         // 第一行说明为什么它旁边没有权限的状态，并且写明这不代表越权。
-        scrollTo("No ordinary permission covers this by itself (doesn't mean a violation)\nLast use while you were using it: today at 6:00", substring = true).assertIsDisplayed()
+        scrollTo("Android has no separate permission for this (doesn't mean the app broke a rule)\nLast use while you were using it: today at 6:00", substring = true).assertIsDisplayed()
     }
 
     // ---------------------------------------------------------------- 权限关着却有访问时间
@@ -420,15 +421,32 @@ class AppDetailScreenTest {
     }
 
     @Test
-    fun `权限关着却有访问时间 - 没有那条提示时，说常见的无害原因，并说有把握的才会列进提示`() {
-        show(DetailSamples.state(findings = emptyList()))
-        val row = cameraRow and hasText(
-            "Off, yet a use is on record: most likely it happened before the permission was turned off, or you allowed it just once. " +
-                "It is listed under Alerts only when Watchful is confident it happened afterward.",
+    fun `权限关着却有访问时间 - 没有那条提示、访问在看到它关着之前 - 说可能是权限还开着时用的，有把握的才会列进提示`() {
+        // 相机 1 小时前才第一次看到是关着的，那次访问在 3 小时前。
+        show(DetailSamples.state(findings = emptyList(), deniedSince = DetailSamples.deniedSinceRecently))
+        val row = hasText("Not granted (seen off since today at 11:00", substring = true) and hasText(
+            "Off, yet a use is on record: it may have happened while the permission was still on, for example before it was turned off, " +
+                "or when you allowed it just once. It is listed under Alerts only when Watchful is confident the permission was off at that moment.",
         )
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(row)
         composeRule.onNode(row).assertIsDisplayed()
         nowhere("See the alert", substring = true)
+        nowhere("A use here is later than", substring = true)
+    }
+
+    @Test
+    fun `权限关着却有访问时间 - 没有那条提示、访问在看到它关着之后 - 不说是关掉之前用的，说没有把握所以没列进提示`() {
+        // 相机 5 月 26 日起就看到是关着的，那次访问在今天。
+        show(DetailSamples.state(findings = emptyList()))
+        val row = cameraRow and hasText(
+            "A use here is later than when the permission was first seen off, but Watchful can't be sure the permission was off at that moment, " +
+                "so it isn't listed under Alerts. For example, you opened the app after that (and may have allowed it just once), " +
+                "or Watchful can't tell whether you used the app in that period.",
+        )
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(row)
+        composeRule.onNode(row).assertIsDisplayed()
+        nowhere("See the alert", substring = true)
+        nowhere("Off, yet a use is on record", substring = true)
     }
 
     @Test
@@ -438,6 +456,7 @@ class AppDetailScreenTest {
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(cameraRow)
         composeRule.onNode(cameraRow and hasText("Last blocked by the system: Saturday at 10:00", substring = true)).assertIsDisplayed()
         nowhere("Off, yet a use is on record", substring = true)
+        nowhere("A use here is later than", substring = true)
         nowhere("See the alert", substring = true)
     }
 
@@ -447,6 +466,7 @@ class AppDetailScreenTest {
         show(DetailSamples.state(findings = emptyList(), permissions = granted))
         scrollTo("Last use in the background: today at 9:00", substring = true).assertIsDisplayed()
         nowhere("Off, yet a use is on record", substring = true)
+        nowhere("A use here is later than", substring = true)
         nowhere("See the alert", substring = true)
     }
 

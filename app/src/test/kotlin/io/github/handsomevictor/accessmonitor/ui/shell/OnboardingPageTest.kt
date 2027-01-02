@@ -62,11 +62,11 @@ class OnboardingPageTest {
     @After
     fun close() = scope.cancel()
 
-    private fun show(start: OnboardingStep = OnboardingStep.INTRO) {
+    private fun show(start: OnboardingStep = OnboardingStep.INTRO, updates: Boolean = true) {
         monitor.check()
         composeRule.setContent {
             AccessMonitorTheme(darkTheme = false, dynamicColor = false) {
-                OnboardingPage(grants = monitor, start = start, onClose = { closed++ })
+                OnboardingPage(grants = monitor, updates = updates, start = start, onClose = { closed++ })
             }
         }
         composeRule.waitForIdle()
@@ -101,6 +101,13 @@ class OnboardingPageTest {
         assertEquals(0, closed)
         tap("Done")
         assertEquals(1, closed)
+    }
+
+    @Test
+    fun `第 1 步里什么时候联网 - 跟着这个版本有没有应用内更新走`() {
+        show(updates = false)
+        composeRule.onNode(hasText("It uses the network in only one case:", substring = true)).performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("two cases", substring = true).assertCountEquals(0)
     }
 
     @Test
