@@ -38,6 +38,9 @@ import kotlinx.coroutines.withContext
  *   模式见 [VpnProbeConfig]。按钮运行的是"只有探针自己的流量进 VPN"的那一种。
  * - 只当客户端: `am start -n <包名>/.ProbeActivity --ez client true --es label <名字>`
  *   不建 VPN，只解析一次测试主机的域名、对它发一个 HTTPS 的 HEAD（见 [ClientProbe]）。
+ * - 套接字动作: `am start -n <包名>/.ProbeActivity --es socket <动作> --ei port <端口> --es label <名字>`，
+ *   另可带 `--es end <reset|close>`、`--ei hold <秒>`、`--es ask <flood|flood-reset>`、`--el bytes <字节数>`、`--ei count <个数>`。
+ *   不建 VPN，按指定的方式用一条连接，另一头也是探针自己（见 [SocketProbe]）。只在模拟器上做抓包的端到端检查时有意义。
  */
 class ProbeActivity : ComponentActivity() {
 
@@ -64,6 +67,7 @@ class ProbeActivity : ComponentActivity() {
         val label = safeLabel(intent.getStringExtra(EXTRA_LABEL))
         val vpnMode = intent.getStringExtra(VpnProbeConfig.EXTRA_MODE)
         val vpnDns = intent.getStringExtra(VpnProbeConfig.EXTRA_DNS)
+        val socketMode = intent.getStringExtra(EXTRA_SOCKET)
         // 按钮永远只跑"只有探针自己的流量进 VPN"的那一种；别的模式只能由启动参数指定。
         val buttonVpnConfig = VpnProbeConfig.of(VpnProbeConfig.MODE_ONLY_SELF, vpnDns, label, holdSeconds = 0)
         setContent {
@@ -104,6 +108,19 @@ class ProbeActivity : ComponentActivity() {
                 runVpnProbe(VpnProbeConfig.of(vpnMode, vpnDns, label, intent.getIntExtra(VpnProbeConfig.EXTRA_HOLD, 0)))
             } else if (intent.getBooleanExtra(EXTRA_CLIENT, false)) {
                 runClient(label)
+            } else if (socketMode != null) {
+                runSocket(
+                    label,
+                    SocketProbe.Plan.of(
+                        mode = socketMode,
+                        port = intent.getIntExtra(EXTRA_PORT, 0),
+                        end = intent.getStringExtra(EXTRA_END),
+                        holdSeconds = intent.getIntExtra(VpnProbeConfig.EXTRA_HOLD, 0),
+                        ask = intent.getStringExtra(EXTRA_ASK),
+                        bytes = intent.getLongExtra(EXTRA_BYTES, 1),
+                        count = intent.getIntExtra(EXTRA_COUNT, 1),
+                    ),
+                )
             } else if (intent.getBooleanExtra(EXTRA_AUTORUN, false)) {
                 runProbes(label)
             }
@@ -143,6 +160,22 @@ class ProbeActivity : ComponentActivity() {
         }
     }
 
+    /** 套接字动作: 联网和等待都在后台线程上。 */
+    private fun runSocket(label: String, plan: SocketProbe.Plan) {
+        if (running) return
+        running = true
+        lifecycleScope.launch {
+            output = withContext(Dispatchers.IO) {
+                try {
+                    SocketProbe.run(applicationContext, label, plan)
+                } catch (e: Exception) {
+                    "${e.javaClass.name}: ${e.message}"
+                }
+            }
+            running = false
+        }
+    }
+
     private fun runProbes(label: String) {
         if (running) return
         running = true
@@ -168,6 +201,12 @@ class ProbeActivity : ComponentActivity() {
     private companion object {
         const val EXTRA_AUTORUN = "autorun"
         const val EXTRA_CLIENT = "client"
+        const val EXTRA_SOCKET = "socket"
+        const val EXTRA_PORT = "port"
+        const val EXTRA_END = "end"
+        const val EXTRA_ASK = "ask"
+        const val EXTRA_BYTES = "bytes"
+        const val EXTRA_COUNT = "count"
         const val EXTRA_LABEL = "label"
         const val DEFAULT_LABEL = "manual"
         const val MAX_LABEL_LENGTH = 48

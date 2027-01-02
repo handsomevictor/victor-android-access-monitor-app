@@ -154,7 +154,7 @@ tier_emulator() {
     step "在模拟器上装调试版并跑仪器测试" "$AM_ROOT/scripts/instrument" emulator
     step "签名密钥轮换检查（RS-01 到 RS-03）" "$AM_ROOT/scripts/signer-rotation-check"
     step "数据源冒烟测试和耗电静态检查（BT-01 到 BT-05）" "$AM_ROOT/scripts/smoke" emulator
-    step "抓包的端到端检查（CC-01 到 CC-13）" "$AM_ROOT/scripts/capture-check" emulator
+    step "抓包的端到端检查（CC-01 到 CC-17）" "$AM_ROOT/scripts/capture-check" emulator
   fi
   step "关闭模拟器" "$AM_ROOT/scripts/emu" stop
 }

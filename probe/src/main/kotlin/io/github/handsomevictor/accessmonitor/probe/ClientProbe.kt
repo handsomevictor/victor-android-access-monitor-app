@@ -33,7 +33,11 @@ internal object ClientProbe {
             .put("host", VpnProbeService.TEST_HOST)
             .put("dns", resolve())
             .put("https", head())
-        val text = root.toString(2)
+        return save(context, label, root.toString(2))
+    }
+
+    /** 把结果写成 `files/probe-<名字>.json`，返回结果的文字（写不了时前面加上原因）。 */
+    fun save(context: Context, label: String, text: String): String {
         // 先写临时文件再改名，取文件的一方不会读到写了一半的内容。
         val target = File(context.filesDir, "probe-$label.json")
         val temp = File(context.filesDir, "probe-$label.json.tmp")

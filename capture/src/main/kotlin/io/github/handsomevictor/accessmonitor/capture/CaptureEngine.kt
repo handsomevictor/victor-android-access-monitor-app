@@ -48,7 +48,7 @@ internal class CaptureEngine(
     private var loop: TunLoop? = null
 
     val recorder = FlowRecorder(wallClock, clock, dns, tunV4, tunV6, owners, onDirty = { loop?.nudge() })
-    private val proxy = TcpProxy(NatSessions(nat), protector, recorder, clock, redirect = redirect)
+    private val proxy = TcpProxy(NatSessions(nat), protector, recorder, clock, redirect = redirect, conditions = PolledConditions)
     private val udp: UdpRelay
     private val tunLoop: TunLoop
 
@@ -67,6 +67,8 @@ internal class CaptureEngine(
                     override fun onHousekeeping(nowMs: Long) {
                         nat.expire(nowMs)
                         relay?.expire(nowMs)
+                        // 顺手让代理把不在等事件的连接查一遍: 已经复位的不留着占名额。
+                        proxy.sweep()
                     }
                 },
             )

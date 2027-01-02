@@ -20,6 +20,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.net.SocketTimeoutException
+import java.nio.channels.SocketChannel
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -66,9 +68,16 @@ class TcpProxyTest {
         sessions: ProxySessions = NatSessions(nat),
         maxConnections: Int = TcpProxy.MAX_CONNECTIONS,
         redirect: DnsRedirect? = null,
-    ): TcpProxy = TcpProxy(sessions, protector, sink, { 0 }, maxConnections, bindAddress = loopback, redirect = redirect).also {
-        proxy = it
-        it.start()
+        conditions: SocketConditions? = null,
+    ): TcpProxy {
+        val made = if (conditions == null) {
+            TcpProxy(sessions, protector, sink, { 0 }, maxConnections, bindAddress = loopback, redirect = redirect)
+        } else {
+            TcpProxy(sessions, protector, sink, { 0 }, maxConnections, bindAddress = loopback, redirect = redirect, conditions = conditions)
+        }
+        proxy = made
+        made.start()
+        return made
     }
 
     /** 开一个服务器，每条接进来的连接交给 [serve]。 */
@@ -283,6 +292,208 @@ class TcpProxyTest {
         TcpProxy(NatSessions(nat), protector, sink, { 0 }, bindAddress = loopback).close()
     }
 
+    // ---------------------------------------------------------------- 不在等事件的那一头
+
+    /**
+     * 测试里的"问系统这个套接字的状况": 按对端的端口给答案，记下问过谁。
+     * 应用那一头的对端端口是应用自己的端口，往外那一头的对端端口是服务器的端口。没有指定的按 [fallback] 答。
+     */
+    private class FakeConditions(private val fallback: SocketCondition) : SocketConditions {
+        val verdicts = ConcurrentHashMap<Int, SocketCondition>()
+        val asked = CopyOnWriteArrayList<Int>()
+
+        override fun of(channel: SocketChannel): SocketCondition {
+            val port = (channel.remoteAddress as InetSocketAddress).port
+            asked += port
+            return verdicts[port] ?: fallback
+        }
+    }
+
+    /** 读到对方说完以后不回答也不关，等 [release] 再回 [reply]。 */
+    private fun holdingServer(gotAll: CountDownLatch, release: CountDownLatch, reply: ByteArray = ByteArray(0)): ServerSocket =
+        server { socket ->
+            socket.drain()
+            gotAll.countDown()
+            release.await(20, TimeUnit.SECONDS)
+            socket.getOutputStream().write(reply)
+            socket.shutdownOutput()
+        }
+
+    /** 一连上就发 [payload]，然后说完，再等对方说完。 */
+    private fun sendingServer(payload: ByteArray): ServerSocket = server { socket ->
+        socket.getOutputStream().write(payload)
+        socket.shutdownOutput()
+        socket.drain()
+    }
+
+    /** 读到对方说完，读到的不要。 */
+    private fun Socket.drain() {
+        val input = getInputStream()
+        val scratch = ByteArray(4096)
+        var count = input.read(scratch)
+        while (count >= 0) count = input.read(scratch)
+    }
+
+    /** 等往应用去的方向堵住: 应用不读，代理那边记的下行字节数不再涨。 */
+    private fun awaitStalled(flow: () -> LiveFlow?, total: Int) {
+        var last = -1L
+        await("往应用去的方向堵住") {
+            val now = flow()?.bytesDown ?: 0L
+            val stalled = now > 0 && now == last
+            last = now
+            Thread.sleep(200)
+            stalled
+        }
+        assertTrue("数据没有堵住，这个场景没有测到东西（已经过去 $last 字节）", last < total)
+    }
+
+    @Test
+    fun `应用半关以后出了错而上游不关 - 查一遍就把这条连接收掉，这一次照样记下来`() {
+        val gotAll = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val server = holdingServer(gotAll, release)
+        val conditions = FakeConditions(SocketCondition.OPEN)
+        val proxy = proxy(conditions = conditions)
+        val client = connect(proxy, server.localPort)
+        client.getOutputStream().write(ByteArray(100))
+        client.shutdownOutput()
+        assertTrue(gotAll.await(5, TimeUnit.SECONDS))
+        assertEquals(1, proxy.openConnections)
+
+        conditions.verdicts[client.localPort] = SocketCondition.BROKEN
+        proxy.sweep()
+        await("连接收尾") { proxy.openConnections == 0 && opened.single().closed }
+        client.assertEndedWithoutData()
+        val row = recorder.collect(final = true).single()
+        assertEquals(100L, row.bytesUp)
+        assertEquals(0L, row.bytesDown)
+        assertEquals(1L, row.count)
+        release.countDown()
+    }
+
+    @Test
+    fun `查一遍时半关的连接好着 - 不动它，服务器接着回完`() {
+        val gotAll = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val reply = ByteArray(50_000) { (it * 7).toByte() }
+        val server = holdingServer(gotAll, release, reply)
+        val conditions = FakeConditions(SocketCondition.OPEN)
+        val proxy = proxy(conditions = conditions)
+        val client = connect(proxy, server.localPort)
+        client.getOutputStream().write(ByteArray(100))
+        client.shutdownOutput()
+        assertTrue(gotAll.await(5, TimeUnit.SECONDS))
+
+        proxy.sweep()
+        // 应用那一头读到头了，什么事件都不等: 查的就是它。
+        await("查过应用那一头") { client.localPort in conditions.asked }
+        assertEquals(1, proxy.openConnections)
+        release.countDown()
+        assertArrayEquals(reply, client.readAll())
+        await("连接收尾") { proxy.openConnections == 0 }
+        val row = recorder.collect(final = true).single()
+        assertEquals(100L, row.bytesUp)
+        assertEquals(50_000L, row.bytesDown)
+    }
+
+    @Test
+    fun `问不到状况的那一头从选择器上拿下来 - 半关的连接照常回完，正常结束`() {
+        val gotAll = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val reply = ByteArray(300_000) { (it * 13).toByte() }
+        val server = holdingServer(gotAll, release, reply)
+        val conditions = FakeConditions(SocketCondition.UNKNOWN)
+        val proxy = proxy(conditions = conditions)
+        val client = connect(proxy, server.localPort)
+        client.getOutputStream().write(ByteArray(100))
+        client.shutdownOutput()
+        assertTrue(gotAll.await(5, TimeUnit.SECONDS))
+
+        proxy.sweep()
+        await("查过应用那一头") { client.localPort in conditions.asked }
+        // 再查一遍: 已经拿下来的那一头还是问不到，不出错。
+        proxy.sweep()
+        await("又查了一遍") { conditions.asked.count { it == client.localPort } >= 2 }
+        assertEquals(1, proxy.openConnections)
+        release.countDown()
+        assertArrayEquals(reply, client.readAll())
+        await("连接收尾") { proxy.openConnections == 0 }
+        assertTrue(opened.single().closed)
+        val row = recorder.collect(final = true).single()
+        assertEquals(100L, row.bytesUp)
+        assertEquals(300_000L, row.bytesDown)
+    }
+
+    @Test
+    fun `暂停读的那一头被拿下来 - 另一头写完了重新登记，数据一个字节不少`() {
+        val payload = ByteArray(STALL_BYTES) { (it * 31).toByte() }
+        val server = sendingServer(payload)
+        val conditions = FakeConditions(SocketCondition.UNKNOWN)
+        val proxy = proxy(conditions = conditions)
+        val client = connect(proxy, server.localPort)
+        // 应用不读: 往应用去的方向堵住，代理暂停从服务器那一头读。
+        awaitStalled({ opened.firstOrNull() }, payload.size)
+
+        proxy.sweep()
+        await("查过往外的那一头") { server.localPort in conditions.asked }
+        client.soTimeout = 20_000
+        val received = client.readAll()
+        assertEquals(payload.size, received.size)
+        assertArrayEquals(payload, received)
+        client.shutdownOutput()
+        await("连接收尾") { proxy.openConnections == 0 }
+        assertEquals(payload.size.toLong(), recorder.collect(final = true).single().bytesDown)
+    }
+
+    @Test
+    fun `两个方向都结束的那一头 - 不再问，它之后出错不连累另一头没送完的数据`() {
+        val payload = ByteArray(STALL_BYTES) { (it * 17).toByte() }
+        val server = sendingServer(payload)
+        val conditions = FakeConditions(SocketCondition.OPEN)
+        val proxy = proxy(conditions = conditions)
+        val client = connect(proxy, server.localPort)
+        // 应用先说完，但是不读: 服务器发的数据和它的"说完了"堵在代理这里。
+        client.shutdownOutput()
+        awaitStalled({ opened.firstOrNull() }, payload.size)
+
+        conditions.verdicts[server.localPort] = SocketCondition.FINISHED
+        proxy.sweep()
+        await("查过往外的那一头") { server.localPort in conditions.asked }
+        // 之后这一头"出了错": 不该再问它，更不该因此把连接复位。
+        conditions.verdicts[server.localPort] = SocketCondition.BROKEN
+        // 另开一条半关的连接当记号: 它被查到，说明改了答案以后确实又查过一遍。
+        val gotAll = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val other = connect(proxy, holdingServer(gotAll, release).localPort)
+        other.shutdownOutput()
+        assertTrue(gotAll.await(5, TimeUnit.SECONDS))
+        proxy.sweep()
+        await("改了答案以后又查了一遍") { other.localPort in conditions.asked }
+        assertEquals(1, conditions.asked.count { it == server.localPort })
+
+        client.soTimeout = 20_000
+        assertArrayEquals(payload, client.readAll())
+        release.countDown()
+        await("连接收尾") { proxy.openConnections == 0 }
+    }
+
+    @Test
+    fun `连着白醒 - 查出了原因就重新数，连着查不出来够多次才报`() {
+        val guard = EmptySelectGuard(limit = 3)
+        assertFalse(guard.fruitless(acted = false))
+        assertFalse(guard.fruitless(acted = false))
+        // 查出了原因: 重新数。
+        assertFalse(guard.fruitless(acted = true))
+        assertFalse(guard.fruitless(acted = false))
+        // 中间正常地选中过键: 也重新数。
+        guard.reset()
+        assertFalse(guard.fruitless(acted = false))
+        assertFalse(guard.fruitless(acted = false))
+        assertTrue(guard.fruitless(acted = false))
+        // 报过以后重新数。
+        assertFalse(guard.fruitless(acted = false))
+    }
+
     // ---------------------------------------------------------------- 发给虚拟域名服务器的连接
 
     // 现在底下那张网的域名服务器（测试里随时可以换），和被问了几次。
@@ -478,5 +689,10 @@ class TcpProxyTest {
         // 没关成，新的会话还是开着的: 过了"关闭中"保留的时间它还在。
         assertEquals(listOf(Triple(client.localPort, dead, false)), sessions.closes.toList())
         assertEquals(other, nat.lookup(loopback.address, client.localPort, NatTable.DEFAULT_CLOSE_LINGER_MS + 1))
+    }
+
+    private companion object {
+        /** 足够把回环地址上两头的系统缓冲都塞满的量。 */
+        const val STALL_BYTES = 16 * 1024 * 1024
     }
 }

@@ -21,6 +21,7 @@ import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import java.nio.channels.UnresolvedAddressException
 import java.nio.channels.UnsupportedAddressTypeException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 代理要用的会话表的两个操作。代理只拿得到这两个，所以它关会话时只能用核对远端端口的那一种。
@@ -58,6 +59,16 @@ internal interface SocketProtector {
  *
  * **一个线程，不阻塞。** 所有的连接都在一个选择器上，没有事件时线程睡在 `select()` 里，不定时醒来。
  * 没有任何超时: 往外连不通由系统自己的连接超时报上来，空着的连接由两头自己关。
+ *
+ * **不在等事件的那一头。** 一条连接的某一头常常什么事件都不等: 往外连通之前应用那一头不读；一头读到头了又没有要写给它的；
+ * 另一头有没写完的数据时这一头暂停读。这样的一头要是出了错（对方复位）或者两个方向都结束了，系统每次都会马上把它报给选择器，
+ * 而选择器因为它什么都不等，不把它算作选中: `select()` 马上回来、一个键都没有，再等又马上回来，线程就这样空转，
+ * 直到这条连接因为别的原因被关掉。所以 `select()` 一个键都没有选中就回来时，把不在等事件的那几头查一遍（[inspect]）:
+ * - 出了错的: 整条连接复位关掉。应用那一头已经没了的连接不留着占名额。
+ * - 两个方向都结束了、只是另一头还有数据没送完的: 把这一头从选择器上拿下来（[park]），数据照常送完。要它再等事件时重新登记。
+ * - 查不出来的: 也拿下来。拿下来的一头不会再让选择器白醒，只是它以后出错不会马上知道。
+ * 这一查问的是系统（[SocketConditions]），选择器自己不提供。别的线程也可以要求查一遍（[sweep]）:
+ * 在"一头不等事件时系统不来报"的那种选择器上，已经复位的连接靠它收掉。
  *
  * **搬字节。** 读进一块公用的缓冲，马上写给另一头。另一头一时写不完时，剩下的另存一份，
  * 同时停止从这一头读（让系统的流量控制去拦住发送方），写完了再接着读。所以每条连接平时不占缓冲。
@@ -99,6 +110,9 @@ internal class TcpProxy(
 
     /** 发给虚拟域名服务器的连接往哪转。null 是没有虚拟地址，所有的连接都照应用要连的地址往外连（只有测试这样用）。 */
     private val redirect: DnsRedirect? = null,
+
+    /** 问一个套接字现在的状况（见类说明的"不在等事件的那一头"）。默认的是"问不到"，只有测试这样用。 */
+    private val conditions: SocketConditions = SocketConditions { SocketCondition.UNKNOWN },
 ) : Closeable {
 
     /** 连接的一头。 */
@@ -110,6 +124,12 @@ internal class TcpProxy(
 
         /** 从这一头读到头了（对方不再发了）。 */
         var readEnded = false
+
+        /** 这一头的发送方向已经关了（要给它的都给完了）。 */
+        var outputShut = false
+
+        /** 这一头两个方向都结束了: 它再出什么事都和这条连接没有关系了，不用再问。 */
+        var finished = false
     }
 
     private class Connection(
@@ -131,6 +151,10 @@ internal class TcpProxy(
     // 只在代理的线程上用。
     private val connections = HashSet<Connection>()
     private val buffer: ByteBuffer = ByteBuffer.allocate(BUFFER_SIZE)
+    private val guard = EmptySelectGuard()
+
+    // 别的线程要求查一遍不在等事件的那几头。
+    private val sweepAsked = AtomicBoolean(false)
 
     @Volatile
     private var running = true
@@ -165,6 +189,19 @@ internal class TcpProxy(
         thread.start()
     }
 
+    /**
+     * 让代理的线程把不在等事件的那几头查一遍（[inspect]）。任何线程都可以调，马上返回；连着调很多次也只查一次。
+     * 读网卡的线程在本来就醒着的时候顺手调，不定时。
+     */
+    fun sweep() {
+        if (!sweepAsked.compareAndSet(false, true)) return
+        try {
+            selector.wakeup()
+        } catch (_: ClosedSelectorException) {
+            // 已经停了: 没有什么可查的。
+        }
+    }
+
     /** 停下，关掉所有的连接（每一条都是先关会话、再关套接字）。可以重复调。 */
     override fun close() {
         running = false
@@ -190,11 +227,22 @@ internal class TcpProxy(
             // NOROLL-OK: 事件循环。没有连接在收发时线程睡在 select() 里，没有超时，不定时醒来。
             while (running) {
                 selector.select()
-                val keys = selector.selectedKeys().iterator()
+                val asked = sweepAsked.getAndSet(false)
+                val selected = selector.selectedKeys()
+                // 一个键都没有选中就回来了，又不是别人叫的: 有一头不在等事件，却出了事（见类说明）。
+                val unexplained = selected.isEmpty() && !asked
+                val keys = selected.iterator()
                 while (keys.hasNext()) {
                     val key = keys.next()
                     keys.remove()
                     dispatch(key)
+                }
+                if (!running) break
+                if (unexplained) {
+                    if (guard.fruitless(acted = inspect())) parkAllIdle()
+                } else {
+                    guard.reset()
+                    if (asked) inspect()
                 }
             }
         } catch (_: IOException) {
@@ -319,7 +367,9 @@ internal class TcpProxy(
     }
 
     private fun connected(connection: Connection) {
-        connection.app.key?.interestOps(SelectionKey.OP_READ)
+        // 应用那一头在等往外连通的这段时间里可能已经被从选择器上拿下来了（见 park）: 这里会重新登记。
+        interest(connection, connection.app, SelectionKey.OP_READ, on = true)
+        // 往外的那一头原来等的是"连通"，换成等"可读"（不是加上）。
         connection.upstream.key?.interestOps(SelectionKey.OP_READ)
     }
 
@@ -327,14 +377,15 @@ internal class TcpProxy(
     private fun pump(connection: Connection, from: Side, to: Side, outbound: Boolean) {
         // 另一头还有没写完的: 先不读（正常不会走到这里，那时这一头已经不等"可读"了）。
         if (to.pending != null) {
-            interest(from, SelectionKey.OP_READ, on = false)
+            interest(connection, from, SelectionKey.OP_READ, on = false)
             return
         }
         buffer.clear()
         val count = from.channel.read(buffer)
         if (count < 0) {
             from.readEnded = true
-            interest(from, SelectionKey.OP_READ, on = false)
+            interest(connection, from, SelectionKey.OP_READ, on = false)
+            settle(from)
             finishDirection(connection, to)
             return
         }
@@ -352,8 +403,8 @@ internal class TcpProxy(
             rest.put(buffer)
             rest.flip()
             to.pending = rest
-            interest(from, SelectionKey.OP_READ, on = false)
-            interest(to, SelectionKey.OP_WRITE, on = true)
+            interest(connection, from, SelectionKey.OP_READ, on = false)
+            interest(connection, to, SelectionKey.OP_WRITE, on = true)
         }
     }
 
@@ -365,8 +416,8 @@ internal class TcpProxy(
             if (rest.hasRemaining()) return
             to.pending = null
         }
-        interest(to, SelectionKey.OP_WRITE, on = false)
-        if (from.readEnded) finishDirection(connection, to) else interest(from, SelectionKey.OP_READ, on = true)
+        interest(connection, to, SelectionKey.OP_WRITE, on = false)
+        if (from.readEnded) finishDirection(connection, to) else interest(connection, from, SelectionKey.OP_READ, on = true)
     }
 
     /**
@@ -377,16 +428,92 @@ internal class TcpProxy(
     private fun finishDirection(connection: Connection, to: Side) {
         if (to.pending != null) return
         to.channel.shutdownOutput()
+        to.outputShut = true
+        settle(to)
         val app = connection.app
         val upstream = connection.upstream
         if (app.readEnded && upstream.readEnded && app.pending == null && upstream.pending == null) close(connection, abort = false)
     }
 
-    private fun interest(side: Side, op: Int, on: Boolean) {
-        val key = side.key ?: return
+    private fun interest(connection: Connection, side: Side, op: Int, on: Boolean) {
+        val key = side.key
+        if (key == null) {
+            // 这一头之前从选择器上拿下来了（见 park）: 现在要它等事件，重新登记。
+            if (on && !connection.closed) side.key = side.channel.register(selector, op, connection)
+            return
+        }
         if (!key.isValid) return
         val ops = key.interestOps()
         key.interestOps(if (on) ops or op else ops and op.inv())
+    }
+
+    /**
+     * 这一头要是两个方向都结束了（读到头了，要给它的也给完了），就把它从选择器上拿下来。
+     * 这条连接可能还没完（另一头还有没送完的数据），但这一头再也没有事件要等；留在选择器上的话，
+     * 系统会一直把"两个方向都结束了"报上来，让选择器白醒（见类说明）。
+     */
+    private fun settle(side: Side) {
+        if (!side.readEnded || !side.outputShut) return
+        side.finished = true
+        park(side)
+    }
+
+    /**
+     * 把一头从选择器上拿下来: 系统不再为它叫醒选择器。套接字照常开着，照常可以写。
+     * 之后要它等事件时，[interest] 重新登记。返回拿了没有（本来就不在上面是 false）。
+     *
+     * 拿下来要到下一次 `select()` 开头才真正生效，在那之前不能重新登记。所以只在两种时候拿:
+     * 这一头再也不会等事件了（[settle]），或者这一圈的键都处理完了（[inspect]）。
+     */
+    private fun park(side: Side): Boolean {
+        val key = side.key ?: return false
+        key.cancel()
+        side.key = null
+        return true
+    }
+
+    private fun idle(side: Side): Boolean {
+        val key = side.key ?: return true
+        return key.isValid && key.interestOps() == 0
+    }
+
+    /**
+     * 把不在等事件的那几头查一遍（为什么要查见类说明）。返回有没有查出事并且处理了。
+     * - 出了错的: 整条连接复位关掉。
+     * - 两个方向都结束了的，和问不到的: 从选择器上拿下来。两个方向都结束了的以后不再问:
+     *   它该给的都给了，之后再出错也不该连累另一头还没送完的数据。
+     * - 好着的: 留在选择器上。它以后出了错，选择器会再白醒一次，到时候再查。
+     */
+    private fun inspect(): Boolean {
+        var acted = false
+        for (connection in connections.toList()) {
+            for (side in arrayOf(connection.app, connection.upstream)) {
+                if (connection.closed) break
+                if (side.finished || !idle(side)) continue
+                when (conditions.of(side.channel)) {
+                    SocketCondition.BROKEN -> {
+                        close(connection, abort = true)
+                        acted = true
+                    }
+                    SocketCondition.FINISHED -> {
+                        side.finished = true
+                        if (park(side)) acted = true
+                    }
+                    SocketCondition.UNKNOWN -> if (park(side)) acted = true
+                    SocketCondition.OPEN -> Unit
+                }
+            }
+        }
+        return acted
+    }
+
+    /** 最后的办法（见 [EmptySelectGuard]）: 不在等事件的那几头全部从选择器上拿下来。 */
+    private fun parkAllIdle() {
+        for (connection in connections) {
+            for (side in arrayOf(connection.app, connection.upstream)) {
+                if (idle(side)) park(side)
+            }
+        }
     }
 
     /**

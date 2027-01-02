@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# 抓包的端到端检查: 在本项目的模拟器上装调试版，真的抓一次，核对库里记下来的东西。只支持模拟器。
+# 抓包的端到端检查: 在本项目的模拟器上装调试版，真的抓几次，核对库里记下来的东西，和转发事后闲不闲得下来。只支持模拟器。
 #
 # 用法（在仓库根目录运行，先用 scripts/emu start 开机）:
-#   scripts/capture-check emulator          走一遍五个场景，逐项判定（CC-01 到 CC-13）
+#   scripts/capture-check emulator          走一遍六个场景，逐项判定（CC-01 到 CC-17）
 #   scripts/capture-check selftest          只检查判定逻辑本身，不碰模拟器
+#   scripts/capture-check cpu [秒]          量一段时间（默认 30 秒）里调试版每个线程用的处理器时间，打印成表。
+#                                           调试版要已经装在模拟器上、在跑。查"哪个线程在空转"时用
 #
 # 它查什么（判定逻辑在 scripts/capture_check.py，标准见 docs/TESTING.md 的"抓包的端到端检查"）:
 #   抓包的时候网络照常通；库里这次会话有开始和结束时间；记录里有产生流量的那个应用的包名和域名；
 #   没有任何负载；停止以后 VPN 网卡没了、没有服务在跑；到时间自动停止；"全部应用"和"只选中的应用"各一次；
-#   另一个 VPN 连着的时候拒绝开始；正在抓的时候 VPN 被系统收回、进程被结束，会话都收得了尾。
+#   另一个 VPN 连着的时候拒绝开始；正在抓的时候 VPN 被系统收回、进程被结束，会话都收得了尾；
+#   没有流量时、连接被应用弄坏以后，本 App 不用处理器，坏掉的连接收掉了；半关以后晚读的下载一个字节不少。
 #
-# 流量来自两个不同的 UID: 探针 App（probe/ 里的"只当客户端"）和模拟器的 shell（nc）。
-# 真正往外连的只有 github.com 一个主机。
+# 流量来自两个不同的 UID: 探针 App（probe/ 里的"只当客户端"和"套接字动作"）和模拟器的 shell（nc）。
+# 真正往外连的只有 github.com 一个主机。最后一个场景的连接，另一头也是探针 App 自己，不出模拟器。
 #
 # 对模拟器做的事（模拟器是测试沙盒，不受真机的只读限制）:
 #   1. 卸载再安装调试版（包名带 .debug）和探针 App，保证从空数据库开始。
@@ -20,7 +23,10 @@
 #      "到时间自动停止"用的短时长参数只有可调试的构建认，也只能从这条路进来。
 #      有一个场景用 am force-stop 结束调试版的进程，有两个场景让探针 App 连上它自己的 VPN。
 #   4. 用 run-as 取回调试版的数据库和探针 App 写的结果文件。
-#   5. 卸载两个包。不管成败都会卸载。
+#   5. 最后一个场景: 用 root 读调试版每个线程的处理器时间（/proc/<进程号>/task/*/stat）和它的套接字（ss）；
+#      加一条只管调试版这个 UID 的转发规则（iptables 的 nat 表），让代理往外的连接到得了探针 App 开在回环地址上的
+#      服务器，场景结束时删掉（为什么要这条规则见 capture_check.py 的 Device.forward_to_probe）。
+#   6. 卸载两个包。不管成败都会卸载。
 #
 # 真机上不提供: 真机没有 root，也不该替用户点 VPN 的对话框。
 # 取回的文件里有模拟器上的 UID 和连到的地址，所以存到 fixtures/raw/（不提交）。
@@ -36,13 +42,17 @@ PROBE_ID="io.github.handsomevictor.accessmonitor.probe"
 PROBE_APK="$AM_ROOT/probe/build/outputs/apk/debug/probe-debug.apk"
 
 usage() {
-  echo "用法: scripts/capture-check emulator | selftest" >&2
+  echo "用法: scripts/capture-check emulator | selftest | cpu [秒]" >&2
   exit 2
 }
 
 case "${1:-}" in
   selftest)
     exec python3 "$CHECK" selftest
+    ;;
+  cpu)
+    "$AM_ROOT/scripts/emu" verify
+    exec python3 "$CHECK" cpu --adb "$ADB" --serial "$AM_EMU_SERIAL" --app "$APP_ID" --probe "$PROBE_ID" --seconds "${2:-30}"
     ;;
   emulator) ;;
   *) usage ;;
