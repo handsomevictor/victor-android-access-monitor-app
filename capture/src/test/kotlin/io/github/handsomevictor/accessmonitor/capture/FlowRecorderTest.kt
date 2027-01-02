@@ -10,6 +10,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetAddress
+import java.net.InetSocketAddress
 
 /** 记录的汇总: 什么时候上报、报什么、怎么和域名查询对上、什么时候该写库。 */
 class FlowRecorderTest {
@@ -319,6 +321,49 @@ class FlowRecorderTest {
     @Test
     fun `地址的长度不对 - 不登记`() {
         assertTrue(runCatching { recorder.opened(FlowProtocol.TCP, ByteArray(5), 1, 2) }.isFailure)
+        assertTrue(runCatching { recorder.opened(FlowProtocol.UDP, remote, 1, 2, ByteArray(5)) }.isFailure)
         assertEquals(0, recorder.liveCount)
+    }
+
+    @Test
+    fun `记下来的地址和应用连的地址不一样 - 记的是实际转发到的那个，问归属用的是应用连的那个`() {
+        // 发给虚拟域名服务器的查询: 应用连的是虚拟地址（IPv4），实际转发到的是真实的服务器（这里是 IPv6 的）。
+        val virtual = byteArrayOf(10, 0, 0, 3)
+        val real = ByteArray(16).also {
+            it[0] = 0x20
+            it[1] = 0x01
+            it[2] = 0x0d
+            it[3] = 0xb8.toByte()
+            it[15] = 0x53
+        }
+        val asked = ArrayList<Pair<InetSocketAddress, InetSocketAddress>>()
+        val recorder = FlowRecorder(
+            wallClock = { wall },
+            clock = { now },
+            dns = dns,
+            tunV4 = byteArrayOf(10, 0, 0, 2),
+            // 网卡上没有配 IPv6: 本机一头的地址要按应用连的那个地址（IPv4）取，不能按记下来的那个取。
+            tunV6 = null,
+            owners = { flow, _, local, remote ->
+                asked += local to remote
+                flow.ownerFound(Owner(1051, null))
+            },
+        )
+        val flow = recorder.opened(FlowProtocol.UDP, virtual, 40000, 53, real)
+        flow.addUp(40)
+        flow.addDown(120)
+        flow.close()
+
+        val (local, target) = asked.single()
+        assertEquals(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(10, 0, 0, 2)), 40000), local)
+        assertEquals(InetSocketAddress(InetAddress.getByAddress(virtual), 53), target)
+
+        val row = single(recorder.collect(final = true))
+        assertEquals(ip(real), row.remoteAddress)
+        assertEquals("2001:db8::53", row.remoteAddress.toString())
+        assertEquals(53, row.remotePort)
+        assertEquals(1051, row.uid)
+        assertEquals(40L, row.bytesUp)
+        assertEquals(120L, row.bytesDown)
     }
 }

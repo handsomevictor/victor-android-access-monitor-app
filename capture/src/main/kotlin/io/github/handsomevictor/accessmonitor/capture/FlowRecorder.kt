@@ -17,8 +17,13 @@ internal fun interface FlowSink {
     /**
      * 登记一条新的流: 应用从源端口 [sourcePort] 连到 [remote]（4 个或 16 个字节）的 [remotePort]。
      * 返回的 [LiveFlow] 由调用方往上记字节数，结束时调 [LiveFlow.close]。
+     *
+     * [recorded] 是记录里写的远端地址: 实际转发到的那个地址。平时它就是 [remote]。
+     * 只有发给虚拟域名服务器的流量不一样（见 [DnsRedirect]）: 应用连的是虚拟地址，转发到的是底下那张网真实的服务器，
+     * 记录里写真实的那个（虚拟地址在手机上别处看不到，写进记录没有意义）。问系统"这条连接是谁的"仍然用 [remote]:
+     * 应用那一头的套接字连的是它。两个地址的地址族可以不一样。
      */
-    fun opened(protocol: FlowProtocol, remote: ByteArray, sourcePort: Int, remotePort: Int): LiveFlow
+    fun opened(protocol: FlowProtocol, remote: ByteArray, sourcePort: Int, remotePort: Int, recorded: ByteArray): LiveFlow
 }
 
 /**
@@ -159,8 +164,13 @@ internal class FlowRecorder(
     /** 现在登记着几条流（包括已经结束、还没汇总的）。 */
     val liveCount: Int get() = synchronized(lock) { live.size }
 
-    override fun opened(protocol: FlowProtocol, remote: ByteArray, sourcePort: Int, remotePort: Int): LiveFlow {
-        val address = requireNotNull(IpAddress.of(remote)) { "地址必须是 4 个或 16 个字节" }
+    /** 登记一条记录里的地址就是应用连的那个地址的流（绝大多数的流）。 */
+    fun opened(protocol: FlowProtocol, remote: ByteArray, sourcePort: Int, remotePort: Int): LiveFlow =
+        opened(protocol, remote, sourcePort, remotePort, remote)
+
+    override fun opened(protocol: FlowProtocol, remote: ByteArray, sourcePort: Int, remotePort: Int, recorded: ByteArray): LiveFlow {
+        val connected = requireNotNull(IpAddress.of(remote)) { "地址必须是 4 个或 16 个字节" }
+        val address = requireNotNull(IpAddress.of(recorded)) { "地址必须是 4 个或 16 个字节" }
         val flow = LiveFlow(
             protocol = protocol,
             remote = address,
@@ -171,7 +181,8 @@ internal class FlowRecorder(
             recorder = this,
         )
         synchronized(lock) { live.add(flow) }
-        val local = if (address.isIpv6) tunV6 else tunV4
+        // 本机一头的地址按应用连的那个地址的地址族取: 系统记着的那条连接是应用和它之间的。
+        val local = if (connected.isIpv6) tunV6 else tunV4
         if (local == null) {
             // 网卡上没有配这种地址，这种流本来不该出现: 没有可以拿去问系统的本机地址。
             flow.ownerFound(Owner.UNKNOWN)

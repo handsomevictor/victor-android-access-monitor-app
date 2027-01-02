@@ -4,8 +4,10 @@ import io.github.handsomevictor.accessmonitor.core.net.FlowProtocol
 import io.github.handsomevictor.accessmonitor.core.net.IpAddress
 import io.github.handsomevictor.accessmonitor.core.net.PacketCodec
 import io.github.handsomevictor.accessmonitor.core.net.PacketHeader
+import io.github.handsomevictor.accessmonitor.core.net.VirtualDns
 import java.io.Closeable
 import java.io.IOException
+import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.StandardProtocolFamily
@@ -15,6 +17,7 @@ import java.nio.channels.ClosedSelectorException
 import java.nio.channels.DatagramChannel
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
+import java.nio.channels.UnsupportedAddressTypeException
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /** 往 VPN 网卡写一个包。返回写成了没有。几个线程会同时调（每次写是完整的一个包）。 */
@@ -40,6 +43,14 @@ internal fun interface TunWriter {
  * **上限。** 同时最多 [maxFlows] 条。满了、回收以后还是满，新的流的包就丢掉（不挤掉还在用的）。
  *
  * **多播和广播** 的包不转发: 它们是发给本地网络上的邻居的，替应用从另一个套接字发出去没有意义。
+ *
+ * **发给虚拟域名服务器的查询**（[redirect]，为什么有虚拟地址见 [VirtualDns]）: 套接字连的不是包上写的那个地址，
+ * 而是现在底下那张网的域名服务器（端口不变）；它的地址族可以和应用用的不一样。流还是按包上的虚拟地址记在表里，
+ * 回包也以虚拟地址的名义造出来写回网卡，所以应用那一头看不出区别；记录里写的是真实的服务器。
+ * - 每个包来的时候都问一次"现在的服务器是谁"。和这条流开的时候不一样了（底下的网换了）: 旧的套接字是连在旧的网上的，
+ *   关掉，换一个新的。所以解析的一方重发查询时，自然发到新的网的服务器上。
+ * - 现在没有任何底下的网: 包丢掉。
+ * - 虚拟地址上别的端口: 包丢掉（那里没有东西）。
  */
 internal class UdpRelay(
     private val protector: SocketProtector,
@@ -53,6 +64,9 @@ internal class UdpRelay(
 
     /** 域名查询用的端口。只有测试会换（电脑上绑不了 53 端口）。 */
     private val dnsPort: Int = DNS_PORT,
+
+    /** 发给虚拟域名服务器的查询往哪转。null 是没有虚拟地址，所有的包都照包上写的地址发（只有测试这样用）。 */
+    private val redirect: DnsRedirect? = null,
 ) : Closeable {
 
     private class Key(var ipv6: Boolean, var sourcePort: Int, var remotePort: Int, var high: Long, var low: Long) {
@@ -77,6 +91,9 @@ internal class UdpRelay(
         val clientPort: Int,
         val remote: ByteArray,
         val remotePort: Int,
+
+        /** 这条流的套接字连的是哪个真实的域名服务器。不是发给虚拟地址的流是 null（套接字连的就是 [remote]）。 */
+        val upstream: DnsUpstream?,
         val live: LiveFlow,
     ) {
         @Volatile
@@ -104,7 +121,7 @@ internal class UdpRelay(
     /** 现在开着几条流。 */
     val openFlows: Int get() = synchronized(lock) { table.size }
 
-    /** 因为超过上限、套接字开不了或者 protect 失败而丢掉的包数。 */
+    /** 因为超过上限、套接字开不了、protect 失败，或者是发给虚拟域名服务器而现在转不出去（没有网、端口上没有东西）而丢掉的包数。 */
     @Volatile
     var dropped: Long = 0
         private set
@@ -124,11 +141,30 @@ internal class UdpRelay(
             dropped++
             return
         }
+        // 发给虚拟域名服务器的: 套接字要连到现在底下那张网的服务器上。
+        val verdict = redirect?.virtual?.udp(buf, at, size, header.destinationPort) ?: VirtualDns.Verdict.NOT_VIRTUAL
+        if (verdict == VirtualDns.Verdict.REFUSE) {
+            dropped++
+            return
+        }
+        val virtual = verdict == VirtualDns.Verdict.FORWARD
+        val upstream = if (virtual) redirect?.upstream?.current() else null
         val flow: Flow
         synchronized(lock) {
             if (!running) return
             setProbe(buf, at, size, header.sourcePort, header.destinationPort)
             var found = table[probe]
+            if (found != null && found.upstream != upstream) {
+                // 底下的网换了（或者没了）: 这条流的套接字连的是原来那张网的服务器，不能接着用。
+                table.remove(found.key)
+                release(found)
+                found = null
+            }
+            if (virtual && upstream == null) {
+                // 现在没有底下的网，没有地方可以转。解析的一方会重发。
+                dropped++
+                return
+            }
             if (found == null) {
                 if (table.size >= maxFlows) {
                     expireLocked(nowMs)
@@ -137,7 +173,7 @@ internal class UdpRelay(
                         return
                     }
                 }
-                found = open(buf, header)
+                found = open(buf, header, upstream)
                 if (found == null) {
                     dropped++
                     return
@@ -176,11 +212,14 @@ internal class UdpRelay(
         return count
     }
 
-    private fun open(buf: ByteArray, header: PacketHeader): Flow? {
+    /** [upstream]: 这个包是发给虚拟域名服务器的，套接字连到它指的真实的服务器；不是的话是 null，连包上写的地址。 */
+    private fun open(buf: ByteArray, header: PacketHeader, upstream: DnsUpstream?): Flow? {
         val size = header.addressLength
         val remote = buf.copyOfRange(header.destinationAddressOffset, header.destinationAddressOffset + size)
+        // 真实的服务器的地址族可以和包的不一样（应用用 IPv4 问虚拟地址，底下那张网只有 IPv6 的服务器）。
+        val ipv6 = if (upstream == null) header.isIpv6 else upstream.address is Inet6Address
         val channel = try {
-            DatagramChannel.open(if (header.isIpv6) StandardProtocolFamily.INET6 else StandardProtocolFamily.INET)
+            DatagramChannel.open(if (ipv6) StandardProtocolFamily.INET6 else StandardProtocolFamily.INET)
         } catch (_: IOException) {
             return null
         } catch (_: UnsupportedOperationException) {
@@ -193,8 +232,12 @@ internal class UdpRelay(
                 channel.close()
                 return null
             }
-            channel.connect(InetSocketAddress(InetAddress.getByAddress(remote), header.destinationPort))
+            channel.connect(InetSocketAddress(upstream?.address ?: InetAddress.getByAddress(remote), header.destinationPort))
         } catch (_: IOException) {
+            closeQuietly(channel)
+            return null
+        } catch (_: UnsupportedAddressTypeException) {
+            // 这个套接字连不了这种地址。
             closeQuietly(channel)
             return null
         } catch (_: SecurityException) {
@@ -210,7 +253,9 @@ internal class UdpRelay(
             clientPort = header.sourcePort,
             remote = remote,
             remotePort = header.destinationPort,
-            live = flows.opened(FlowProtocol.UDP, remote, header.sourcePort, header.destinationPort),
+            upstream = upstream,
+            // 记录里写实际转发到的地址；问归属用应用连的那个地址（见 FlowSink.opened）。
+            live = flows.opened(FlowProtocol.UDP, remote, header.sourcePort, header.destinationPort, upstream?.address?.address ?: remote),
         )
     }
 

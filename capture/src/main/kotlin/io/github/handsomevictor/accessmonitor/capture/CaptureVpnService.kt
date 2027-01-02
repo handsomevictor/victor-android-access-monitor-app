@@ -20,6 +20,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.text.format.DateFormat
 import io.github.handsomevictor.accessmonitor.core.net.CaptureScope
+import io.github.handsomevictor.accessmonitor.core.net.VirtualDns
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +50,10 @@ import java.util.concurrent.atomic.AtomicReference
  * - 默认路由全部进 VPN。本应用自己留在 VPN 里: 只抓选中的应用时也把自己的包名加进允许名单。
  *   通往 VPN 网卡的路由是按 UID 范围写的，代理的套接字属于本应用；本应用不在范围里的话，
  *   代理回给应用的包回不到 VPN 网卡。代价是本应用自己往外的每个套接字都要先 `protect()`。
- * - DNS 服务器配成底下那张网自己的。不配的话域名查询不进 VPN，看不到，也转发不了。
+ * - DNS 服务器配的是一个虚拟的地址（VPN 网卡自己的网段里的另一个地址），不是底下那张网自己的服务器。
+ *   VPN 的 DNS 服务器建好以后改不了，配真实的地址的话，底下的网一换（Wi-Fi 换成移动网络），查询还是发往原来那个
+ *   服务器，从新的网到不了。发给虚拟地址的查询由转发在往外接的那一刻换成现在底下那张网的服务器（[VirtualDns]、
+ *   [UnderlyingDns]），用的还是用户原来的服务器。不配 DNS 服务器的话域名查询不进 VPN，看不到。
  * - IPv6: 只有底下那张网有 IPv6 的默认路由时才把 IPv6 也接进来。接进来而底下没有的话，
  *   应用连 IPv6 地址会"先连上"（连的是本机代理）再被复位，比一开始就连不上更糟。没接进来时系统直接不让 VPN 里的应用走 IPv6。
  * - 不把这张网标成按流量计费的（跟着底下那张网走），应用的行为不因为抓包而变。
@@ -75,6 +79,7 @@ class CaptureVpnService : VpnService() {
         val engine: CaptureEngine,
         val writer: FlowWriter,
         val sessions: CaptureSessions,
+        val underlying: UnderlyingDns,
     )
 
     private val controller: CaptureController get() = CaptureController.instance
@@ -178,7 +183,7 @@ class CaptureVpnService : VpnService() {
                     val established = setup.builder?.establish()
                     if (established != null) {
                         tunnel = established
-                        run(plan, sessions, id, established, setup.ipv6, startedAt, endsAt)
+                        run(plan, sessions, id, established, setup, startedAt, endsAt)
                         running = true
                     }
                 }
@@ -206,17 +211,20 @@ class CaptureVpnService : VpnService() {
         sessions: CaptureSessions,
         sessionId: Long,
         tunnel: ParcelFileDescriptor,
-        ipv6: Boolean,
+        setup: TunnelSetup,
         startedAt: Long,
         endsAt: Long?,
     ) {
         val connectivity = getSystemService(ConnectivityManager::class.java)
         var writer: FlowWriter? = null
         val service: VpnService = this
+        // 一开始用建 VPN 之前看到的那张网的服务器；下面登记以后跟着底下的网变。
+        val underlying = UnderlyingDns(setup.dns)
         val engine = CaptureEngine(
             tun = tunnel.fileDescriptor,
             tunV4 = TUNNEL_V4.copyOf(),
-            tunV6 = if (ipv6) TUNNEL_V6.copyOf() else null,
+            tunV6 = if (setup.ipv6) TUNNEL_V6.copyOf() else null,
+            redirect = DnsRedirect(VirtualDns(VIRTUAL_DNS_V4, if (setup.ipv6) VIRTUAL_DNS_V6 else null), underlying),
             protector = object : SocketProtector {
                 override fun protect(socket: Socket): Boolean = service.protect(socket)
                 override fun protect(socket: DatagramSocket): Boolean = service.protect(socket)
@@ -244,16 +252,19 @@ class CaptureVpnService : VpnService() {
         writer = flowWriter
         try {
             engine.start()
+            // 登记不上也照常抓: 那样只是底下的网换了以后域名查询不跟着换。
+            if (connectivity != null) underlying.watch(connectivity, main)
             if (plan.durationMs != null) watchScreen(engine)
         } catch (e: Exception) {
             // 起到一半没起来: 把已经起来的线程停掉再报错。
             unwatchScreen()
+            underlying.unwatch()
             engine.stopReading()
             engine.stopForwarding()
             throw e
         }
         // 到这里才算在抓。转发的线程这之前要求的停止（比如一上来就到时间）等在锁外面，这之后才轮到。
-        active = Active(sessionId, tunnel, engine, flowWriter, sessions)
+        active = Active(sessionId, tunnel, engine, flowWriter, sessions, underlying)
         phase.set(Phase.RUNNING)
         controller.update(CaptureState.Running(sessionId, startedAt, endsAt, plan.scope))
     }
@@ -278,6 +289,7 @@ class CaptureVpnService : VpnService() {
             phase.set(Phase.STOPPING)
             controller.update(CaptureState.Stopping(reason, current.sessionId))
             unwatchScreen()
+            current.underlying.unwatch()
             current.engine.stopReading()
             // 关网卡，VPN 随之断开。先做这一步，手机的网络马上恢复原样，不用等后面的写库。
             closeQuietly(current.tunnel)
@@ -346,13 +358,17 @@ class CaptureVpnService : VpnService() {
 
     // ---------------------------------------------------------------- VPN 的配置
 
-    private class TunnelSetup(val builder: Builder?, val ipv6: Boolean, val refusal: StartRefusal?)
+    /** [dns]: 建 VPN 之前看到的底下那张网的域名服务器。没开始成（[refusal] 不是 null）时是 null。 */
+    private class TunnelSetup(val builder: Builder?, val ipv6: Boolean, val refusal: StartRefusal?, val dns: DnsUpstream? = null)
 
     private fun tunnelSetup(plan: Plan): TunnelSetup {
         val connectivity = getSystemService(ConnectivityManager::class.java)
-        val link = connectivity?.activeNetwork?.let(connectivity::getLinkProperties)
-            ?: return TunnelSetup(null, false, StartRefusal.NO_NETWORK)
+        // 这时 VPN 还没建，"现在默认用的那张网"就是底下那张网。
+        val network = connectivity?.activeNetwork
+        val link = if (connectivity == null || network == null) null else connectivity.getLinkProperties(network)
+        if (network == null || link == null) return TunnelSetup(null, false, StartRefusal.NO_NETWORK)
         val ipv6 = link.routes.any { it.isDefaultRoute && it.destination.address is Inet6Address }
+        // 现在这张网没有可以用的域名服务器时不开始: 抓了应用也解析不了域名。
         val dnsServers = link.dnsServers.filter { it is Inet4Address || ipv6 }
         if (dnsServers.isEmpty()) return TunnelSetup(null, ipv6, StartRefusal.NO_NETWORK)
 
@@ -367,7 +383,9 @@ class CaptureVpnService : VpnService() {
             builder.addAddress(InetAddress.getByAddress(TUNNEL_V6), TUNNEL_V6_PREFIX)
                 .addRoute(InetAddress.getByAddress(ByteArray(TUNNEL_V6.size)), 0)
         }
-        for (server in dnsServers) builder.addDnsServer(server)
+        // 配给 VPN 的是虚拟的域名服务器地址（见类说明），不是上面那几个真实的。
+        builder.addDnsServer(InetAddress.getByAddress(VIRTUAL_DNS_V4))
+        if (ipv6) builder.addDnsServer(InetAddress.getByAddress(VIRTUAL_DNS_V6))
 
         val scope = plan.scope
         if (scope is CaptureScope.Selected) {
@@ -384,7 +402,7 @@ class CaptureVpnService : VpnService() {
             // 本应用自己也要在 VPN 里（见类说明）。
             if (packageName !in scope.packages) builder.addAllowedApplication(packageName)
         }
-        return TunnelSetup(builder, ipv6, null)
+        return TunnelSetup(builder, ipv6, null, UnderlyingDns.upstreamOf(network, link))
     }
 
     // ---------------------------------------------------------------- 屏幕亮的时候看一眼时间
@@ -470,11 +488,19 @@ class CaptureVpnService : VpnService() {
 
         // VPN 网卡自己的地址: 10.215.173.1/30 和 fd00:215:173::1/126。随便挑的私有地址，不容易和家里、公司的网段撞上。
         // 写成字节，不写成文字: 用不着解析，也不会被当成域名去查。默认路由就是全 0 的地址、前缀长度 0。
-        private val TUNNEL_V4 = byteArrayOf(10, 215.toByte(), 173.toByte(), 1)
-        private const val TUNNEL_V4_PREFIX = 30
-        private val TUNNEL_V6 = byteArrayOf(0xfd.toByte(), 0, 0x02, 0x15, 0x01, 0x73, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
-        private const val TUNNEL_V6_PREFIX = 126
+        internal val TUNNEL_V4 = byteArrayOf(10, 215.toByte(), 173.toByte(), 1)
+        internal const val TUNNEL_V4_PREFIX = 30
+        internal val TUNNEL_V6 = byteArrayOf(0xfd.toByte(), 0, 0x02, 0x15, 0x01, 0x73, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+        internal const val TUNNEL_V6_PREFIX = 126
         private const val MTU = 1500
+
+        // 配给 VPN 的虚拟域名服务器地址: 10.215.173.2 和 fd00:215:173::2，网卡自己那个小网段里的另一个地址。
+        // 取在网卡的网段里有两个好处。一是不用另外加路由: 发往这个网段的包本来就进 VPN 网卡。
+        // 二是不会多占别人的地址: 这个网段已经因为网卡的地址归了 VPN，真实网络上即使有同样的地址，
+        // 抓包期间应用也到不了，再用其中一个当域名服务器不会多挡住任何东西。
+        // 它在真实的网络上不存在，发给它的包只在转发里有意义（见 VirtualDns）。
+        internal val VIRTUAL_DNS_V4 = byteArrayOf(10, 215.toByte(), 173.toByte(), 2)
+        internal val VIRTUAL_DNS_V6 = byteArrayOf(0xfd.toByte(), 0, 0x02, 0x15, 0x01, 0x73, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2)
 
         /** 启动服务、开始一次抓包用的 Intent。 */
         internal fun startIntent(context: Context, request: CaptureRequest): Intent =

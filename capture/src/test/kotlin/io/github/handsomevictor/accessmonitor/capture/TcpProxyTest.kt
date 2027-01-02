@@ -4,12 +4,14 @@ import io.github.handsomevictor.accessmonitor.core.net.FlowProtocol
 import io.github.handsomevictor.accessmonitor.core.net.HostSource
 import io.github.handsomevictor.accessmonitor.core.net.NatTable
 import io.github.handsomevictor.accessmonitor.core.net.Sniffed
+import io.github.handsomevictor.accessmonitor.core.net.VirtualDns
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.IOException
 import java.net.InetAddress
@@ -21,6 +23,7 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -40,8 +43,8 @@ class TcpProxyTest {
     private val protector = FakeProtector()
     private val opened = CopyOnWriteArrayList<LiveFlow>()
     private val recorder = FlowRecorder({ 0 }, { 0 }, DnsCache(), byteArrayOf(10, 0, 0, 2), null, { _, _, _, _ -> })
-    private val sink = FlowSink { protocol, remote, sourcePort, remotePort ->
-        recorder.opened(protocol, remote, sourcePort, remotePort).also { opened += it }
+    private val sink = FlowSink { protocol, remote, sourcePort, remotePort, recorded ->
+        recorder.opened(protocol, remote, sourcePort, remotePort, recorded).also { opened += it }
     }
     private val closeables = ArrayList<AutoCloseable>()
     private val resetWhileConnecting = HashSet<Socket>()
@@ -59,15 +62,18 @@ class TcpProxyTest {
         }
     }
 
-    private fun proxy(sessions: ProxySessions = NatSessions(nat), maxConnections: Int = TcpProxy.MAX_CONNECTIONS): TcpProxy =
-        TcpProxy(sessions, protector, sink, { 0 }, maxConnections, bindAddress = loopback).also {
-            proxy = it
-            it.start()
-        }
+    private fun proxy(
+        sessions: ProxySessions = NatSessions(nat),
+        maxConnections: Int = TcpProxy.MAX_CONNECTIONS,
+        redirect: DnsRedirect? = null,
+    ): TcpProxy = TcpProxy(sessions, protector, sink, { 0 }, maxConnections, bindAddress = loopback, redirect = redirect).also {
+        proxy = it
+        it.start()
+    }
 
     /** 开一个服务器，每条接进来的连接交给 [serve]。 */
-    private fun server(serve: (Socket) -> Unit): ServerSocket {
-        val server = ServerSocket(0, 50, loopback).also { closeables += it }
+    private fun server(address: InetAddress = loopback, serve: (Socket) -> Unit): ServerSocket {
+        val server = ServerSocket(0, 50, address).also { closeables += it }
         thread(isDaemon = true) {
             try {
                 while (true) {
@@ -82,7 +88,7 @@ class TcpProxyTest {
     }
 
     /** 原样送回的服务器: 对方说完了，它也说完。 */
-    private fun echoServer(): ServerSocket = server { socket ->
+    private fun echoServer(address: InetAddress = loopback): ServerSocket = server(address) { socket ->
         val buffer = ByteArray(8192)
         val input = socket.getInputStream()
         val output = socket.getOutputStream()
@@ -275,6 +281,111 @@ class TcpProxyTest {
         assertTrue(opened.all { it.closed })
         // 还没开始跑就停的也不出错。
         TcpProxy(NatSessions(nat), protector, sink, { 0 }, bindAddress = loopback).close()
+    }
+
+    // ---------------------------------------------------------------- 发给虚拟域名服务器的连接
+
+    // 现在底下那张网的域名服务器（测试里随时可以换），和被问了几次。
+    @Volatile
+    private var upstream: DnsUpstream? = null
+    private val upstreamAsked = AtomicInteger()
+
+    /**
+     * 测试里应用那一头是从回环地址连过来的，代理看到的"应用要连的地址"就是回环地址:
+     * 默认把它当成配给 VPN 的虚拟域名服务器地址。两个端口在测试里换成服务器实际听的端口。
+     */
+    private fun redirect(plainPort: Int, tlsPort: Int, virtual: ByteArray = loopback.address) =
+        DnsRedirect(VirtualDns(virtual, null, plainPort, tlsPort)) {
+            upstreamAsked.incrementAndGet()
+            upstream
+        }
+
+    /** 一个肯定不是 [taken] 的端口号。 */
+    private fun portOtherThan(taken: Int): Int = if (taken == 9) 10 else 9
+
+    @Test
+    fun `发给虚拟域名服务器的连接 - 连到现在底下那张网的服务器，端口不变，地址族可以不一样；记录里是真实的服务器`() {
+        val loopback6 = InetAddress.getByAddress(ByteArray(16).also { it[15] = 1 })
+        val available = try {
+            ServerSocket(0, 1, loopback6).close()
+            true
+        } catch (_: IOException) {
+            false
+        }
+        assumeTrue("这台电脑上没有 IPv6 的回环地址", available)
+        // 真实的服务器只在 IPv6 的回环地址上听: 代理要是照应用连的地址（IPv4 的回环地址）往外连，是连不上的。
+        val server = echoServer(loopback6)
+        upstream = DnsUpstream(loopback6, network = 1)
+        // 服务器听的端口当成加密查询的端口: 这个端口也照样转给真实的服务器。
+        val proxy = proxy(redirect = redirect(plainPort = portOtherThan(server.localPort), tlsPort = server.localPort))
+        val client = connect(proxy, server.localPort)
+        client.getOutputStream().write("hello".toByteArray())
+        client.shutdownOutput()
+        assertEquals("hello", String(client.readAll()))
+        await("连接收尾") { proxy.openConnections == 0 }
+
+        assertEquals(1, upstreamAsked.get())
+        assertEquals(1, protector.tcp)
+        assertEquals(0L, proxy.rejected)
+        val row = recorder.collect(final = true).single()
+        assertEquals("::1", row.remoteAddress.toString())
+        assertEquals(server.localPort, row.remotePort)
+        assertEquals(5L, row.bytesUp)
+        assertEquals(5L, row.bytesDown)
+        // 会话是按应用连的那个地址记的，关的也是它: 标成了关闭中（还查得到，过了保留的时间就没了）。
+        assertEquals(server.localPort, nat.lookup(loopback.address, client.localPort, 0))
+        assertEquals(NatTable.NOT_FOUND, nat.lookup(loopback.address, client.localPort, NatTable.DEFAULT_CLOSE_LINGER_MS + 1))
+    }
+
+    @Test
+    fun `虚拟地址上别的端口 - 马上复位并关掉会话，不往外连，不记，也不去问现在的服务器是谁`() {
+        val reached = CountDownLatch(1)
+        val server = server { reached.countDown() }
+        upstream = DnsUpstream(loopback, network = 1)
+        val dnsPort = portOtherThan(server.localPort)
+        val proxy = proxy(redirect = redirect(plainPort = dnsPort, tlsPort = dnsPort))
+        val client = connect(proxy, server.localPort)
+        client.assertEndedWithoutData()
+        await("拒绝计数") { proxy.rejected == 1L }
+        assertEquals(0, proxy.openConnections)
+        assertEquals(0, protector.tcp)
+        assertEquals(0, upstreamAsked.get())
+        assertTrue(opened.isEmpty())
+        assertFalse(reached.await(300, TimeUnit.MILLISECONDS))
+        assertEquals(NatTable.NOT_FOUND, nat.lookup(loopback.address, client.localPort, NatTable.DEFAULT_CLOSE_LINGER_MS + 1))
+    }
+
+    @Test
+    fun `现在没有底下的网 - 发给虚拟域名服务器的连接马上复位并关掉会话，不往外连，不记`() {
+        val reached = CountDownLatch(1)
+        val server = server { reached.countDown() }
+        upstream = null
+        val proxy = proxy(redirect = redirect(plainPort = server.localPort, tlsPort = server.localPort))
+        val client = connect(proxy, server.localPort)
+        client.assertEndedWithoutData()
+        await("拒绝计数") { proxy.rejected == 1L }
+        assertEquals(1, upstreamAsked.get())
+        assertEquals(0, proxy.openConnections)
+        assertEquals(0, protector.tcp)
+        assertTrue(opened.isEmpty())
+        assertFalse(reached.await(300, TimeUnit.MILLISECONDS))
+        assertEquals(NatTable.NOT_FOUND, nat.lookup(loopback.address, client.localPort, NatTable.DEFAULT_CLOSE_LINGER_MS + 1))
+    }
+
+    @Test
+    fun `不是发给虚拟地址的连接 - 和没有虚拟地址时一样，域名查询的端口也照应用连的地址往外连`() {
+        val server = echoServer()
+        // 现在没有底下的网也不影响: 根本不去问。
+        upstream = null
+        val virtual = byteArrayOf(10, 215.toByte(), 173.toByte(), 2)
+        val proxy = proxy(redirect = redirect(plainPort = server.localPort, tlsPort = server.localPort, virtual = virtual))
+        val client = connect(proxy, server.localPort)
+        client.getOutputStream().write("plain".toByteArray())
+        client.shutdownOutput()
+        assertEquals("plain", String(client.readAll()))
+        await("连接收尾") { proxy.openConnections == 0 }
+        assertEquals(0, upstreamAsked.get())
+        assertEquals("127.0.0.1", recorder.collect(final = true).single().remoteAddress.toString())
     }
 
     // ---------------------------------------------------------------- 关闭的顺序

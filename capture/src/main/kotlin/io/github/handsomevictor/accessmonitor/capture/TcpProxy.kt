@@ -4,6 +4,7 @@ import io.github.handsomevictor.accessmonitor.core.net.FlowProtocol
 import io.github.handsomevictor.accessmonitor.core.net.HostSniffer
 import io.github.handsomevictor.accessmonitor.core.net.NatTable
 import io.github.handsomevictor.accessmonitor.core.net.Sniffed
+import io.github.handsomevictor.accessmonitor.core.net.VirtualDns
 import java.io.Closeable
 import java.io.IOException
 import java.net.DatagramSocket
@@ -72,6 +73,14 @@ internal interface SocketProtector {
  * **不认识的连接。** 对端查不到会话的连接不是从 VPN 网卡绕过来的（监听的是所有地址，别的设备也连得到这个端口）:
  * 马上复位，不往外连。
  *
+ * **发给虚拟域名服务器的连接**（[redirect]，为什么有虚拟地址见 [VirtualDns]）: 应用要连的是配给 VPN 的虚拟地址时，
+ * 往外连的是现在底下那张网的域名服务器（端口不变，地址族可以和应用用的不一样）。会话表里和应用那一头，
+ * 远端仍然是虚拟地址；记录里写的是真实的服务器。
+ * - 只有明文查询和加密查询的端口这样转。加密查询的端口不拦: 真实的服务器不支持时往外连不通，应用那一头被复位，
+ *   系统自己退回明文查询。
+ * - 虚拟地址上别的端口、现在没有任何底下的网: 马上复位，不往外连（没有地方可以连），也不记。
+ * - 连接开着的时候底下的网换了，不特别处理: 往外的那一头会断，两头都复位，发起的一方重连时连到新的服务器上。
+ *
  * **上限。** 同时最多 [maxConnections] 条。超过的新连接马上复位: 每条连接占两个文件描述符，不设上限的话
  * 一个应用开很多连接就能把本应用的文件描述符用光，连数据库都打不开。
  */
@@ -87,6 +96,9 @@ internal class TcpProxy(
      * 只有测试会指定（在电脑上只听回环地址，免得和别的程序的端口撞上）。
      */
     bindAddress: InetAddress? = null,
+
+    /** 发给虚拟域名服务器的连接往哪转。null 是没有虚拟地址，所有的连接都照应用要连的地址往外连（只有测试这样用）。 */
+    private val redirect: DnsRedirect? = null,
 ) : Closeable {
 
     /** 连接的一头。 */
@@ -131,7 +143,7 @@ internal class TcpProxy(
     var openConnections: Int = 0
         private set
 
-    /** 因为查不到会话、超过上限而被拒绝的连接数。 */
+    /** 因为查不到会话、超过上限，或者是发给虚拟域名服务器而现在转不出去（端口上没有东西、没有网）而被拒绝的连接数。 */
     @Volatile
     var rejected: Long = 0
         private set
@@ -249,6 +261,22 @@ internal class TcpProxy(
             abort(app)
             return
         }
+        // 往外连哪个地址: 平时就是应用要连的那个（null）；发给虚拟域名服务器的，是现在底下那张网的服务器。
+        // 记录里写的也是这个地址（见 FlowSink.opened）；问归属、关会话用的始终是应用要连的那个。
+        // 服务器的地址用系统给的那个对象，不从字节重建: IPv6 的本地链路地址带着"从哪个网卡走"。
+        var target: InetAddress? = null
+        val verdict = redirect?.virtual?.tcp(remote, remotePort) ?: VirtualDns.Verdict.NOT_VIRTUAL
+        if (verdict != VirtualDns.Verdict.NOT_VIRTUAL) {
+            val real = if (verdict == VirtualDns.Verdict.FORWARD) redirect?.upstream?.current() else null
+            if (real == null) {
+                // 虚拟地址上这个端口没有东西，或者现在没有底下的网: 没有地方可以连。
+                rejected++
+                sessions.close(remote, sourcePort, remotePort, now)
+                abort(app)
+                return
+            }
+            target = real.address
+        }
         val upstream = try {
             SocketChannel.open()
         } catch (_: IOException) {
@@ -258,7 +286,8 @@ internal class TcpProxy(
             abort(app)
             return
         }
-        val connection = Connection(Side(app), Side(upstream), remote, sourcePort, remotePort, flows.opened(FlowProtocol.TCP, remote, sourcePort, remotePort))
+        val flow = flows.opened(FlowProtocol.TCP, remote, sourcePort, remotePort, target?.address ?: remote)
+        val connection = Connection(Side(app), Side(upstream), remote, sourcePort, remotePort, flow)
         connections.add(connection)
         openConnections = connections.size
         try {
@@ -273,7 +302,7 @@ internal class TcpProxy(
                 close(connection, abort = true)
                 return
             }
-            val done = upstream.connect(InetSocketAddress(InetAddress.getByAddress(remote), remotePort))
+            val done = upstream.connect(InetSocketAddress(target ?: InetAddress.getByAddress(remote), remotePort))
             connection.upstream.key = upstream.register(selector, if (done) 0 else SelectionKey.OP_CONNECT, connection)
             if (done) connected(connection)
         } catch (_: IOException) {

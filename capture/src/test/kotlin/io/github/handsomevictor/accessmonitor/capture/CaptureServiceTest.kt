@@ -297,6 +297,37 @@ class CaptureServiceTest {
         assertTrue(shadowOf(service.get()).isForegroundStopped)
         assertTrue(shadowOf(service.get()).isStoppedBySelf)
         assertFalse(controller.state.value.busy)
+        // 没开始成: 没有留下跟着网络变化的回调。
+        assertTrue(shadowOf(connectivity).networkCallbacks.isEmpty())
+    }
+
+    // ---------------------------------------------------------------- 配给 VPN 的地址
+
+    @Test
+    fun `虚拟域名服务器的地址 - 在网卡自己的网段里，不是网卡的地址，也不是网段的第一个和最后一个地址`() {
+        /** [address] 里前 [prefix] 位以后的部分（主机号）。 */
+        fun hostPart(address: ByteArray, prefix: Int): java.math.BigInteger {
+            val bits = address.size * 8 - prefix
+            return java.math.BigInteger(1, address).and(java.math.BigInteger.ONE.shiftLeft(bits).subtract(java.math.BigInteger.ONE))
+        }
+        fun networkPart(address: ByteArray, prefix: Int): java.math.BigInteger =
+            java.math.BigInteger(1, address).shiftRight(address.size * 8 - prefix)
+
+        val pairs = listOf(
+            Triple(CaptureVpnService.TUNNEL_V4, CaptureVpnService.VIRTUAL_DNS_V4, CaptureVpnService.TUNNEL_V4_PREFIX),
+            Triple(CaptureVpnService.TUNNEL_V6, CaptureVpnService.VIRTUAL_DNS_V6, CaptureVpnService.TUNNEL_V6_PREFIX),
+        )
+        for ((tunnel, virtual, prefix) in pairs) {
+            assertEquals(tunnel.size, virtual.size)
+            // 同一个网段: 发给它的包不用另外加路由就进 VPN 网卡，也不多占网段以外的地址。
+            assertEquals(networkPart(tunnel, prefix), networkPart(virtual, prefix))
+            assertFalse(tunnel.contentEquals(virtual))
+            val host = hostPart(virtual, prefix)
+            val last = java.math.BigInteger.ONE.shiftLeft(tunnel.size * 8 - prefix).subtract(java.math.BigInteger.ONE)
+            assertTrue(host.signum() > 0)
+            assertTrue(host < last)
+        }
+        assertEquals("10.215.173.2", InetAddress.getByAddress(CaptureVpnService.VIRTUAL_DNS_V4).hostAddress)
     }
 
     @Test

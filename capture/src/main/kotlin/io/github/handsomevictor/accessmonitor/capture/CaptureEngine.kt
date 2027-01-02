@@ -14,11 +14,17 @@ import java.io.FileDescriptor
  *
  * 数据怎么流: 包 → [PacketRouter] → 会话表（[NatTable]）→ 代理或 UDP 转发 → 每条流一个 [LiveFlow] 记字节数
  * → [FlowRecorder] 隔一小段汇总成行 → 调用方写进数据库。
+ *
+ * 发给虚拟域名服务器的流量（[DnsRedirect]）在代理和 UDP 转发往外接的那一步换成底下那张网真实的服务器；
+ * 包的改写和会话表不知道这件事，在它们眼里远端就是虚拟地址。
  */
 internal class CaptureEngine(
     tun: FileDescriptor,
     tunV4: ByteArray,
     tunV6: ByteArray?,
+
+    /** 配给 VPN 的虚拟域名服务器地址，和发给它的流量往外接时换成谁。 */
+    redirect: DnsRedirect,
     protector: SocketProtector,
     ownerLookup: OwnerLookup,
     packagesOf: (Int) -> List<String>,
@@ -42,7 +48,7 @@ internal class CaptureEngine(
     private var loop: TunLoop? = null
 
     val recorder = FlowRecorder(wallClock, clock, dns, tunV4, tunV6, owners, onDirty = { loop?.nudge() })
-    private val proxy = TcpProxy(NatSessions(nat), protector, recorder, clock)
+    private val proxy = TcpProxy(NatSessions(nat), protector, recorder, clock, redirect = redirect)
     private val udp: UdpRelay
     private val tunLoop: TunLoop
 
@@ -64,7 +70,7 @@ internal class CaptureEngine(
                     }
                 },
             )
-            udp = UdpRelay(protector, recorder, dns, tunLoop, clock)
+            udp = UdpRelay(protector, recorder, dns, tunLoop, clock, redirect = redirect)
         } catch (e: Exception) {
             // 后面的没建起来: 把已经开了端口的代理关掉再报错。
             proxy.close()
