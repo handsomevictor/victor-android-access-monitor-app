@@ -11,7 +11,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import io.github.handsomevictor.accessmonitor.capture.StopReason
+import io.github.handsomevictor.accessmonitor.core.capture.SessionSort
 import io.github.handsomevictor.accessmonitor.captureDialog
+import io.github.handsomevictor.accessmonitor.captureMenu
 import io.github.handsomevictor.accessmonitor.captureScreen
 import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.theme.AccessMonitorTheme
@@ -155,6 +157,53 @@ class CaptureScreenshotTest {
         top = isHeading() and says("Which apps", exact = true),
     )
 
+    // ---------------------------------------------------------------- 全部应用，除了选中的
+
+    /** 第三种范围，挑了两个不抓的: 下面写着不抓几个、是谁，和一句不抓的应用会怎样。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun except_light_zh() = page(
+        "capture_except_light_zh",
+        dark = false,
+        state = CaptureSamples.excepting(2),
+        top = isHeading() and says("抓哪些应用", exact = true),
+    )
+
+    @Test
+    fun except_dark_en() = page(
+        "capture_except_dark_en",
+        dark = true,
+        state = CaptureSamples.excepting(2),
+        top = isHeading() and says("Which apps", exact = true),
+    )
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun except_light_en_font200() = page(
+        "capture_except_light_en_font200",
+        dark = false,
+        state = CaptureSamples.excepting(2),
+        top = tagged(TestTags.CAPTURE_SCOPE_EXCEPT),
+    )
+
+    /** 第三种范围，一个都没选: 页面底部的开始按钮是灰的，上面写着还没有选不抓的应用。 */
+    @Test
+    fun nothing_excluded_light_en() = page(
+        "capture_nothing_excluded_light_en",
+        dark = false,
+        state = CaptureSamples.excepting(0),
+        top = isHeading() and says("Which apps", exact = true),
+    )
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun nothing_excluded_dark_zh_font200() = page(
+        "capture_nothing_excluded_dark_zh_font200",
+        dark = true,
+        state = CaptureSamples.excepting(0),
+        top = isHeading() and says("抓哪些应用", exact = true),
+    )
+
     // ---------------------------------------------------------------- 开始以后会怎样
 
     private val unlimited = CaptureSamples.ready().copy(setup = CaptureSetup(durationMinutes = 0))
@@ -285,6 +334,24 @@ class CaptureScreenshotTest {
         state = CaptureSamples.running(selected = CaptureSamples.FIVE_SELECTED),
     )
 
+    /** 抓的是全部应用，除了四个: 范围下面多一项，写出不抓的前三个（其中一个已经卸载，写的是包名），后面是"还有 1 个"。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun running_except_light_zh() = page(
+        "capture_running_except_light_zh",
+        dark = false,
+        state = CaptureSamples.running(excluded = CaptureSamples.FOUR_EXCLUDED),
+    )
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun running_except_dark_en_font200() = page(
+        "capture_running_except_dark_en_font200",
+        dark = true,
+        state = CaptureSamples.running(excluded = CaptureSamples.FOUR_EXCLUDED),
+        top = says("When it stops", exact = true),
+    )
+
     /** 刚开始，一条都还没记到；通知发不出来。 */
     @Test
     fun running_empty_light_en() = page(
@@ -362,6 +429,15 @@ class CaptureScreenshotTest {
     @Test
     fun picker_hidden_light_en() = picker("picker_hidden_light_en", dark = false, top = tagged(TestTags.PICKER_APP) and says("Suite Calendar", exact = true))
 
+    /** 挑不抓的应用: 标题、搜索框下面的一句话、"不抓几个"都是这一种的说法。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun picker_except_light_zh() = picker("picker_except_light_zh", dark = false, state = CaptureSamples.pickerExcept())
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun picker_except_dark_en_font200() = picker("picker_except_dark_en_font200", dark = true, state = CaptureSamples.pickerExcept())
+
     @Test
     fun picker_no_match_light_en() =
         picker("picker_no_match_light_en", dark = false, state = CaptureSamples.picker().copy(apps = emptyList(), hidden = emptyList()), query = "zzz")
@@ -407,6 +483,85 @@ class CaptureScreenshotTest {
     @Test
     @Config(qualifiers = "+zh-rCN")
     fun live_dark_zh() = session("session_live_dark_zh", dark = true, state = CaptureSamples.session(CaptureSamples.LIVE, live = true))
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun live_dark_en_font200() =
+        session("session_live_dark_en_font200", dark = true, state = CaptureSamples.session(CaptureSamples.LIVE, live = true))
+
+    /** 正在抓，抓包开始以后还没有往库里写过。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun live_unwritten_light_zh_font200() = session("session_live_unwritten_light_zh_font200", dark = false, state = CaptureSamples.liveUnwritten())
+
+    // ---------------------------------------------------------------- 全部应用里去掉了几个的那一次
+
+    @Test
+    fun except_light_en() = session("session_except_light_en", dark = false, state = CaptureSamples.session(excluded = CaptureSamples.FOUR_EXCLUDED))
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun except_dark_zh_font200() =
+        session("session_except_dark_zh_font200", dark = true, state = CaptureSamples.session(excluded = CaptureSamples.FOUR_EXCLUDED))
+
+    // ---------------------------------------------------------------- 排序
+
+    private val sortRow get() = tagged(TestTags.SESSION_SORT)
+
+    /** 按名称排: 按钮上写着现在的排法，下面的应用是照名称排的。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun sort_name_light_zh() =
+        session("session_sort_name_light_zh", dark = false, state = CaptureSamples.session(sort = SessionSort.NAME), top = sortRow)
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun sort_connections_dark_en_font200() =
+        session("session_sort_connections_dark_en_font200", dark = true, state = CaptureSamples.session(sort = SessionSort.CONNECTIONS), top = sortRow)
+
+    private fun sortMenu(name: String, dark: Boolean, sort: SessionSort) {
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = dark, dynamicColor = false) {
+                SessionScreen(state = CaptureSamples.session(sort = sort), actions = SessionActions(), initial = SessionExpansion(sorting = true))
+            }
+        }
+        // 菜单跟着按钮: 字大的时候按钮在第一屏的下面，还没有排出来，先滚到它。
+        scrollToTop(TestTags.SESSION_LIST, tagged(TestTags.SESSION_SORT))
+        composeRule.captureMenu(name)
+    }
+
+    /** 点开排序的菜单: 三个选项，现在用的那个前面有一个勾。 */
+    @Test
+    fun sort_menu_light_en() = sortMenu("session_sort_menu_light_en", dark = false, sort = SessionSort.TRAFFIC)
+
+    @Test
+    @Config(qualifiers = "+zh-rCN", fontScale = 2.0f)
+    fun sort_menu_dark_zh_font200() = sortMenu("session_sort_menu_dark_zh_font200", dark = true, sort = SessionSort.CONNECTIONS)
+
+    // ---------------------------------------------------------------- 浏览器
+
+    private val chatOpen = SessionExpansion(apps = setOf(CaptureSamples.CHAT))
+
+    /** 聊天是浏览器: 展开以后，去详情页的入口下面多一句话。 */
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun browser_light_zh() = session(
+        "session_browser_light_zh",
+        dark = false,
+        state = CaptureSamples.session(browsers = setOf(CaptureSamples.CHAT)),
+        initial = chatOpen,
+        top = app("Example Chat"),
+    )
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun browser_dark_en_font200() = session(
+        "session_browser_dark_en_font200",
+        dark = true,
+        state = CaptureSamples.session(browsers = setOf(CaptureSamples.CHAT)),
+        initial = chatOpen,
+        top = app("Example Chat"),
+    )
 
     /** 不限时、开得比保留期还久的一次: 概况里在合计的上面多一句说明。一张是还在进行的，一张是后来停了的。 */
     @Test

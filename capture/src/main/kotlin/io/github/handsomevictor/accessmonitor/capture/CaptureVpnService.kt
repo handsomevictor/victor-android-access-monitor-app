@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
@@ -47,9 +46,12 @@ import java.util.concurrent.atomic.AtomicReference
  * 过了马上进前台、挂上通知，然后在后台线程上: 在库里开一次会话 → 建 VPN → 起转发（[CaptureEngine]）。
  *
  * **VPN 怎么配。**
- * - 默认路由全部进 VPN。本应用自己留在 VPN 里: 只抓选中的应用时也把自己的包名加进允许名单。
+ * - 默认路由全部进 VPN。本应用自己留在 VPN 里: 只抓选中的应用时也把自己的包名加进允许名单，
+ *   "全部应用、除了指定的"时不把自己放进排除名单。
  *   通往 VPN 网卡的路由是按 UID 范围写的，代理的套接字属于本应用；本应用不在范围里的话，
  *   代理回给应用的包回不到 VPN 网卡。代价是本应用自己往外的每个套接字都要先 `protect()`。
+ * - 抓哪些应用由 [TunnelApps] 写进配置。被排除的应用不在 VPN 里: 它们的流量照原样走底下那张网，
+ *   不进 VPN 网卡，转发和记录都碰不到。
  * - DNS 服务器配的是一个虚拟的地址（VPN 网卡自己的网段里的另一个地址），不是底下那张网自己的服务器。
  *   VPN 的 DNS 服务器建好以后改不了，配真实的地址的话，底下的网一换（Wi-Fi 换成移动网络），查询还是发往原来那个
  *   服务器，从新的网到不了。发给虚拟地址的查询由转发在往外接的那一刻换成现在底下那张网的服务器（[VirtualDns]、
@@ -248,7 +250,13 @@ class CaptureVpnService : VpnService() {
                 }
             },
         )
-        val flowWriter = FlowWriter(engine.recorder, sessions, sessionId, scope) { reason -> requestStop(reason) }
+        val flowWriter = FlowWriter(
+            recorder = engine.recorder,
+            sessions = sessions,
+            sessionId = sessionId,
+            scope = scope,
+            onWritten = { at -> controller.written(sessionId, at) },
+        ) { reason -> requestStop(reason) }
         writer = flowWriter
         try {
             engine.start()
@@ -277,6 +285,17 @@ class CaptureVpnService : VpnService() {
         if (phase.get() == Phase.IDLE) return false
         stopRequested.compareAndSet(null, reason)
         scope.launch { stopNow() }
+        return true
+    }
+
+    /**
+     * 把攒着的记录马上写进库，写完才返回。没有新东西可写时也正常返回。没有在抓时返回 false。
+     *
+     * 和平时的写库走同一条路（[FlowWriter]），只是不等那几秒。调用的线程只是等，不做写库的事。
+     */
+    internal suspend fun writeNow(): Boolean {
+        val current = active ?: return false
+        current.writer.writeNow()
         return true
     }
 
@@ -387,21 +406,21 @@ class CaptureVpnService : VpnService() {
         builder.addDnsServer(InetAddress.getByAddress(VIRTUAL_DNS_V4))
         if (ipv6) builder.addDnsServer(InetAddress.getByAddress(VIRTUAL_DNS_V6))
 
-        val scope = plan.scope
-        if (scope is CaptureScope.Selected) {
-            var allowed = 0
-            for (name in scope.packages) {
-                try {
-                    builder.addAllowedApplication(name)
-                    allowed++
-                } catch (_: PackageManager.NameNotFoundException) {
-                    // 选的时候还在、现在已经卸载了: 跳过。
+        // 哪些应用进 VPN、哪些不进（见 TunnelApps）。
+        val refusal = TunnelApps.apply(
+            plan.scope,
+            packageName,
+            object : TunnelApps.Sink {
+                override fun allow(packageName: String) {
+                    builder.addAllowedApplication(packageName)
                 }
-            }
-            if (allowed == 0) return TunnelSetup(null, ipv6, StartRefusal.NO_APP_TO_CAPTURE)
-            // 本应用自己也要在 VPN 里（见类说明）。
-            if (packageName !in scope.packages) builder.addAllowedApplication(packageName)
-        }
+
+                override fun disallow(packageName: String) {
+                    builder.addDisallowedApplication(packageName)
+                }
+            },
+        )
+        if (refusal != null) return TunnelSetup(null, ipv6, refusal)
         return TunnelSetup(builder, ipv6, null, UnderlyingDns.upstreamOf(network, link))
     }
 

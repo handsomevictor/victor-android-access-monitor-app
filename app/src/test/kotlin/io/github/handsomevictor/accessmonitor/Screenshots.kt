@@ -2,6 +2,7 @@ package io.github.handsomevictor.accessmonitor
 
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -39,4 +40,14 @@ fun ComposeTestRule.captureScreen(name: String) {
 fun ComposeTestRule.captureDialog(name: String) {
     waitForIdle()
     onNode(isDialog()).captureRoboImage("src/test/screenshots/$name.png")
+}
+
+/**
+ * 拍弹出来的菜单。
+ *
+ * 菜单也是另一个窗口，和选择框一样单独拍: 图里只有菜单本身，没有它后面的页面。
+ */
+fun ComposeTestRule.captureMenu(name: String) {
+    waitForIdle()
+    onNode(isPopup()).captureRoboImage("src/test/screenshots/$name.png")
 }

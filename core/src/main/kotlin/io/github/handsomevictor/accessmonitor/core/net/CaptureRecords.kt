@@ -5,7 +5,7 @@ package io.github.handsomevictor.accessmonitor.core.net
  * 只有"谁连了哪里、多少字节、什么时候"，没有任何负载内容。
  */
 
-/** 一次抓包抓哪些 App。 */
+/** 一次抓包抓哪些 App: 全部、只抓选中的，或者全部里去掉几个。 */
 sealed interface CaptureScope {
 
     /** 全部 App。 */
@@ -19,27 +19,45 @@ sealed interface CaptureScope {
         }
     }
 
+    /** 全部 App，只有这些（包名）不抓。至少一个: 一个都不排除就是 [All]。 */
+    data class AllExcept(val packages: Set<String>) : CaptureScope {
+        init {
+            require(packages.isNotEmpty()) { "至少排除一个 App" }
+            require(packages.all { storable(it) }) { "包名里不能有逗号、星号、空白，也不能是空的" }
+        }
+    }
+
     companion object {
         /** [All] 存成的文字。包名里不会有星号，所以不会和包名的清单混淆。 */
         const val ALL_TEXT: String = "*"
 
+        /**
+         * [AllExcept] 存成的文字的开头。
+         *
+         * 用星号打头: 选中的清单里任何一项都不能有星号，所以以它开头的文字不可能是一份选中的清单，
+         * 原来存下来的两种写法读出来不受影响。
+         */
+        const val EXCEPT_PREFIX: String = "*-"
+
         private const val SEPARATOR = ','
 
         /**
-         * 存成一段文字: 全部 App 是 [ALL_TEXT]，选中的是排好序、用逗号连起来的包名。
-         * 同一个范围只有一种写法。
+         * 存成一段文字: 全部 App 是 [ALL_TEXT]，选中的是排好序、用逗号连起来的包名，
+         * "除了这些"是 [EXCEPT_PREFIX] 后面接排好序、用逗号连起来的包名。同一个范围只有一种写法。
          */
         fun encode(scope: CaptureScope): String = when (scope) {
             All -> ALL_TEXT
             is Selected -> scope.packages.sorted().joinToString(SEPARATOR.toString())
+            is AllExcept -> EXCEPT_PREFIX + scope.packages.sorted().joinToString(SEPARATOR.toString())
         }
 
         /** 把 [encode] 写出来的文字读回来。读不懂的（空的、有空的一项、有不能出现的字符）返回 null，不抛异常。 */
         fun decode(text: String): CaptureScope? {
             if (text == ALL_TEXT) return All
-            val names = text.split(SEPARATOR)
+            val except = text.startsWith(EXCEPT_PREFIX)
+            val names = (if (except) text.substring(EXCEPT_PREFIX.length) else text).split(SEPARATOR)
             if (!names.all { storable(it) }) return null
-            return Selected(names.toSet())
+            return if (except) AllExcept(names.toSet()) else Selected(names.toSet())
         }
 
         private fun storable(name: String): Boolean =

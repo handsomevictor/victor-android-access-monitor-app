@@ -909,6 +909,14 @@
         <item quantity="other">%2$s，还有 %1$d\u00A0个</item>
     </plurals>
     <string name="capture_nothing_selected">还没有选应用，所以不能开始。先选至少一个，或者改成“全部应用”。</string>
+    <!-- 第三种范围: 全部应用，除了选中的。下面几条只在选了它的时候出现。 -->
+    <string name="capture_scope_option_except">全部应用，除了我选的</string>
+    <string name="capture_pick_row_except">选择不抓的应用</string>
+    <plurals name="capture_except_count">
+        <item quantity="other">不抓 %1$d\u00A0个应用</item>
+    </plurals>
+    <string name="capture_except_note">不抓的应用照常联网。它们的流量不经过访问监控，所以不会被记录。</string>
+    <string name="capture_nothing_excluded">还没有选不抓的应用，所以不能开始。先选至少一个，或者改成“全部应用”。</string>
     <string name="capture_after_title">开始以后</string>
     <!-- %1$s 是通知的标题，直接取通知用的那一条文字。 -->
     <string name="capture_after_icon_notified">屏幕顶上会出现一个 VPN 的小图标（通常是一把钥匙），通知里有一条“%1$s”。这是手机在提示有 VPN 开着，是正常的。</string>
@@ -955,6 +963,10 @@
     <string name="capture_stops_timed">%1$s 自动停止</string>
     <string name="capture_stops_unlimited">不限时。在你手动停止之前会一直运行、一直耗电。</string>
     <string name="capture_label_scope">正在抓哪些应用</string>
+    <string name="capture_label_excluded">不抓的应用</string>
+    <!-- 正在抓的那一次，页面上的数是什么时候的。%1$s 是几点几分几秒。 -->
+    <string name="capture_updated">上次更新 %1$s</string>
+    <string name="capture_updated_never">还没有更新</string>
     <string name="capture_label_recorded">目前记到</string>
     <string name="capture_recorded_none">还没有记到连接</string>
     <string name="capture_view_live">查看目前记到的连接</string>
@@ -984,6 +996,8 @@
 
     <!-- 挑应用的页面 -->
     <string name="picker_title">选择要抓的应用</string>
+    <string name="picker_title_except">选择不抓的应用</string>
+    <string name="picker_except_note">在这里勾选的应用不抓，其余的都抓。</string>
     <string name="picker_clear">全部取消</string>
     <string name="picker_hidden_title">桌面上没有图标的应用</string>
     <string name="picker_hidden_note">多半是系统自带的部件。不认识的可以不选。</string>
@@ -1004,6 +1018,9 @@
     <string name="capture_row_scope_all">范围：全部应用</string>
     <!-- %1$s 是选中的应用的名称: "Example Chat、Example Mail，还有 1 个"。 -->
     <string name="capture_row_scope_named">范围：%1$s</string>
+    <string name="capture_scope_all_except">全部应用，除了不抓的</string>
+    <!-- %1$s 是没有抓的应用的名称: "Example Chat、Example Mail，还有 1 个"。 -->
+    <string name="capture_row_scope_except">范围：全部应用；没有抓：%1$s</string>
     <plurals name="capture_count_apps">
         <item quantity="other">%1$d\u00A0个应用</item>
     </plurals>
@@ -1035,6 +1052,7 @@
     <string name="session_label_started">开始时间</string>
     <string name="session_label_duration">持续时间</string>
     <string name="session_label_scope">抓了哪些应用</string>
+    <string name="session_label_excluded">这次没有抓的应用</string>
     <string name="session_label_traffic">流量</string>
     <string name="session_label_found">记到了什么</string>
     <string name="session_duration_unknown">不知道。这次抓包中途被打断了，没来得及记下结束时间，记录可能不完整。</string>
@@ -1042,10 +1060,17 @@
     <string name="session_retention_note">这次抓包开了超过 %1$s。更早的连接记录会按保留期删除，下面的合计不包含已删除的记录。</string>
     <string name="session_traffic_value">共 %1$s（发出 %2$s，收到 %3$s）</string>
     <string name="session_empty">这次抓包没有记到任何连接。可能是这段时间被抓的应用没有联网，也可能是它们的连接抓包看不到（见下面）。</string>
+    <!-- 正在抓、还一条都没有记到时用这一句，不用上面那句: 那句说的是已经结束的一次。 -->
+    <string name="session_empty_live">还没有记到连接。有应用联网以后，通常几秒内会出现在这里。</string>
     <string name="session_apps_title">按应用看</string>
-    <string name="session_apps_note">下面是抓包期间每个应用连过的服务器，流量多的在前。域名是服务器的名字（比如 example.com），常常能看出它是哪家公司的。没有名字的服务器只显示地址，是一串数字（比如 192.0.2.10）。一个应用连到好几个服务器是常事：除了它自己的，还有放图片和视频的、做统计的、投广告的。</string>
+    <string name="session_apps_note">下面是抓包期间每个应用连过的服务器。域名是服务器的名字（比如 example.com），常常能看出它是哪家公司的。没有名字的服务器只显示地址，是一串数字（比如 192.0.2.10）。一个应用连到好几个服务器是常事：除了它自己的，还有放图片和视频的、做统计的、投广告的。</string>
     <string name="session_unnamed_app">查不到这个应用的名称，可能已经卸载</string>
     <string name="session_open_app">查看这个应用的详情</string>
+    <string name="session_browser_note">有些应用用浏览器显示网页，它们的连接会记在这里。</string>
+    <!-- 结果页里的应用照什么排。%1$s 是现在的排法（下面三个之一；按名称用 sort_name）。 -->
+    <string name="session_sort">排序：%1$s</string>
+    <string name="session_sort_traffic">流量</string>
+    <string name="session_sort_connections">连接数</string>
     <string name="session_unknown_note">手机没有告诉访问监控这些连接是哪个应用发起的。系统自己的连接常常是这样。</string>
     <string name="session_unknown_brief">手机没说是哪个应用发起的，系统自己的连接常常这样</string>
     <string name="session_shared_title">分不清是其中哪一个应用</string>

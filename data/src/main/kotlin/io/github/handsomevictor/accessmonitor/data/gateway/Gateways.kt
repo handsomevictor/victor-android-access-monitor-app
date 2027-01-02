@@ -1,5 +1,6 @@
 package io.github.handsomevictor.accessmonitor.data.gateway
 
+import io.github.handsomevictor.accessmonitor.core.capture.WebLinkHandlers
 import io.github.handsomevictor.accessmonitor.core.model.AppComponents
 import io.github.handsomevictor.accessmonitor.core.model.AppRecord
 import io.github.handsomevictor.accessmonitor.core.model.AppState
@@ -25,6 +26,13 @@ fun interface ComponentGateway {
 
     /** [packageName] 声明的组件。App 已经不在了、或者系统不让读时返回读不到和原因。 */
     fun components(packageName: String): Reading<AppComponents>
+}
+
+/** 谁能打开任意网页链接。只在打开一次抓包的结果时读，用来认出哪些应用是浏览器（规则见 `WebBrowsers`）。 */
+fun interface WebLinkGateway {
+
+    /** 能打开任意 `http` 链接的、能打开任意 `https` 链接的应用，各一份。只声明了自己那几个网站的应用不在里面。 */
+    fun handlers(): Reading<WebLinkHandlers>
 }
 
 /** S1: 已装的 App、版本、签名、权限的申请和授予。 */

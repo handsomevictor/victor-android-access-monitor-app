@@ -63,6 +63,9 @@ data class SessionLine(
     /** 不知道域名、只有地址的连接连过几个不同的地址。 */
     val bareAddresses: Int,
     val traffic: Traffic,
+
+    /** 抓了全部应用，只有这些没有抓（包名，至少一个）。不是这种范围时是 null。和 [selected] 不会同时有。 */
+    val excluded: Set<String>? = null,
 ) {
     /** 一条连接都没有记到。 */
     val empty: Boolean get() = apps == 0 && !unknownOwner
@@ -119,6 +122,18 @@ data class AppGroup(
 ) {
     /** 认不出是哪个应用的那一组。 */
     val unknown: Boolean get() = packageName == null && sharedUid == null
+}
+
+/** 结果页里按应用分的那些组怎么排。 */
+enum class SessionSort {
+    /** 流量（上行加下行）多的在前。 */
+    TRAFFIC,
+
+    /** 按应用显示的名称。 */
+    NAME,
+
+    /** 连接数多的在前。 */
+    CONNECTIONS,
 }
 
 /** 一次会话的结果。 */
@@ -199,6 +214,7 @@ object CaptureViews {
         hosts = flows.mapNotNullTo(HashSet()) { it.host }.size,
         bareAddresses = flows.filter { it.host == null }.mapTo(HashSet()) { it.remoteAddress }.size,
         traffic = total(flows),
+        excluded = (session.scope as? CaptureScope.AllExcept)?.packages,
     )
 
     /**
@@ -236,6 +252,41 @@ object CaptureViews {
         }
         return SessionResult(sessionLine(session, own), groups.sortedWith(GROUP_ORDER))
     }
+
+    /**
+     * 把结果里的组按 [sort] 重新排。只换顺序，不增不减；结果和输入的顺序无关。
+     *
+     * - 哪一种排法都分三段: 知道是哪个应用的在前，几个应用共用一个 UID 的在后，认不出是哪个应用的那一组在最后。
+     *   后两段不是某一个应用，排进应用中间会看不出它们是另一回事。
+     * - [SessionSort.TRAFFIC]: 流量多的在前。和 [result] 给出的顺序是同一个。
+     * - [SessionSort.CONNECTIONS]: 连接数多的在前。
+     * - [SessionSort.NAME]: 按显示的名称（[names] 里查得到、不是空白的；没有的用包名），用 [order] 比。
+     *   共用一个 UID 的那些组没有一个名称可比，照流量排。
+     * - 比不出先后的再按包名、按 UID，所以同样的输入总是同样的顺序。
+     *
+     * @param names 包名对应的显示名称。
+     * @param order 名称怎么比。默认不分大小写；界面给的是当前语言的排序规则。
+     */
+    fun sortGroups(
+        groups: Collection<AppGroup>,
+        sort: SessionSort,
+        names: Map<String, String> = emptyMap(),
+        order: Comparator<String> = String.CASE_INSENSITIVE_ORDER,
+    ): List<AppGroup> {
+        val primary: Comparator<AppGroup> = when (sort) {
+            SessionSort.TRAFFIC -> BY_TRAFFIC
+            SessionSort.CONNECTIONS -> compareByDescending { it.traffic.connections }
+            SessionSort.NAME -> Comparator { a, b ->
+                val left = a.packageName
+                val right = b.packageName
+                // 同一段里要么都有包名，要么都没有（见 SECTION）。
+                if (left == null || right == null) BY_TRAFFIC.compare(a, b) else order.compare(shownName(left, names), shownName(right, names))
+            }
+        }
+        return groups.sortedWith(SECTION.then(primary).then(TIE_BREAK))
+    }
+
+    private fun shownName(packageName: String, names: Map<String, String>): String = names[packageName]?.ifBlank { null } ?: packageName
 
     /**
      * 这次会话是不是开得比保留期还久: 从开始到结束（还没结束就到 [now]）的时长超过了 [period]。
@@ -306,14 +357,16 @@ object CaptureViews {
 
     private val SESSION_ORDER: Comparator<CaptureSession> = compareByDescending<CaptureSession> { it.startedAt }.thenByDescending { it.id }
 
-    /**
-     * 先是知道是哪个应用的，再是几个应用共用一个 UID 的，认不出是哪个应用的那一组在最后。
-     * 每一段里流量多的在前，一样多时按包名（共用的按 UID）。
-     */
-    private val GROUP_ORDER: Comparator<AppGroup> = compareBy<AppGroup> { if (it.packageName != null) 0 else if (it.sharedUid != null) 1 else 2 }
-        .thenByDescending { it.traffic.bytes }
-        .thenBy { it.packageName.orEmpty() }
-        .thenBy { it.sharedUid ?: 0 }
+    /** 先是知道是哪个应用的，再是几个应用共用一个 UID 的，认不出是哪个应用的那一组在最后。 */
+    private val SECTION: Comparator<AppGroup> = compareBy { if (it.packageName != null) 0 else if (it.sharedUid != null) 1 else 2 }
+
+    private val BY_TRAFFIC: Comparator<AppGroup> = compareByDescending { it.traffic.bytes }
+
+    /** 比不出先后时: 按包名，共用的按 UID。 */
+    private val TIE_BREAK: Comparator<AppGroup> = compareBy<AppGroup> { it.packageName.orEmpty() }.thenBy { it.sharedUid ?: 0 }
+
+    /** 每一段里流量多的在前，一样多时按包名（共用的按 UID）。 */
+    private val GROUP_ORDER: Comparator<AppGroup> = SECTION.then(BY_TRAFFIC).then(TIE_BREAK)
 
     private val LINE_ORDER: Comparator<ConnectionLine> = compareByDescending<ConnectionLine> { it.traffic.bytes }.thenBy { it.name }
 

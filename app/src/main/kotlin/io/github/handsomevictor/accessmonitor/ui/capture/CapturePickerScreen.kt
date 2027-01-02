@@ -67,6 +67,8 @@ class PickerActions(
  *
  * - 桌面上有图标的排在前面；没有图标的（多半是系统自带的部件）单独一组放在后面。
  * - 选了什么点一下就生效，返回就行。
+ * - 范围是"全部应用，除了我选的"时挑的是不抓的应用（[PickerUiState.excluding]）: 标题和"选了几个"那一行换成相应的说法，
+ *   搜索框下面多一句"勾选的不抓，其余的都抓"。勾的意思和平常相反，不写明的话容易选反。
  *
  * @param query 搜索框里现在的字。
  */
@@ -75,7 +77,7 @@ fun CapturePickerScreen(state: PickerUiState, query: String, actions: PickerActi
     val resources = LocalResources.current
     val text = remember(resources) { CaptureText(resources) }
     PageScaffold(
-        title = stringResource(R.string.picker_title),
+        title = stringResource(if (state.excluding) R.string.picker_title_except else R.string.picker_title),
         onBack = actions.onBack,
         actions = {
             TextButton(onClick = actions.onBack, modifier = Modifier.heightIn(min = Spacing.touch).testTag(TestTags.PICKER_DONE)) {
@@ -88,7 +90,14 @@ fun CapturePickerScreen(state: PickerUiState, query: String, actions: PickerActi
             // 应用列表是空的时候没有可搜的，只留说明。
             if (state.loading || state.total > 0) {
                 SearchField(query = query, onQuery = actions.onQuery, modifier = Modifier.testTag(TestTags.PICKER_SEARCH))
-                SelectedLine(count = state.selected, text = text, onClear = actions.onClear)
+                if (state.excluding) {
+                    Text(
+                        stringResource(R.string.picker_except_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.pageWidth().padding(horizontal = Spacing.l).padding(top = Spacing.s),
+                    )
+                }
+                SelectedLine(count = state.selected, excluding = state.excluding, text = text, onClear = actions.onClear)
             }
             when {
                 state.loading -> SkeletonList(modifier = Modifier.padding(top = Spacing.s))
@@ -104,15 +113,18 @@ fun CapturePickerScreen(state: PickerUiState, query: String, actions: PickerActi
     }
 }
 
-/** 搜索框下面的一行: 选了几个，右边是"全部取消"（一个都没选时没有）。选的数目变了读屏会念。 */
+/**
+ * 搜索框下面的一行: 选了几个（挑的是不抓的应用时写"不抓几个"），右边是"全部取消"（一个都没选时没有）。
+ * 选的数目变了读屏会念。
+ */
 @Composable
-private fun SelectedLine(count: Int, text: CaptureText, onClear: () -> Unit) {
+private fun SelectedLine(count: Int, excluding: Boolean, text: CaptureText, onClear: () -> Unit) {
     Row(
         modifier = Modifier.pageWidth().heightIn(min = Spacing.touch).padding(start = Spacing.l),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            remember(count, text) { text.pickedCount(count) },
+            remember(count, excluding, text) { text.pickedCount(count, excluding) },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },

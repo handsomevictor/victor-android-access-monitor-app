@@ -72,6 +72,7 @@ object TestTags {
     const val CAPTURE_DURATION: String = "capture_duration_"
     const val CAPTURE_SCOPE_ALL: String = "capture_scope_all"
     const val CAPTURE_SCOPE_SELECTED: String = "capture_scope_selected"
+    const val CAPTURE_SCOPE_EXCEPT: String = "capture_scope_except"
     const val CAPTURE_PICK: String = "capture_pick"
     const val CAPTURE_PROBLEM: String = "capture_problem"
     const val CAPTURE_OPEN_APP_INFO: String = "capture_open_app_info"
@@ -81,6 +82,10 @@ object TestTags {
     const val CAPTURE_CONSENT: String = "capture_consent"
     const val CAPTURE_RUNNING: String = "capture_running"
     const val CAPTURE_VIEW_LIVE: String = "capture_view_live"
+
+    /** "上次更新 12:01:05"那一行字，和它旁边的刷新按钮。抓包页和结果页都有。 */
+    const val CAPTURE_UPDATED: String = "capture_updated"
+    const val CAPTURE_REFRESH: String = "capture_refresh"
     const val CAPTURE_NOTIFY: String = "capture_notify"
     const val CAPTURE_LIMITS: String = "capture_limits"
     /** 挑应用的页面: 列表、搜索框、每个应用的那一行、"全部取消"、"完成"。 */
@@ -98,6 +103,13 @@ object TestTags {
     const val SESSION_LINE: String = "session_line"
     const val SESSION_ENDPOINT: String = "session_endpoint"
     const val SESSION_DELETE: String = "session_delete"
+
+    /** 结果页: 选排序的按钮，和点开以后的每一个选项（后面接排法的名字）。 */
+    const val SESSION_SORT: String = "session_sort"
+    const val SESSION_SORT_OPTION: String = "session_sort_"
+
+    /** 结果页: 浏览器那一组展开以后的说明。 */
+    const val SESSION_BROWSER_NOTE: String = "session_browser_note"
     /** 抓包结果页的概况里"开得比保留期还久"的那一句说明（只有这种抓包才有）。 */
     const val SESSION_RETENTION_NOTE: String = "session_retention_note"
     /** 抓包结果页上"几个应用共用一个身份"那一组展开以后的说明。 */

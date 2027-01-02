@@ -954,6 +954,15 @@
         <item quantity="other">%2$s and %1$d\u00A0more</item>
     </plurals>
     <string name="capture_nothing_selected">You haven\'t chosen any apps, so the capture can\'t start. Choose at least one, or switch to “All apps”.</string>
+    <!-- 第三种范围: 全部应用，除了选中的。下面几条只在选了它的时候出现。 -->
+    <string name="capture_scope_option_except">All apps except the ones I choose</string>
+    <string name="capture_pick_row_except">Choose apps to leave out</string>
+    <plurals name="capture_except_count">
+        <item quantity="one">%1$d\u00A0app left out</item>
+        <item quantity="other">%1$d\u00A0apps left out</item>
+    </plurals>
+    <string name="capture_except_note">Apps you leave out connect as usual. Their traffic doesn\'t pass through Watchful, so it isn\'t recorded.</string>
+    <string name="capture_nothing_excluded">You haven\'t chosen any apps to leave out, so the capture can\'t start. Choose at least one, or switch to “All apps”.</string>
     <string name="capture_after_title">After you start</string>
     <!-- %1$s 是通知的标题，直接取通知用的那一条文字。 -->
     <string name="capture_after_icon_notified">A small VPN icon (usually a key) appears at the top of the screen, and a “%1$s” notification is shown. That is the phone telling you a VPN is on. It is expected.</string>
@@ -1000,6 +1009,10 @@
     <string name="capture_stops_timed">By itself, %1$s</string>
     <string name="capture_stops_unlimited">No time limit. It keeps running, and keeps using battery, until you stop it.</string>
     <string name="capture_label_scope">Apps being captured</string>
+    <string name="capture_label_excluded">Apps left out</string>
+    <!-- 正在抓的那一次，页面上的数是什么时候的。%1$s 是几点几分几秒。 -->
+    <string name="capture_updated">Updated %1$s</string>
+    <string name="capture_updated_never">Not updated yet</string>
     <string name="capture_label_recorded">Recorded so far</string>
     <string name="capture_recorded_none">Nothing yet</string>
     <string name="capture_view_live">See what has been recorded so far</string>
@@ -1029,6 +1042,8 @@
 
     <!-- 挑应用的页面 -->
     <string name="picker_title">Choose apps</string>
+    <string name="picker_title_except">Apps left out</string>
+    <string name="picker_except_note">The apps you check here are left out. All other apps are captured.</string>
     <string name="picker_clear">Clear all</string>
     <string name="picker_hidden_title">Apps without a home screen icon</string>
     <string name="picker_hidden_note">These are mostly parts of the system. You can leave the ones you don\'t recognize unchecked.</string>
@@ -1049,6 +1064,9 @@
     <string name="capture_row_scope_all">Scope: all apps</string>
     <!-- %1$s 是选中的应用的名称: "Example Chat, Example Mail and 1 more"。 -->
     <string name="capture_row_scope_named">Scope: %1$s</string>
+    <string name="capture_scope_all_except">All apps except the ones left out</string>
+    <!-- %1$s 是没有抓的应用的名称: "Example Chat, Example Mail and 1 more"。 -->
+    <string name="capture_row_scope_except">Scope: all apps, leaving out %1$s</string>
     <plurals name="capture_count_apps">
         <item quantity="one">%1$d\u00A0app</item>
         <item quantity="other">%1$d\u00A0apps</item>
@@ -1085,6 +1103,7 @@
     <string name="session_label_started">Started</string>
     <string name="session_label_duration">Duration</string>
     <string name="session_label_scope">Apps captured</string>
+    <string name="session_label_excluded">Apps not captured</string>
     <string name="session_label_traffic">Data</string>
     <string name="session_label_found">What was recorded</string>
     <string name="session_duration_unknown">Not known. This capture was cut off before it could finish, so the record may be incomplete.</string>
@@ -1093,10 +1112,16 @@
     <string name="session_retention_note">This capture ran longer than %1$s. Older connection records are deleted under your retention setting, and the totals below leave out any that were deleted.</string>
     <string name="session_traffic_value">%1$s in total (%2$s sent, %3$s received)</string>
     <string name="session_empty">No connections were recorded in this capture. Either the captured apps didn\'t go online during this time, or their connections are ones a capture can\'t see (see below).</string>
+    <string name="session_empty_live">No connections recorded yet. Once an app goes online, it usually shows up here within a few seconds.</string>
     <string name="session_apps_title">By app</string>
-    <string name="session_apps_note">These are the servers each app connected to during the capture, largest data use first. A domain name is a server\'s name (such as example.com) and often shows which company runs it. A server with no name shows only its address, a string of numbers (such as 192.0.2.10). It is normal for one app to connect to several servers: its own, and others that hold images and video, collect statistics, or deliver ads.</string>
+    <string name="session_apps_note">These are the servers each app connected to during the capture. A domain name is a server\'s name (such as example.com) and often shows which company runs it. A server with no name shows only its address, a string of numbers (such as 192.0.2.10). It is normal for one app to connect to several servers: its own, and others that hold images and video, collect statistics, or deliver ads.</string>
     <string name="session_unnamed_app">Name not found. The app may have been uninstalled.</string>
     <string name="session_open_app">See this app\'s details</string>
+    <string name="session_browser_note">Some apps use the browser to show web pages. Those connections are recorded here.</string>
+    <!-- 结果页里的应用照什么排。%1$s 是现在的排法（下面三个之一；按名称用 sort_name）。 -->
+    <string name="session_sort">Sort: %1$s</string>
+    <string name="session_sort_traffic">Data</string>
+    <string name="session_sort_connections">Connections</string>
     <string name="session_unknown_note">The phone didn\'t tell Watchful which app made these connections. That is common for the system\'s own connections.</string>
     <string name="session_unknown_brief">The phone didn\'t say which app made these. That is common for the system\'s own connections.</string>
     <string name="session_shared_title">Can\'t tell which of these apps</string>

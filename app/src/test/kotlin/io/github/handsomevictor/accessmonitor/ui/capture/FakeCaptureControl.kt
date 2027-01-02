@@ -5,6 +5,7 @@ import io.github.handsomevictor.accessmonitor.capture.CaptureRequest
 import io.github.handsomevictor.accessmonitor.capture.CaptureState
 import io.github.handsomevictor.accessmonitor.capture.StartResult
 import io.github.handsomevictor.accessmonitor.capture.StopReason
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -50,4 +51,21 @@ internal class FakeCaptureControl(initial: CaptureState = CaptureState.Idle) : C
     }
 
     override fun consentIntent(): Intent? = consent
+
+    /** 界面要求"马上写"了几次。 */
+    var writes = 0
+
+    /** 不是 null 时，"马上写"要等它放行才返回（模拟写库要花一点时间）。 */
+    var writeGate: CompletableDeferred<Unit>? = null
+
+    /** "马上写"写完以后状态里记的时刻。null 是这一次没有新东西可写，时刻不变。 */
+    var writtenAt: Long? = null
+
+    override suspend fun writeNow(): Boolean {
+        writes++
+        writeGate?.await()
+        val running = current.value as? CaptureState.Running ?: return false
+        writtenAt?.let { current.value = running.copy(lastWrittenAt = it) }
+        return true
+    }
 }

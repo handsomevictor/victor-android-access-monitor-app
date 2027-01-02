@@ -1,6 +1,9 @@
 package io.github.handsomevictor.accessmonitor.ui.capture
 
 import android.view.View
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -12,6 +15,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -27,11 +32,14 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.handsomevictor.accessmonitor.core.capture.SessionSort
 import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.theme.AccessMonitorTheme
 import java.util.TimeZone
@@ -64,6 +72,8 @@ class SessionScreenTest {
         onBack = { events += "back" },
         onOpenApp = { events += "app:$it" },
         onDelete = { events += "delete" },
+        onSort = { events += "sort:$it" },
+        onRefresh = { events += "refresh" },
     )
     private val zone = TimeZone.getDefault()
 
@@ -400,9 +410,9 @@ class SessionScreenTest {
     }
 
     @Test
-    fun `按应用看的标题下面 - 一段话说明这些是什么、怎么排的、连到好几个服务器是常事`() {
+    fun `按应用看的标题下面 - 一段话说明这些是什么、连到好几个服务器是常事；怎么排的写在排序的按钮上，这里不说`() {
         show()
-        val note = scrollTo(says("These are the servers each app connected to during the capture, largest data use first."))
+        val note = scrollTo(says("These are the servers each app connected to during the capture. A domain name is"))
         note.assertIsDisplayed()
         note.assert(says("A domain name is a server's name (such as example.com) and often shows which company runs it."))
         // 页面上到处是"地址": 这里说一次它长什么样。
@@ -410,7 +420,9 @@ class SessionScreenTest {
         note.assert(says("It is normal for one app to connect to several servers"))
         val index = { key: String -> list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key) }
         assertEquals(index("h-apps") + 1, index("apps-note"))
-        assertEquals(index("apps-note") + 1, index("app:" + CaptureSamples.MAPS))
+        // 说明的下面是排序的按钮，再下面才是第一个应用。
+        assertEquals(index("apps-note") + 1, index("apps-sort"))
+        assertEquals(index("apps-sort") + 1, index("app:" + CaptureSamples.MAPS))
     }
 
     @Test
@@ -781,7 +793,8 @@ class SessionScreenTest {
         for (fact in facts) assertEquals(fact, composeRule.onNode(says(fact[0], exact = true) and inOverview).spokenTexts())
 
         composeRule.onNode(says("按应用看", exact = true) and isHeading()).assertIsDisplayed()
-        scrollTo(says("下面是抓包期间每个应用连过的服务器，流量多的在前。")).assert(says("一个应用连到好几个服务器是常事"))
+        scrollTo(says("下面是抓包期间每个应用连过的服务器。域名是")).assert(says("一个应用连到好几个服务器是常事"))
+        scrollTo(hasTestTag(TestTags.SESSION_SORT)).assert(says("排序：流量", exact = true))
         scrollTo(says("没有名字的服务器只显示地址，是一串数字（比如 192.0.2.10）。")).assertIsDisplayed()
         assertEquals(listOf("Example Chat", "3 个域名 · 2 个不知道域名的地址\n流量：8.9 MB"), scrollTo(app("Example Chat")).spokenTexts())
         assertEquals("已展开", scrollTo(app("Example Chat")).stateText())
@@ -813,5 +826,285 @@ class SessionScreenTest {
             says("各个应用详情页里来自这次抓包的连接记录也会一起消失。别的抓包记录和访问监控的其他数据不受影响。", exact = true) and inDialog,
         ).assertIsDisplayed()
         composeRule.onNode(says("删除", exact = true) and hasClickAction() and inDialog).assertIsDisplayed()
+    }
+
+    // ---------------------------------------------------------------- 排序
+
+    /** 应用从上到下的顺序（每一组的固定名字）。 */
+    private fun appOrder(vararg keys: String): List<String> {
+        val index = list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey]
+        return keys.sortedBy { index("app:$it") }
+    }
+
+    @Test
+    fun `排序 - 应用上面的按钮写着现在的排法；点开是三个选项，现在用的那个标着选中`() {
+        show()
+        val button = scrollTo(hasTestTag(TestTags.SESSION_SORT))
+        button.assert(says("Sort: Data", exact = true)).assert(hasClickAction()).assertHeightIsAtLeast(48.dp)
+        composeRule.onAllNodesWithTag(TestTags.SESSION_SORT_OPTION + "NAME").assertCountEquals(0)
+
+        button.performClick()
+        val options = listOf("TRAFFIC" to "Data", "NAME" to "Name", "CONNECTIONS" to "Connections")
+        for ((sort, label) in options) {
+            composeRule.onNodeWithTag(TestTags.SESSION_SORT_OPTION + sort).assert(says(label, exact = true)).assert(hasClickAction())
+        }
+        composeRule.onNodeWithTag(TestTags.SESSION_SORT_OPTION + "TRAFFIC").assertIsSelected()
+        composeRule.onNodeWithTag(TestTags.SESSION_SORT_OPTION + "NAME").assertIsNotSelected()
+        composeRule.onNodeWithTag(TestTags.SESSION_SORT_OPTION + "CONNECTIONS").assertIsNotSelected()
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `排序 - 选一个就通知，菜单关上；选现在用的那个也一样`() {
+        show()
+        scrollTo(hasTestTag(TestTags.SESSION_SORT)).performClick()
+        composeRule.onNodeWithTag(TestTags.SESSION_SORT_OPTION + "CONNECTIONS").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("sort:CONNECTIONS"), events)
+        composeRule.onAllNodesWithTag(TestTags.SESSION_SORT_OPTION + "CONNECTIONS").assertCountEquals(0)
+
+        composeRule.onNodeWithTag(TestTags.SESSION_SORT).performClick()
+        composeRule.onNodeWithTag(TestTags.SESSION_SORT_OPTION + "TRAFFIC").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("sort:CONNECTIONS", "sort:TRAFFIC"), events)
+    }
+
+    @Test
+    fun `排序 - 按名称排时按钮写名称，应用照状态里给的顺序排；认不出的还是在最后`() {
+        show(CaptureSamples.session(sort = SessionSort.NAME))
+        scrollTo(hasTestTag(TestTags.SESSION_SORT)).assert(says("Sort: Name", exact = true))
+        // 查不到名称的那个按包名排，所以在最前面。
+        assertEquals(
+            listOf(CaptureSamples.OLD, CaptureSamples.CHAT, CaptureSamples.MAPS, SessionExpansion.UNKNOWN_APP),
+            appOrder(CaptureSamples.MAPS, CaptureSamples.CHAT, CaptureSamples.OLD, SessionExpansion.UNKNOWN_APP),
+        )
+        scrollTo(hasTestTag(TestTags.SESSION_SORT)).performClick()
+        composeRule.onNodeWithTag(TestTags.SESSION_SORT_OPTION + "NAME").assertIsSelected()
+        composeRule.onNodeWithTag(TestTags.SESSION_SORT_OPTION + "TRAFFIC").assertIsNotSelected()
+    }
+
+    @Test
+    fun `排序 - 按连接数排`() {
+        show(CaptureSamples.session(sort = SessionSort.CONNECTIONS))
+        scrollTo(hasTestTag(TestTags.SESSION_SORT)).assert(says("Sort: Connections", exact = true))
+        // 聊天 32 次，地图 9 次，查不到名称的 1 次。按流量排时地图在聊天前面。
+        assertEquals(
+            listOf(CaptureSamples.CHAT, CaptureSamples.MAPS, CaptureSamples.OLD, SessionExpansion.UNKNOWN_APP),
+            appOrder(CaptureSamples.MAPS, CaptureSamples.OLD, SessionExpansion.UNKNOWN_APP, CaptureSamples.CHAT),
+        )
+        // 照连接数排，每一组就写出它有几次连接: 不写的话看不出为什么是这个顺序。
+        assertEquals(
+            listOf("Example Chat", "32 connections · 3 domain names · 2 addresses without a domain name\nData: 8.9 MB"),
+            scrollTo(app("Example Chat")).spokenTexts(),
+        )
+        assertEquals(listOf("Example Maps", "9 connections · 2 domain names\nData: 9.1 MB"), scrollTo(app("Example Maps")).spokenTexts())
+    }
+
+    @Test
+    fun `排序 - 别的排法下，每一组不写连接次数`() {
+        show(CaptureSamples.session(sort = SessionSort.NAME))
+        assertEquals(listOf("Example Maps", "2 domain names\nData: 9.1 MB"), scrollTo(app("Example Maps")).spokenTexts())
+        assertFalse(scrollTo(app("Example Chat")).spokenTexts().any { "connections" in it })
+    }
+
+    @Test
+    fun `排序 - 排法写在按钮上，上面那段话里不再说流量多的在前`() {
+        show()
+        nowhere(says("largest data use first"))
+    }
+
+    @Test
+    fun `排序 - 一条连接都没有记到时没有这个按钮`() {
+        show(CaptureSamples.session(CaptureSamples.EMPTY))
+        nowhere(hasTestTag(TestTags.SESSION_SORT))
+    }
+
+    // ---------------------------------------------------------------- 上次更新和刷新
+
+    /** 在列表上往下拉。从屏幕中间拉起: 列表的最上面压在顶栏下面，从那里拉碰到的是顶栏。 */
+    private fun pullDown() {
+        list.performTouchInput { swipeDown(startY = centerY, endY = bottom) }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `正在抓的这一次 - 概况最上面写着上次更新的时刻，旁边有刷新按钮，点了就通知`() {
+        show(CaptureSamples.session(CaptureSamples.LIVE, live = true))
+        val inOverview = hasAnyAncestor(hasTestTag(TestTags.SESSION_OVERVIEW))
+        composeRule.onNode(hasTestTag(TestTags.CAPTURE_UPDATED) and inOverview).assertIsDisplayed().assert(says("Updated 11:59:42 AM", exact = true))
+        val button = composeRule.onNode(hasTestTag(TestTags.CAPTURE_REFRESH) and inOverview)
+        button.assertIsDisplayed().assert(hasClickAction()).assert(says("Refresh", exact = true))
+        // 按钮本身可以小一点，系统会把它周围也算进能点的范围。
+        val least = with(composeRule.density) { 48.dp.toPx() }
+        val touch = button.fetchSemanticsNode().touchBoundsInRoot
+        assertTrue("刷新按钮: $touch", touch.width >= least - 0.5f && touch.height >= least - 0.5f)
+        // 在"开始时间"的上面。
+        val updatedTop = composeRule.onNodeWithTag(TestTags.CAPTURE_UPDATED).fetchSemanticsNode().boundsInRoot.top
+        val startedTop = composeRule.onNode(says("Started", exact = true) and inOverview).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("上次更新在开始时间的上面", updatedTop < startedTop)
+
+        button.performClick()
+        button.performClick()
+        assertEquals(listOf("refresh", "refresh"), events)
+    }
+
+    @Test
+    fun `正在抓的这一次 - 还没有往库里写过时写还没有更新，刷新按钮照样在`() {
+        show(CaptureSamples.liveUnwritten())
+        composeRule.onNodeWithTag(TestTags.CAPTURE_UPDATED).assert(says("Not updated yet", exact = true))
+        composeRule.onNodeWithTag(TestTags.CAPTURE_REFRESH).assertIsDisplayed()
+        // 还在抓: 不写"这次抓包没有记到任何连接"那一句（那是已经结束的一次用的）。
+        composeRule.onNode(says("No connections recorded yet. Once an app goes online, it usually shows up here within a few seconds."))
+            .assertExists()
+        composeRule.onAllNodes(says("No connections were recorded in this capture")).assertCountEquals(0)
+    }
+
+    @Test
+    fun `正在抓的这一次 - 下拉也是刷新；做完的次数变了以后还能再拉`() {
+        var state by mutableStateOf(CaptureSamples.session(CaptureSamples.LIVE, live = true))
+        composeRule.setContent {
+            AccessMonitorTheme(darkTheme = false, dynamicColor = false) { SessionScreen(state = state, actions = actions) }
+        }
+        pullDown()
+        assertEquals(listOf("refresh"), events)
+
+        // 这一次刷新做完了（没有新记录，时刻不变）。
+        state = state.copy(refreshes = state.refreshes + 1)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(TestTags.CAPTURE_UPDATED).assert(says("Updated 11:59:42 AM", exact = true))
+        pullDown()
+        assertEquals(listOf("refresh", "refresh"), events)
+    }
+
+    @Test
+    fun `已经结束的抓包 - 没有上次更新，没有刷新按钮，下拉也不刷新`() {
+        for (state in listOf(CaptureSamples.session(), CaptureSamples.session(CaptureSamples.UNFINISHED))) {
+            assertFalse(state.refreshable)
+        }
+        show()
+        composeRule.onAllNodesWithTag(TestTags.CAPTURE_UPDATED).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(TestTags.CAPTURE_REFRESH).assertCountEquals(0)
+        nowhere(says("Updated"))
+        list.performScrollToNode(hasTestTag(TestTags.SESSION_OVERVIEW))
+        pullDown()
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `正在收尾的那一次 - 还算在进行，但已经不能刷新`() {
+        // 状态是"正在停止"时: 标题还是"目前记到的连接"，但最后一批已经在写，没有可刷新的。
+        show(CaptureSamples.session(CaptureSamples.LIVE, live = true).copy(refreshable = false, lastWrittenAt = null))
+        composeRule.onNode(says("Recorded so far", exact = true)).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(TestTags.CAPTURE_UPDATED).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(TestTags.CAPTURE_REFRESH).assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 上次更新、刷新、排序的选项`() {
+        show(CaptureSamples.session(CaptureSamples.LIVE, live = true))
+        composeRule.onNodeWithTag(TestTags.CAPTURE_UPDATED).assert(says("上次更新 11:59:42", exact = true))
+        composeRule.onNodeWithTag(TestTags.CAPTURE_REFRESH).assert(says("刷新", exact = true))
+        scrollTo(hasTestTag(TestTags.SESSION_SORT)).assert(says("排序：流量", exact = true)).performClick()
+        for ((sort, label) in listOf("TRAFFIC" to "流量", "NAME" to "名称", "CONNECTIONS" to "连接数")) {
+            composeRule.onNodeWithTag(TestTags.SESSION_SORT_OPTION + sort).assert(says(label, exact = true))
+        }
+    }
+
+    // ---------------------------------------------------------------- 全部应用，除了选中的
+
+    @Test
+    fun `除了几个应用的那一次 - 概况里写明是全部应用里去掉了几个，下一项写没有抓的是谁`() {
+        show(CaptureSamples.session(excluded = CaptureSamples.FOUR_EXCLUDED))
+        val inOverview = hasAnyAncestor(hasTestTag(TestTags.SESSION_OVERVIEW))
+        assertEquals(
+            listOf("Apps captured", "All apps except the ones left out"),
+            composeRule.onNode(says("Apps captured", exact = true) and inOverview).spokenTexts(),
+        )
+        // 按名称排，最多三个，后面写还有几个；已经卸载的写包名。
+        assertEquals(
+            listOf("Apps not captured", "com.example.old, Suite Calendar, Suite Mail and 1 more"),
+            composeRule.onNode(says("Apps not captured", exact = true) and inOverview).spokenTexts(),
+        )
+        val scopeTop = composeRule.onNode(says("Apps captured", exact = true) and inOverview).fetchSemanticsNode().boundsInRoot.top
+        val excludedTop = composeRule.onNode(says("Apps not captured", exact = true) and inOverview).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("没有抓的应用紧接在范围下面", excludedTop > scopeTop)
+    }
+
+    @Test
+    fun `别的范围 - 没有没有抓的应用那一项`() {
+        show()
+        composeRule.onAllNodes(says("Apps not captured", exact = true)).assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 除了几个应用的那一次`() {
+        show(CaptureSamples.session(excluded = setOf(CaptureSamples.SUITE_MAIL, CaptureSamples.OLD)))
+        val inOverview = hasAnyAncestor(hasTestTag(TestTags.SESSION_OVERVIEW))
+        assertEquals(
+            listOf("抓了哪些应用", "全部应用，除了不抓的"),
+            composeRule.onNode(says("抓了哪些应用", exact = true) and inOverview).spokenTexts(),
+        )
+        assertEquals(
+            listOf("这次没有抓的应用", "com.example.old、Suite Mail"),
+            composeRule.onNode(says("这次没有抓的应用", exact = true) and inOverview).spokenTexts(),
+        )
+    }
+
+    // ---------------------------------------------------------------- 浏览器
+
+    @Test
+    fun `浏览器那一组 - 展开以后在去详情页的入口下面、域名上面多一句说明；别的应用没有`() {
+        show(
+            CaptureSamples.session(browsers = setOf(CaptureSamples.CHAT)),
+            initial = SessionExpansion(apps = setOf(CaptureSamples.CHAT, CaptureSamples.MAPS)),
+        )
+        scrollTo(hasTestTag(TestTags.SESSION_BROWSER_NOTE))
+            .assertIsDisplayed()
+            .assert(says("Some apps use the browser to show web pages. Those connections are recorded here.", exact = true))
+        composeRule.onAllNodesWithTag(TestTags.SESSION_BROWSER_NOTE).assertCountEquals(1)
+        val index = list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey]
+        val note = index("browser-note:${CaptureSamples.CHAT}")
+        assertEquals(index("open:${CaptureSamples.CHAT}") + 1, note)
+        // 它下面才是连过的域名。
+        val lines = listOf("example.com", "cdn.example.org").map { index("line:" + SessionExpansion.lineKey(CaptureSamples.CHAT, it)) }
+        assertEquals(note + 1, lines.min())
+        // 地图也展开着，它不是浏览器。
+        assertEquals(-1, index("browser-note:${CaptureSamples.MAPS}"))
+    }
+
+    @Test
+    fun `浏览器那一组 - 收着的时候没有那句说明；不是浏览器的展开了也没有`() {
+        show(CaptureSamples.session(browsers = setOf(CaptureSamples.CHAT)))
+        nowhere(hasTestTag(TestTags.SESSION_BROWSER_NOTE))
+    }
+
+    @Test
+    fun `没有一个应用是浏览器 - 展开哪个都没有那句说明`() {
+        show(initial = SessionExpansion(apps = setOf(CaptureSamples.CHAT, CaptureSamples.MAPS, CaptureSamples.OLD, SessionExpansion.UNKNOWN_APP)))
+        nowhere(hasTestTag(TestTags.SESSION_BROWSER_NOTE))
+        nowhere(says("use the browser"))
+    }
+
+    @Test
+    fun `打开时指定的应用前面有展开着的浏览器 - 浏览器的说明也算一项，那一行还是在顶栏下面`() {
+        // 地图按流量排在聊天前面，展开着，又是浏览器: 它下面多一块说明。算滚到哪里时少算这一块的话，聊天那一行会差一项。
+        show(
+            CaptureSamples.session(browsers = setOf(CaptureSamples.MAPS)),
+            initial = SessionExpansion(apps = setOf(CaptureSamples.MAPS, CaptureSamples.CHAT), focus = CaptureSamples.CHAT),
+        )
+        composeRule.waitForIdle()
+        val row = composeRule.onNode(app("Example Chat"))
+        row.assertIsDisplayed()
+        val gap = row.fetchSemanticsNode().boundsInRoot.top - topBarBottom()
+        assertTrue("离顶栏 $gap 像素", gap >= 0f && gap <= with(composeRule.density) { 16.dp.toPx() })
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 浏览器那一组的说明`() {
+        show(CaptureSamples.session(browsers = setOf(CaptureSamples.CHAT)), initial = SessionExpansion(apps = setOf(CaptureSamples.CHAT)))
+        scrollTo(hasTestTag(TestTags.SESSION_BROWSER_NOTE)).assert(says("有些应用用浏览器显示网页，它们的连接会记在这里。", exact = true))
     }
 }

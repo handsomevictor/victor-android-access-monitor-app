@@ -223,7 +223,7 @@ fun CapturePage(viewModel: CaptureViewModel, nav: ShellNav) {
         CaptureActions(
             onOpenSession = { id -> nav.openSession(id, null) },
             onDuration = viewModel::setDuration,
-            onSelectedOnly = viewModel::setSelectedOnly,
+            onScope = viewModel::setScopeMode,
             onPickApps = nav.openCapturePicker,
             onStart = viewModel::start,
             onStop = viewModel::stop,
@@ -246,6 +246,7 @@ fun CapturePage(viewModel: CaptureViewModel, nav: ShellNav) {
                 if (why == StopNotification.CHANNEL_OFF) openNotificationSettings(context) else nav.openOnboarding(OnboardingStep.NOTIFICATIONS)
             },
             onOpenAppInfo = { openAppSettings(context, context.packageName) },
+            onRefresh = viewModel::refresh,
         )
     }
     CaptureScreen(state = state, actions = actions)
@@ -282,6 +283,8 @@ fun CaptureSessionPage(viewModel: CaptureViewModel, sessionId: Long, focusApp: S
                 viewModel.delete(sessionId)
                 nav.back()
             },
+            onSort = viewModel::setSessionSort,
+            onRefresh = viewModel::refresh,
         )
     }
     val initial = remember(focusApp) { if (focusApp == null) SessionExpansion() else SessionExpansion(apps = setOf(focusApp), focus = focusApp) }

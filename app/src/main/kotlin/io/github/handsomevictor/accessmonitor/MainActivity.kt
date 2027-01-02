@@ -76,6 +76,8 @@ class MainActivity : ComponentActivity() {
             grants = container.grantMonitor.state,
             channelOn = container::captureChannelOn,
             retention = container.settings.settings.map { it.retention }.distinctUntilChanged(),
+            browsers = container::webBrowsers,
+            ownPackage = packageName,
         )
     }
     private val settingsViewModel: SettingsViewModel by viewModels {

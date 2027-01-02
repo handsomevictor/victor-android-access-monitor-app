@@ -20,12 +20,17 @@ import io.github.handsomevictor.accessmonitor.capture.StopReason
 import io.github.handsomevictor.accessmonitor.core.capture.AppGroup
 import io.github.handsomevictor.accessmonitor.core.capture.CaptureViews
 import io.github.handsomevictor.accessmonitor.core.capture.SessionLine
+import io.github.handsomevictor.accessmonitor.core.capture.SessionResult
+import io.github.handsomevictor.accessmonitor.core.capture.SessionSort
+import io.github.handsomevictor.accessmonitor.core.model.AppRecord
 import io.github.handsomevictor.accessmonitor.core.net.CaptureScope
+import io.github.handsomevictor.accessmonitor.core.net.CaptureSession
 import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import io.github.handsomevictor.accessmonitor.data.gateway.Grants
 import io.github.handsomevictor.accessmonitor.data.repo.CaptureRepository
 import io.github.handsomevictor.accessmonitor.data.repo.InstalledApp
 import io.github.handsomevictor.accessmonitor.data.repo.MonitorRepository
+import java.text.Collator
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -64,9 +69,18 @@ sealed interface CapturePhase {
      * 正在抓。
      *
      * @param endsAt 到时间自动停止的时刻。不限时是 null。
-     * @param selected 只抓选中的这些应用（包名）。null 是全部应用。
+     * @param selected 只抓选中的这些应用（包名）。null 是别的范围。
+     * @param excluded 抓全部应用，只有这些（包名）不抓。null 是别的范围。和 [selected] 都是 null 时是全部应用。
+     * @param lastWrittenAt 最近一次把记录写进库的时刻: 页面上"目前记到"的数是那时候的。还没有写过是 null。
      */
-    data class Running(val sessionId: Long, val startedAt: Long, val endsAt: Long?, val selected: Set<String>?) : CapturePhase
+    data class Running(
+        val sessionId: Long,
+        val startedAt: Long,
+        val endsAt: Long?,
+        val selected: Set<String>?,
+        val excluded: Set<String>? = null,
+        val lastWrittenAt: Long? = null,
+    ) : CapturePhase
 
     /** 正在收尾: 这一小段不能再点停止，也不能开始。 */
     data object Stopping : CapturePhase
@@ -111,26 +125,48 @@ enum class StopNotification {
     CHANNEL_OFF,
 }
 
+/** 开始之前选的范围是哪一种。 */
+enum class ScopeMode {
+    /** 全部应用。 */
+    ALL,
+
+    /** 只抓选中的应用。 */
+    ONLY,
+
+    /** 全部应用，除了选中的。 */
+    EXCEPT,
+}
+
 /**
  * 开始之前选好的东西。
  *
  * @param durationMinutes [CaptureDefaults.DURATION_OPTIONS_MINUTES] 里的一个。
- * @param selectedOnly 只抓选中的应用。false 是全部应用。
- * @param selected 选了几个应用（只数现在还装着的）。
- * @param selectedNames 选中的应用里按名称排在最前面的几个，给页面写"已选 3 个：甲、乙、丙"。
+ * @param mode 范围是哪一种。
+ * @param selected 现在这种范围的清单里有几个应用（只数现在还装着的）。"只抓选中的"和"除了选中的"各有一份清单，互不影响。
+ * @param selectedNames 清单里按名称排在最前面的几个，给页面写"已选 3 个：甲、乙、丙"。
  */
 @Immutable
 data class CaptureSetup(
     val durationMinutes: Int = CaptureDefaults.DEFAULT_DURATION_MINUTES,
-    val selectedOnly: Boolean = false,
+    val mode: ScopeMode = ScopeMode.ALL,
     val selected: Int = 0,
     val selectedNames: List<String> = emptyList(),
 ) {
     /** 不限时。 */
     val unlimited: Boolean get() = durationMinutes == CaptureDefaults.UNLIMITED
 
-    /** 现在能不能点开始: 只抓选中的应用时至少要选一个。 */
-    val canStart: Boolean get() = !selectedOnly || selected > 0
+    /** 要不要挑应用: 全部应用时不用。 */
+    val picks: Boolean get() = mode != ScopeMode.ALL
+
+    /** 挑的是不抓的应用。 */
+    val excluding: Boolean get() = mode == ScopeMode.EXCEPT
+
+    /**
+     * 现在能不能点开始: 要挑应用的两种范围至少要选一个。
+     * "除了选中的"一个都没选时也不让开始: 那和"全部应用"是一回事，悄悄当成全部应用去抓的话，
+     * 用户以为有应用没被抓，其实都抓了。
+     */
+    val canStart: Boolean get() = !picks || selected > 0
 }
 
 /** 上一次抓包是怎么结束的。[sessionId] 不是 null 时有结果可看。 */
@@ -162,7 +198,7 @@ data class CaptureUiState(
     val live: SessionLine? = null,
 
     /**
-     * 抓的范围是"选中的几个应用"的那些抓包里，选中的应用的名称（包名 → 名称）。
+     * 范围里点了名的应用的名称（包名 → 名称）: "只抓选中的"里选中的，和"除了选中的"里不抓的。
      * 查不到名称的（已经卸载的、没有名称的）不在里面: 页面上写包名。
      */
     val names: Map<String, String> = emptyMap(),
@@ -199,6 +235,9 @@ data class PickerUiState(
 
     /** 手机上一共有几个应用。0 是应用列表是空的（还没读到过）。 */
     val total: Int = 0,
+
+    /** 现在挑的是不抓的应用（范围是"全部应用，除了选中的"）。false 是挑要抓的。 */
+    val excluding: Boolean = false,
 ) {
     /** 搜索没有搜到任何应用。 */
     val noMatch: Boolean get() = !loading && total > 0 && apps.isEmpty() && hidden.isEmpty()
@@ -217,6 +256,9 @@ data class SessionAppUi(
 
     /** 这一组的连接来自几个应用共用的一个身份时，共用它的应用的名称，按名称排。别的组是空的。 */
     val sharedNames: List<String> = emptyList(),
+
+    /** 这个应用是浏览器: 别的应用借它显示网页时，连接记在它这里，页面上加一句说明。拿不准的都是 false。 */
+    val browser: Boolean = false,
 ) {
     /** 包名。"认不出是哪个应用"和"几个应用共用一个身份"的组是 null。 */
     val packageName: String? get() = group.packageName
@@ -241,13 +283,28 @@ data class SessionUiState(
     /** 这次抓包的概况。库里没有这一次（比如已经删除）时是 null。 */
     val session: SessionLine? = null,
 
-    /** 按应用分组，流量多的在前；几个应用共用一个身份的组在后面，认不出是哪个应用的那一组在最后。 */
+    /** 按应用分组，照 [sort] 排；几个应用共用一个身份的组在后面，认不出是哪个应用的那一组在最后。 */
     val apps: List<SessionAppUi> = emptyList(),
+
+    /** [apps] 现在是照什么排的。 */
+    val sort: SessionSort = SessionSort.TRAFFIC,
 
     /** 这一次还在进行: 没有结束时间不是因为被打断了。 */
     val live: Boolean = false,
 
-    /** 这一次只抓了选中的几个应用时，它们的名称（包名 → 名称）。查不到名称的不在里面: 页面上写包名。 */
+    /**
+     * 这一次正在抓，可以刷新: 页面上写"上次更新"，给刷新按钮，也可以下拉刷新。
+     * 已经结束的、正在收尾的都是 false: 那时没有可刷新的东西。
+     */
+    val refreshable: Boolean = false,
+
+    /** 最近一次把记录写进库的时刻: 页面上的数是那时候的。只在 [refreshable] 时有意义；这一次还没有写过是 null。 */
+    val lastWrittenAt: Long? = null,
+
+    /** 到现在为止做完了几次刷新。页面看到它变了，就知道自己要的那一次刷新结束了（有没有新记录都算结束）。 */
+    val refreshes: Int = 0,
+
+    /** 范围里点了名的应用的名称（包名 → 名称）: 选中的，或者不抓的。查不到名称的不在里面: 页面上写包名。 */
     val names: Map<String, String> = emptyMap(),
 
     /**
@@ -270,6 +327,9 @@ data class SessionUiState(
  * @param grants 本应用自己的授权现在有没有。这里只看能不能发通知。
  * @param channelOn "正在抓包"这一类通知在系统设置里是不是开着（null: 不知道）。
  * @param retention 用户现在选的保留期。结果页用它判断这一次是不是开得比保留期还久。
+ * @param browsers 手机上哪些应用是浏览器（包名）。要问系统，调用的一方自己换到后台线程；问不到时给空的。
+ * @param ownPackage 本应用自己的包名。它必须留在 VPN 里，所以挑"不抓的应用"时不列它，开始时也不会把它排除。
+ * @param collation 按名字排的时候名称怎么比。默认是手机现在的语言的排序规则，不分大小写。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 // 整个 App 只有一个，不会被换掉；对外只有不会变的 Flow 和方法。标成稳定，界面拿着它不会因此多重画。
@@ -281,6 +341,9 @@ class CaptureViewModel(
     grants: StateFlow<Grants?>,
     private val channelOn: suspend () -> Boolean? = { null },
     retention: Flow<RetentionPeriod> = flowOf(RetentionPeriod.DEFAULT),
+    private val browsers: suspend () -> Set<String> = { emptySet() },
+    private val ownPackage: String = "",
+    private val collation: () -> Comparator<String> = { localCollation() },
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     compute: CoroutineDispatcher = Dispatchers.Default,
@@ -290,8 +353,28 @@ class CaptureViewModel(
     /** 开始之前选好的东西。 */
     private data class Choice(
         val durationMinutes: Int = CaptureDefaults.DEFAULT_DURATION_MINUTES,
-        val selectedOnly: Boolean = false,
-        val packages: Set<String> = emptySet(),
+        val mode: ScopeMode = ScopeMode.ALL,
+        /** "只抓选中的"那一份清单。 */
+        val only: Set<String> = emptySet(),
+        /** "全部应用，除了选中的"那一份清单。和上面那一份分开记: 来回切换范围，两份都不丢。 */
+        val except: Set<String> = emptySet(),
+    ) {
+        /** 现在在挑的是不抓的应用。 */
+        val excluding: Boolean get() = mode == ScopeMode.EXCEPT
+
+        /** 现在这种范围用的那一份清单。全部应用时是"只抓选中的"那一份: 从全部应用点进去挑，挑的就是它。 */
+        val packages: Set<String> get() = if (excluding) except else only
+    }
+
+    /** 一次抓包从库里读出来、整理好的内容。排序和"现在是不是正在抓"另外算: 它们变了不用重新整理。 */
+    private class Loaded(
+        val session: CaptureSession,
+        val result: SessionResult,
+        val known: Map<String, AppRecord>,
+        val labels: Map<String, String>,
+        val names: Map<String, String>,
+        val browsers: Set<String>,
+        val pastRetention: RetentionPeriod?,
     )
 
     /**
@@ -312,6 +395,11 @@ class CaptureViewModel(
     private val local = MutableStateFlow(Local())
     private val channel = MutableStateFlow<Boolean?>(null)
     private val pickerFilter = MutableStateFlow("")
+    private val sort = MutableStateFlow(SessionSort.TRAFFIC)
+    private val refreshes = MutableStateFlow(0)
+
+    // 有一次刷新正在做。只在主线程上读写。
+    private var refreshing = false
 
     /** 挑应用的页面上搜索框里的字。输入框直接读它，打字不用等状态绕一圈。 */
     var pickerQuery: String by mutableStateOf("")
@@ -347,7 +435,7 @@ class CaptureViewModel(
 
     /** 挑应用的页面。 */
     val picker: StateFlow<PickerUiState> = combine(installed, choice, pickerFilter) { installed, choice, query ->
-        if (installed == null) PickerUiState() else picker(installed, choice.packages, query)
+        if (installed == null) PickerUiState(excluding = choice.excluding) else picker(installed, choice.packages, query, choice.excluding)
     }.flowOn(compute).stateIn(viewModelScope, started, PickerUiState())
 
     /** 抓包结果页: [showSession] 选的那一次。 */
@@ -355,30 +443,29 @@ class CaptureViewModel(
         if (id == null) {
             flowOf(SessionUiState())
         } else {
-            combine(captures.session(id), captures.flows(id), repository.apps, control.state, retention) { session, flows, apps, state, period ->
-                if (session == null) return@combine SessionUiState(sessionId = id, loading = false, today = today())
+            // 先把记录整理好（要算的多），再配上排序和抓包现在的状态（只是换个顺序、填几个字段）:
+            // 换一种排法、写库的时刻变了，都不用把记录重新整理一遍。
+            val loaded = combine(captures.session(id), captures.flows(id), repository.apps, retention, browsersNow()) { session, flows, apps, period, browsers ->
+                if (session == null) return@combine null
                 val known = apps.associate { it.app.packageName to it.app }
                 val result = CaptureViews.result(session, flows, sharers = apps.groupBy({ it.app.uid }, { it.app.packageName }))
-                SessionUiState(
-                    sessionId = id,
-                    loading = false,
-                    today = today(),
-                    session = result.session,
-                    apps = result.apps.map { group ->
-                        val record = group.packageName?.let(known::get)
-                        SessionAppUi(
-                            name = record?.label?.ifBlank { null },
-                            versionCode = record?.versionCode ?: 0,
-                            group = group,
-                            sharedNames = group.sharedBy.map { name -> known[name]?.label?.ifBlank { null } ?: name }.sortedWith(NAMES),
-                        )
-                    },
-                    // 同一时间只有一次抓包在跑，所以正在抓的时候没有结束时间的就是正在抓的那一次。
-                    live = !session.finished && state.busy,
-                    names = scopeNames(listOfNotNull(result.session.selected), apps),
+                Loaded(
+                    session = session,
+                    result = result,
+                    known = known,
+                    labels = known.mapValues { it.value.label },
+                    names = scopeNames(listOfNotNull(result.session.selected, result.session.excluded), apps),
+                    browsers = browsers,
                     // 还没结束的算到现在。不为它定时重算: 记录一变这里就重算一次，正在抓的那一次一直有新记录。
                     pastRetention = period.takeIf { CaptureViews.outlastsRetention(session, clock(), it) },
                 )
+            }
+            combine(loaded, control.state, sort, refreshes) { content, state, order, done ->
+                if (content == null) {
+                    SessionUiState(sessionId = id, loading = false, today = today(), sort = order, refreshes = done)
+                } else {
+                    sessionState(id, content, state, order, done)
+                }
             }
         }
     }.flowOn(compute).stateIn(viewModelScope, started, SessionUiState())
@@ -390,26 +477,27 @@ class CaptureViewModel(
         if (minutes in CaptureDefaults.DURATION_OPTIONS_MINUTES) choice.update { it.copy(durationMinutes = minutes) }
     }
 
-    /** 选范围: 只抓选中的应用，还是全部应用。选中了哪些不会因为来回切换而丢。 */
-    fun setSelectedOnly(selectedOnly: Boolean) {
-        choice.update { it.copy(selectedOnly = selectedOnly) }
+    /** 选范围: 全部应用、只抓选中的，还是全部应用除了选中的。两份清单各记各的，不会因为来回切换而丢。 */
+    fun setScopeMode(mode: ScopeMode) {
+        choice.update { it.copy(mode = mode) }
     }
 
     /**
-     * 挑应用的页面上点了一个应用: 选上，或者取消。
+     * 挑应用的页面上点了一个应用: 选上，或者取消。改的是现在这种范围的那一份清单。
      *
-     * 范围同时定成"只抓选中的应用": 在挑应用，要的就是这个。（进程被系统回收以后回到挑应用的页面时，
+     * 范围是"全部应用"时同时定成"只抓选中的应用": 在挑应用，要的就是这个。（进程被系统回收以后回到挑应用的页面时，
      * 之前选的范围已经不在了，不这样的话挑完回去看到的会是"全部应用"。）
      */
     fun toggleApp(packageName: String) {
+        fun toggled(packages: Set<String>) = if (packageName in packages) packages - packageName else packages + packageName
         choice.update {
-            it.copy(selectedOnly = true, packages = if (packageName in it.packages) it.packages - packageName else it.packages + packageName)
+            if (it.excluding) it.copy(except = toggled(it.except)) else it.copy(mode = ScopeMode.ONLY, only = toggled(it.only))
         }
     }
 
-    /** 一个都不选。 */
+    /** 一个都不选。清的是现在这种范围的那一份清单。 */
     fun clearSelection() {
-        choice.update { it.copy(packages = emptySet()) }
+        choice.update { if (it.excluding) it.copy(except = emptySet()) else it.copy(only = emptySet()) }
     }
 
     /** 挑应用的页面上搜索框里的字变了。 */
@@ -423,17 +511,23 @@ class CaptureViewModel(
     /**
      * 点了"开始抓包"。
      *
-     * 只抓选中的应用而一个都没选时什么都不做（页面上那时按钮是灰的，并写着原因）。
+     * 要挑应用的两种范围而一个都没选时什么都不做（页面上那时按钮是灰的，并写着原因）。
      * 系统还没允许建 VPN 时不直接弹系统的确认框，先让页面说明（[CapturePhase.Consent]）。
      */
     fun start() {
         val chosen = choice.value
-        val scope = if (chosen.selectedOnly) {
-            val packages = stillInstalled(chosen.packages, installed.value)
-            if (packages.isEmpty()) return
-            CaptureScope.Selected(packages)
-        } else {
-            CaptureScope.All
+        val scope = when (chosen.mode) {
+            ScopeMode.ALL -> CaptureScope.All
+            ScopeMode.ONLY -> {
+                val packages = stillInstalled(chosen.only, installed.value)
+                if (packages.isEmpty()) return
+                CaptureScope.Selected(packages)
+            }
+            ScopeMode.EXCEPT -> {
+                val packages = stillInstalled(excludable(chosen.except), installed.value)
+                if (packages.isEmpty()) return
+                CaptureScope.AllExcept(packages)
+            }
         }
         // 新的一次尝试: 上一次的原因和已经关掉的说明都不算数了。
         // 先去开始，回来以后再一次改完: 这时抓包的状态已经不是上一次的结果了。先改的话，
@@ -486,6 +580,30 @@ class CaptureViewModel(
         target.value = id
     }
 
+    /** 结果页里的应用照什么排。只记在这里: 换一次抓包看、转屏都还是它，下次打开应用回到按流量。 */
+    fun setSessionSort(order: SessionSort) {
+        sort.value = order
+    }
+
+    /**
+     * 刷新: 让正在进行的抓包把攒着的记录马上写进库。写进去以后数据库自己会把新内容送到页面上。
+     *
+     * 做完（不管有没有新记录可写、是不是还在抓）就把 [SessionUiState.refreshes] 加一，页面据此收起转圈。
+     * 上一次还没做完时再点不另起一次: 那一次做完时一样会加一。这里只是等，写库在抓包服务自己的后台协程上。
+     */
+    fun refresh() {
+        if (refreshing) return
+        refreshing = true
+        viewModelScope.launch {
+            try {
+                val _ = control.writeNow()
+            } finally {
+                refreshing = false
+                refreshes.update { it + 1 }
+            }
+        }
+    }
+
     /** 删除一次抓包的记录（连同它记到的全部连接）。删完以后列表和结果页自己会跟着变。 */
     fun delete(id: Long) {
         // 那一次已经不在了时返回 false: 结果一样，不用另外处理。
@@ -501,7 +619,9 @@ class CaptureViewModel(
         val liveId = (state as? CaptureState.Running)?.sessionId ?: (state as? CaptureState.Stopping)?.sessionId
         val (live, past) = lines.orEmpty().partition { it.id == liveId || (state.busy && it.durationMs == null) }
         val seen = state == front.local.dismissed
-        val runningScope = ((state as? CaptureState.Running)?.scope as? CaptureScope.Selected)?.packages
+        val running = state as? CaptureState.Running
+        val runningScope = (running?.scope as? CaptureScope.Selected)?.packages
+        val runningExcluded = (running?.scope as? CaptureScope.AllExcept)?.packages
         return CaptureUiState(
             loading = lines == null,
             today = today(),
@@ -513,6 +633,8 @@ class CaptureViewModel(
                     startedAt = state.startedAt,
                     endsAt = state.endsAt,
                     selected = runningScope,
+                    excluded = runningExcluded,
+                    lastWrittenAt = state.lastWrittenAt,
                 )
                 is CaptureState.Stopping -> CapturePhase.Stopping
                 else -> if (front.local.awaitingConsent) CapturePhase.Consent else CapturePhase.Ready
@@ -523,22 +645,67 @@ class CaptureViewModel(
             ended = (state as? CaptureState.Stopped)?.takeUnless { seen }?.let { CaptureEnded(it.reason, it.sessionId) },
             notification = front.notification,
             live = live.firstOrNull(),
-            names = scopeNames(lines.orEmpty().mapNotNull { it.selected } + listOfNotNull(runningScope), installed),
+            names = scopeNames(
+                lines.orEmpty().mapNotNull { it.selected ?: it.excluded } + listOfNotNull(runningScope, runningExcluded),
+                installed,
+            ),
         )
     }
 
+    private fun sessionState(id: Long, content: Loaded, state: CaptureState, order: SessionSort, refreshes: Int): SessionUiState {
+        val session = content.session
+        // 只有状态说"正在抓的就是这一次"时才能刷新；正在收尾时最后一批已经在写，没有可刷新的。
+        val running = (state as? CaptureState.Running)?.takeIf { it.sessionId == id && !session.finished }
+        return SessionUiState(
+            sessionId = id,
+            loading = false,
+            today = today(),
+            session = content.result.session,
+            apps = CaptureViews.sortGroups(content.result.apps, order, content.labels, collation()).map { group ->
+                val record = group.packageName?.let(content.known::get)
+                SessionAppUi(
+                    name = record?.label?.ifBlank { null },
+                    versionCode = record?.versionCode ?: 0,
+                    group = group,
+                    sharedNames = group.sharedBy.map { name -> content.known[name]?.label?.ifBlank { null } ?: name }.sortedWith(NAMES),
+                    browser = group.packageName?.let { it in content.browsers } == true,
+                )
+            },
+            sort = order,
+            // 同一时间只有一次抓包在跑，所以正在抓的时候没有结束时间的就是正在抓的那一次。
+            live = !session.finished && state.busy,
+            refreshable = running != null,
+            lastWrittenAt = running?.lastWrittenAt,
+            refreshes = refreshes,
+            names = content.names,
+            pastRetention = content.pastRetention,
+        )
+    }
+
+    /** 手机上哪些应用是浏览器。先给空的，不让页面等；问到了再补上。 */
+    private fun browsersNow(): Flow<Set<String>> = flow {
+        emit(emptySet())
+        emit(browsers())
+    }
+
+    /** "不抓的应用"里真的能排除的: 本应用自己必须留在 VPN 里，不算。 */
+    private fun excludable(packages: Set<String>): Set<String> = if (ownPackage in packages) packages - ownPackage else packages
+
     private fun setup(choice: Choice, installed: List<InstalledApp>?): CaptureSetup {
-        val packages = stillInstalled(choice.packages, installed)
+        val packages = stillInstalled(if (choice.excluding) excludable(choice.except) else choice.only, installed)
         val names = installed.orEmpty().filter { it.app.packageName in packages }.map(::displayName).sortedWith(NAMES)
         return CaptureSetup(
             durationMinutes = choice.durationMinutes,
-            selectedOnly = choice.selectedOnly,
+            mode = choice.mode,
             selected = packages.size,
             selectedNames = names.take(NAMES_SHOWN),
         )
     }
 
-    private fun picker(installed: List<InstalledApp>, selected: Set<String>, query: String): PickerUiState {
+    private fun picker(all: List<InstalledApp>, chosen: Set<String>, query: String, excluding: Boolean): PickerUiState {
+        // 挑不抓的应用时不列本应用自己: 它必须留在 VPN 里，选了也排除不了。
+        val installed = if (excluding) all.filter { it.app.packageName != ownPackage } else all
+        val selected = if (excluding) excludable(chosen) else chosen
         val wanted = query.trim().lowercase(Locale.ROOT)
         val sameName = installed.groupingBy { displayName(it).lowercase(Locale.ROOT) }.eachCount()
         val (shown, hidden) = installed
@@ -558,6 +725,7 @@ class CaptureViewModel(
             hidden = hidden.map(::row),
             selected = stillInstalled(selected, installed).size,
             total = installed.size,
+            excluding = excluding,
         )
     }
 
@@ -572,6 +740,15 @@ class CaptureViewModel(
 
         private val NAMES: Comparator<String> = String.CASE_INSENSITIVE_ORDER
 
+        /**
+         * 手机现在的语言的排序规则，不分大小写（重音还是分的）。
+         * 按字符编码比的话，中文的名称是乱的，带重音的字母会排到 z 后面。
+         */
+        internal fun localCollation(): Comparator<String> {
+            val collator = Collator.getInstance(Locale.getDefault()).apply { strength = Collator.SECONDARY }
+            return Comparator { a, b -> collator.compare(a, b) }
+        }
+
         private fun displayName(app: InstalledApp): String = app.app.label.ifBlank { app.app.packageName }
 
         /**
@@ -585,7 +762,7 @@ class CaptureViewModel(
         }
 
         /**
-         * 这些范围里选中的应用的名称（包名 → 名称）。应用列表里查不到的、没有名称的不在里面。
+         * 这些范围里点了名的应用（选中的，或者不抓的）的名称（包名 → 名称）。应用列表里查不到的、没有名称的不在里面。
          * 只留用得上的那几个: 页面拿到的不是整张应用列表。
          */
         private fun scopeNames(scopes: Collection<Set<String>>, installed: List<InstalledApp>?): Map<String, String> {
@@ -612,7 +789,9 @@ class CaptureViewModel(
             grants: StateFlow<Grants?>,
             channelOn: suspend () -> Boolean?,
             retention: Flow<RetentionPeriod>,
+            browsers: suspend () -> Set<String>,
+            ownPackage: String,
         ): ViewModelProvider.Factory =
-            viewModelFactory { initializer { CaptureViewModel(captures, repository, control, grants, channelOn, retention) } }
+            viewModelFactory { initializer { CaptureViewModel(captures, repository, control, grants, channelOn, retention, browsers, ownPackage) } }
     }
 }

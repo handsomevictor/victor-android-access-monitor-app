@@ -10,12 +10,14 @@ import android.net.VpnService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * 抓包的入口: 开始、停止，和给界面观察的状态。整个进程只有一个（[instance]）。
  *
  * - [start]: 先做 [StartGate] 的判断，过了才启动服务。结果马上返回；之后的进展看 [state]。
  * - [stop]: 让正在跑的服务收尾。
+ * - [writeNow]: 让正在跑的服务把攒着的记录马上写进库（界面上的"刷新"）。
  * - [state]: 空闲、要先请求同意、被拒绝、正在开始、正在抓、正在收尾、停了。
  *
  * 抓包只能由用户手动开始: 这里没有任何自己开始的路径，服务也不会被系统重新拉起来。
@@ -78,6 +80,17 @@ class CaptureController internal constructor() {
         return running.requestStop(StopReason.USER)
     }
 
+    /**
+     * 把正在进行的这次抓包攒着的记录马上写进库，写完才返回。没有新东西可写时也正常返回。
+     * 没有在抓时什么都不做，返回 false。
+     *
+     * 可以在主线程上调: 这里只是等，写库在服务自己的后台协程上。
+     */
+    suspend fun writeNow(): Boolean {
+        val running = service ?: return false
+        return running.writeNow()
+    }
+
     internal fun attach(running: CaptureVpnService) {
         service = running
     }
@@ -88,6 +101,18 @@ class CaptureController internal constructor() {
 
     internal fun update(next: CaptureState) {
         mutableState.value = next
+    }
+
+    /**
+     * 编号是 [sessionId] 的这次抓包刚把一批记录写进了库，时刻是 [at]。
+     *
+     * 只在状态还是"正在抓这一次"时记上。写库的协程和收尾的协程不是同一个，
+     * 所以用比较再换的办法改: 这边读到"正在抓"以后那边换成了"正在收尾"，不会被这边盖回去。
+     */
+    internal fun written(sessionId: Long, at: Long) {
+        mutableState.update { current ->
+            if (current is CaptureState.Running && current.sessionId == sessionId) current.copy(lastWrittenAt = at) else current
+        }
     }
 
     companion object {

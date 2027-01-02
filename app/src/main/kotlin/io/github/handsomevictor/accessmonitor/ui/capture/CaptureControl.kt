@@ -26,6 +26,12 @@ interface CaptureControl {
 
     /** 系统的"允许建 VPN"确认框。已经允许过是 null。 */
     fun consentIntent(): Intent?
+
+    /**
+     * 把正在进行的这次抓包攒着的记录马上写进库，写完才返回；没有新东西可写时也正常返回。
+     * 没有在抓时什么都不做，返回 false。可以在主线程上调: 这里只是等，写库在抓包服务自己的后台协程上。
+     */
+    suspend fun writeNow(): Boolean
 }
 
 /** 正式的实现: 交给整个进程共用的那一个 [CaptureController]。 */
@@ -43,4 +49,6 @@ class SystemCaptureControl(
     override fun stop(): Boolean = controller.stop()
 
     override fun consentIntent(): Intent? = controller.consentIntent(appContext)
+
+    override suspend fun writeNow(): Boolean = controller.writeNow()
 }

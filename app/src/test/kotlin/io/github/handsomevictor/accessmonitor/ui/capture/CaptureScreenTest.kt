@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isHeading
@@ -58,7 +60,7 @@ class CaptureScreenTest {
     private val actions = CaptureActions(
         onOpenSession = { events += "open:$it" },
         onDuration = { events += "duration:$it" },
-        onSelectedOnly = { events += "selectedOnly:$it" },
+        onScope = { events += "scope:$it" },
         onPickApps = { events += "pick" },
         onStart = { events += "start" },
         onStop = { events += "stop" },
@@ -67,6 +69,7 @@ class CaptureScreenTest {
         onDismiss = { events += "dismiss" },
         onSetUpNotifications = { events += "notify:$it" },
         onOpenAppInfo = { events += "appInfo" },
+        onRefresh = { events += "refresh" },
     )
     private val zone = TimeZone.getDefault()
 
@@ -195,7 +198,7 @@ class CaptureScreenTest {
 
         composeRule.onNodeWithTag(TestTags.CAPTURE_SCOPE_SELECTED).performClick()
         composeRule.onNodeWithTag(TestTags.CAPTURE_SCOPE_ALL).performClick()
-        assertEquals(listOf("selectedOnly:true", "selectedOnly:false"), events)
+        assertEquals(listOf("scope:ONLY", "scope:ALL"), events)
     }
 
     @Test
@@ -935,5 +938,152 @@ class CaptureScreenTest {
         val content = list().fetchSemanticsNode().boundsInRoot
         assertTrue("原因在按钮上面", reason.bottom <= bar.top)
         assertTrue("内容区 ${content.height} 比底部那一块 ${bar.bottom - reason.top} 高", content.height > bar.bottom - reason.top)
+    }
+
+    // ---------------------------------------------------------------- 全部应用，除了选中的
+
+    @Test
+    fun `抓哪些应用 - 第三个选项是全部应用除了我选的；点它就通知`() {
+        show(CaptureSamples.ready())
+        val except = composeRule.onNodeWithTag(TestTags.CAPTURE_SCOPE_EXCEPT)
+        except.assertIsDisplayed().assertIsNotSelected().assertHeightIsAtLeast(48.dp)
+        assertEquals(listOf("All apps except the ones I choose"), spoken(except.fetchSemanticsNode().config))
+        // 三个选项从上到下: 全部、只抓选中的、除了选中的。
+        val tops = listOf(TestTags.CAPTURE_SCOPE_ALL, TestTags.CAPTURE_SCOPE_SELECTED, TestTags.CAPTURE_SCOPE_EXCEPT)
+            .map { composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.top }
+        assertEquals(tops.sorted(), tops)
+        nowhere(says("Apps you leave out connect as usual"))
+
+        except.performClick()
+        assertEquals(listOf("scope:EXCEPT"), events)
+    }
+
+    @Test
+    fun `除了我选的、一个都没选 - 开始按钮点不了，它上面写明是还没有选不抓的应用`() {
+        show(CaptureSamples.excepting(0))
+        composeRule.onNodeWithTag(TestTags.CAPTURE_SCOPE_EXCEPT).assertIsSelected()
+        composeRule.onNodeWithTag(TestTags.CAPTURE_SCOPE_ALL).assertIsNotSelected()
+        composeRule.onNodeWithTag(TestTags.CAPTURE_SCOPE_SELECTED).assertIsNotSelected()
+        assertEquals(
+            listOf("Choose apps to leave out", "No apps chosen yet"),
+            spoken(scrollTo(hasTestTag(TestTags.CAPTURE_PICK)).fetchSemanticsNode().config),
+        )
+        val reason = composeRule.onNode(
+            says("You haven't chosen any apps to leave out, so the capture can't start. Choose at least one, or switch to “All apps”.", exact = true),
+        ).assertIsDisplayed()
+        nowhere(says("You haven't chosen any apps, so the capture can't start."))
+        start().assertIsDisplayed().assertIsNotEnabled()
+        assertTrue(reason.fetchSemanticsNode().boundsInRoot.bottom <= start().fetchSemanticsNode().boundsInRoot.top)
+        start().performClick()
+        assertEquals("点不了", emptyList<String>(), events)
+
+        scrollTo(hasTestTag(TestTags.CAPTURE_PICK)).performClick()
+        assertEquals(listOf("pick"), events)
+    }
+
+    @Test
+    fun `除了我选的、选了两个 - 写着不抓几个、是谁；下面一句说不抓的应用会怎样；可以开始`() {
+        show(CaptureSamples.excepting(2))
+        assertEquals(
+            listOf("Choose apps to leave out", "2 apps left out\nExample Chat, Example Maps"),
+            spoken(scrollTo(hasTestTag(TestTags.CAPTURE_PICK)).fetchSemanticsNode().config),
+        )
+        scrollTo(
+            "Apps you leave out connect as usual. Their traffic doesn't pass through Watchful, so it isn't recorded.",
+        ).assertIsDisplayed()
+        nowhere(says("You haven't chosen any apps"))
+        start().assertIsDisplayed().assertIsEnabled().performClick()
+        assertEquals(listOf("start"), events)
+    }
+
+    @Test
+    fun `只抓我选的 - 没有那句不抓的应用会怎样`() {
+        show(CaptureSamples.picked(2))
+        nowhere(says("Apps you leave out"))
+        nowhere(says("left out"))
+    }
+
+    @Test
+    fun `正在抓、除了几个应用 - 范围写全部应用里去掉了几个，下一项写不抓的是谁`() {
+        show(CaptureSamples.running(excluded = CaptureSamples.FOUR_EXCLUDED))
+        composeRule.onNode(fact("Apps being captured", "All apps except the ones left out")).assertIsDisplayed()
+        composeRule.onNode(fact("Apps left out", "com.example.old, Suite Calendar, Suite Mail and 1 more")).assertIsDisplayed()
+    }
+
+    @Test
+    fun `正在抓、别的范围 - 没有不抓的应用那一项`() {
+        show(CaptureSamples.running(selected = setOf(CaptureSamples.CHAT)))
+        nowhere(says("Apps left out", exact = true))
+    }
+
+    // ---------------------------------------------------------------- 上次更新和刷新
+
+    @Test
+    fun `正在抓 - 目前记到的下面写着这些数是什么时候的，旁边有刷新按钮，点了就通知`() {
+        show(CaptureSamples.running())
+        val inCard = hasAnyAncestor(hasTestTag(TestTags.CAPTURE_RUNNING))
+        val updated = composeRule.onNode(hasTestTag(TestTags.CAPTURE_UPDATED) and inCard)
+        updated.assertIsDisplayed().assert(says("Updated 11:59:42 AM", exact = true))
+        val recorded = composeRule.onNode(fact("Recorded so far", "2 apps · 3 domain names · 1 address without a domain name"))
+        assertTrue("紧接在目前记到的下面", updated.fetchSemanticsNode().boundsInRoot.top >= recorded.fetchSemanticsNode().boundsInRoot.bottom)
+
+        val button = composeRule.onNode(hasTestTag(TestTags.CAPTURE_REFRESH) and inCard)
+        button.assertIsDisplayed().assert(hasClickAction()).assert(says("Refresh", exact = true))
+        // 按钮本身可以小一点，系统会把它周围也算进能点的范围。
+        val least = with(composeRule.density) { 48.dp.toPx() }
+        val touch = button.fetchSemanticsNode().touchBoundsInRoot
+        assertTrue("刷新按钮: $touch", touch.width >= least - 0.5f && touch.height >= least - 0.5f)
+        button.performClick()
+        assertEquals(listOf("refresh"), events)
+    }
+
+    @Test
+    fun `正在抓、还没有往库里写过 - 写还没有更新`() {
+        show(CaptureSamples.running(recorded = false))
+        composeRule.onNodeWithTag(TestTags.CAPTURE_UPDATED).assert(says("Not updated yet", exact = true))
+        composeRule.onNodeWithTag(TestTags.CAPTURE_REFRESH).assertIsDisplayed()
+    }
+
+    @Test
+    fun `没有在抓 - 没有上次更新，也没有刷新按钮`() {
+        show(CaptureSamples.history())
+        nowhere(hasTestTag(TestTags.CAPTURE_UPDATED))
+        nowhere(hasTestTag(TestTags.CAPTURE_REFRESH))
+    }
+
+    @Test
+    fun `正在停止 - 没有上次更新，也没有刷新按钮`() {
+        show(CaptureSamples.history().copy(phase = CapturePhase.Stopping))
+        nowhere(hasTestTag(TestTags.CAPTURE_UPDATED))
+        nowhere(hasTestTag(TestTags.CAPTURE_REFRESH))
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 全部应用除了我选的`() {
+        show(CaptureSamples.excepting(2))
+        assertEquals(listOf("全部应用，除了我选的"), spoken(composeRule.onNodeWithTag(TestTags.CAPTURE_SCOPE_EXCEPT).fetchSemanticsNode().config))
+        assertEquals(
+            listOf("选择不抓的应用", "不抓 2 个应用\nExample Chat、Example Maps"),
+            spoken(scrollTo(hasTestTag(TestTags.CAPTURE_PICK)).fetchSemanticsNode().config),
+        )
+        scrollTo("不抓的应用照常联网。它们的流量不经过访问监控，所以不会被记录。").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 除了我选的、一个都没选`() {
+        show(CaptureSamples.excepting(0))
+        composeRule.onNode(says("还没有选不抓的应用，所以不能开始。先选至少一个，或者改成“全部应用”。", exact = true)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 正在抓时不抓的是谁、上次更新`() {
+        show(CaptureSamples.running(excluded = setOf(CaptureSamples.SUITE_MAIL, CaptureSamples.OLD)))
+        composeRule.onNode(fact("正在抓哪些应用", "全部应用，除了不抓的")).assertIsDisplayed()
+        composeRule.onNode(fact("不抓的应用", "com.example.old、Suite Mail")).assertIsDisplayed()
+        composeRule.onNodeWithTag(TestTags.CAPTURE_UPDATED).assert(says("上次更新 11:59:42", exact = true))
+        composeRule.onNodeWithTag(TestTags.CAPTURE_REFRESH).assert(says("刷新", exact = true))
     }
 }

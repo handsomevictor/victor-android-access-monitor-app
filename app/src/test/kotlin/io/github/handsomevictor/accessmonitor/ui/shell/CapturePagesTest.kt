@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -41,6 +42,7 @@ import io.github.handsomevictor.accessmonitor.capture.CaptureState
 import io.github.handsomevictor.accessmonitor.capture.StartRefusal
 import io.github.handsomevictor.accessmonitor.capture.StartResult
 import io.github.handsomevictor.accessmonitor.capture.StopReason
+import io.github.handsomevictor.accessmonitor.core.capture.SessionSort
 import io.github.handsomevictor.accessmonitor.core.model.AppRecord
 import io.github.handsomevictor.accessmonitor.core.model.AppState
 import io.github.handsomevictor.accessmonitor.core.model.Reading
@@ -66,6 +68,7 @@ import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.capture.CapturePhase
 import io.github.handsomevictor.accessmonitor.ui.capture.CaptureViewModel
 import io.github.handsomevictor.accessmonitor.ui.capture.FakeCaptureControl
+import io.github.handsomevictor.accessmonitor.ui.capture.ScopeMode
 import io.github.handsomevictor.accessmonitor.ui.capture.says
 import io.github.handsomevictor.accessmonitor.ui.nav.Navigator
 import io.github.handsomevictor.accessmonitor.ui.nav.Route
@@ -422,7 +425,7 @@ class CapturePagesTest {
         install()
         show()
         composeRule.onNodeWithTag(TestTags.CAPTURE_SCOPE_SELECTED).performClick()
-        await("只抓选中的") { viewModel.page.value.setup.selectedOnly }
+        await("只抓选中的") { viewModel.page.value.setup.mode == ScopeMode.ONLY }
         startButton().assertIsNotEnabled()
         composeRule.onNode(says("You haven't chosen any apps, so the capture can't start.")).assertIsDisplayed()
 
@@ -446,6 +449,82 @@ class CapturePagesTest {
 
         startButton().assertIsEnabled().performClick()
         assertEquals(listOf(CaptureRequest(CaptureScope.Selected(setOf(chat)), 30)), control.requests)
+    }
+
+    @Test
+    fun `全部应用除了我选的 - 没选时不能开始；去挑一个不抓的，回来写着不抓谁；开始时交给抓包的是不抓的那几个`() {
+        install()
+        show()
+        inList(hasTestTag(TestTags.CAPTURE_SCOPE_EXCEPT)).performClick()
+        await("除了选中的") { viewModel.page.value.setup.mode == ScopeMode.EXCEPT }
+        startButton().assertIsNotEnabled()
+        composeRule.onNode(says("You haven't chosen any apps to leave out, so the capture can't start.")).assertIsDisplayed()
+
+        inList(hasTestTag(TestTags.CAPTURE_PICK)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(Route.CapturePicker, navigator.current)
+        await("应用列表") { composeRule.onAllNodes(hasTestTag(TestTags.PICKER_APP)).fetchSemanticsNodes().size == 2 }
+        composeRule.onNode(says("Apps left out", exact = true)).assertIsDisplayed()
+        composeRule.onNode(says("The apps you check here are left out. All other apps are captured.", exact = true)).assertIsDisplayed()
+        val chatRow = hasTestTag(TestTags.PICKER_APP) and says("Chat", exact = true)
+        composeRule.onNode(chatRow).assertIsOff().performClick()
+        await("选上了") { viewModel.picker.value.selected == 1 }
+        composeRule.onNode(chatRow).assertIsOn()
+        composeRule.onNode(says("1 app left out", exact = true)).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(TestTags.PICKER_DONE).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(Route.Overview, Route.Capture), navigator.backStack)
+        await("不抓聊天") { viewModel.page.value.setup.selectedNames == listOf("Chat") }
+        inList(hasTestTag(TestTags.CAPTURE_PICK) and says("1 app left out\nChat", exact = true)).assertIsDisplayed()
+        // 换成只抓我选的: 那一份清单是空的，刚才挑的没有带过去。
+        inList(hasTestTag(TestTags.CAPTURE_SCOPE_SELECTED)).performClick()
+        await("只抓选中的") { viewModel.page.value.setup.mode == ScopeMode.ONLY }
+        startButton().assertIsNotEnabled()
+        inList(hasTestTag(TestTags.CAPTURE_SCOPE_EXCEPT)).performClick()
+        await("除了选中的") { viewModel.page.value.setup.let { it.mode == ScopeMode.EXCEPT && it.selected == 1 } }
+
+        startButton().assertIsEnabled().performClick()
+        assertEquals(listOf(CaptureRequest(CaptureScope.AllExcept(setOf(chat)), 30)), control.requests)
+    }
+
+    @Test
+    fun `正在抓的时候 - 抓包页和结果页都写着上次更新；点刷新让抓包马上写库，时刻跟着变；结果页能换排序`() {
+        install()
+        show()
+        startButton().performClick()
+        val id = serviceStarts()
+        runBlocking { check(captures.recordRows(id, listOf(row("example.com", "192.0.2.10", up = 1_000, down = 20_000)))) }
+        phase("正在抓") { it is CapturePhase.Running }
+        inList(hasTestTag(TestTags.CAPTURE_UPDATED)).assert(says("Not updated yet", exact = true))
+
+        // 10:00:07 写进库的。
+        control.writtenAt = now + 7_000
+        inList(hasTestTag(TestTags.CAPTURE_REFRESH)).performClick()
+        await("抓包页上的时刻") { exists(hasTestTag(TestTags.CAPTURE_UPDATED) and says("Updated 10:00:07 AM", exact = true)) }
+        assertEquals(1, control.writes)
+
+        inList(hasTestTag(TestTags.CAPTURE_VIEW_LIVE)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(Route.CaptureSession(id), navigator.current)
+        await("目前的结果") { exists(hasTestTag(TestTags.SESSION_APP) and says("Chat", exact = true)) }
+        composeRule.onNodeWithTag(TestTags.CAPTURE_UPDATED).assert(says("Updated 10:00:07 AM", exact = true))
+
+        control.writtenAt = now + 21_000
+        composeRule.onNodeWithTag(TestTags.CAPTURE_REFRESH).performClick()
+        await("结果页上的时刻") { exists(hasTestTag(TestTags.CAPTURE_UPDATED) and says("Updated 10:00:21 AM", exact = true)) }
+        assertEquals(2, control.writes)
+
+        composeRule.onNodeWithTag(TestTags.SESSION_LIST).performScrollToNode(hasTestTag(TestTags.SESSION_SORT))
+        composeRule.onNodeWithTag(TestTags.SESSION_SORT).assert(says("Sort: Data", exact = true)).performClick()
+        composeRule.onNodeWithTag(TestTags.SESSION_SORT_OPTION + "NAME").performClick()
+        await("按名称排") { exists(hasTestTag(TestTags.SESSION_SORT) and says("Sort: Name", exact = true)) }
+        assertEquals(SessionSort.NAME, viewModel.session.value.sort)
+
+        // 停了以后: 没有上次更新，也没有刷新按钮。
+        serviceStops(id, StopReason.USER)
+        await("停了") { !exists(hasTestTag(TestTags.CAPTURE_UPDATED)) }
+        assertFalse(exists(hasTestTag(TestTags.CAPTURE_REFRESH)))
     }
 
     @Test

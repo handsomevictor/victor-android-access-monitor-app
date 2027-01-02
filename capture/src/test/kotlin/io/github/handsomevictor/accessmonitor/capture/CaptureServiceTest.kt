@@ -18,6 +18,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.handsomevictor.accessmonitor.core.net.CaptureScope
 import io.github.handsomevictor.accessmonitor.core.net.MergedFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -193,6 +194,33 @@ class CaptureServiceTest {
         assertEquals(CaptureState.Idle, controller.state.value)
     }
 
+    @Test
+    fun `没有在抓的时候要求马上写 - 什么都不做，马上返回`() {
+        assertFalse(runBlocking { controller.writeNow() })
+        assertEquals(CaptureState.Idle, controller.state.value)
+    }
+
+    @Test
+    fun `写进库的时刻 - 只记在正在抓的这一次上；别的状态、别的会话不动`() {
+        val running = CaptureState.Running(5, 1_000, null, CaptureScope.All)
+        assertNull(running.lastWrittenAt)
+        controller.update(running)
+        controller.written(5, 2_000)
+        assertEquals(running.copy(lastWrittenAt = 2_000), controller.state.value)
+        controller.written(5, 3_000)
+        assertEquals(running.copy(lastWrittenAt = 3_000), controller.state.value)
+        // 别的会话的不算。
+        controller.written(6, 9_000)
+        assertEquals(running.copy(lastWrittenAt = 3_000), controller.state.value)
+
+        // 已经在收尾、停了、空闲: 不会被盖回"正在抓"。
+        for (other in listOf(CaptureState.Stopping(StopReason.USER, 5), CaptureState.Stopped(StopReason.USER, 5), CaptureState.Idle, CaptureState.Starting(CaptureScope.All))) {
+            controller.update(other)
+            controller.written(5, 4_000)
+            assertEquals(other, controller.state.value)
+        }
+    }
+
     // ---------------------------------------------------------------- 启动指令
 
     @Test
@@ -217,6 +245,8 @@ class CaptureServiceTest {
         assertNull(CaptureVpnService.planFrom(intent(null, 10), debuggable = false))
         assertNull(CaptureVpnService.planFrom(intent("not a package,", 10), debuggable = false))
         assertEquals(CaptureScope.Selected(setOf("com.example.a")), CaptureVpnService.planFrom(intent("com.example.a", 10), false)?.scope)
+        assertEquals(CaptureScope.AllExcept(setOf("com.example.a", "com.example.b")), CaptureVpnService.planFrom(intent("*-com.example.b,com.example.a", 10), false)?.scope)
+        assertNull(CaptureVpnService.planFrom(intent("*-", 10), debuggable = false))
     }
 
     @Test

@@ -58,13 +58,89 @@ class CaptureRecordsTest {
     @Test
     fun `任意范围存了再读回来不变；任意文字读的时候不抛异常，读得懂的再存一次、再读回来不变`() {
         val names = Arb.element("com.example.a", "com.example.b", "com.example.c_d", "org.example.e1", "example")
-        PropTest.forAll(Arb.set(names, 0..5)) { packages ->
-            val scope = if (packages.isEmpty()) CaptureScope.All else CaptureScope.Selected(packages)
+        PropTest.forAll(Arb.set(names, 0..5), Arb.element(false, true)) { packages, except ->
+            val scope = when {
+                packages.isEmpty() -> CaptureScope.All
+                except -> CaptureScope.AllExcept(packages)
+                else -> CaptureScope.Selected(packages)
+            }
             assertEquals(scope, CaptureScope.decode(CaptureScope.encode(scope)))
         }
         PropTest.forAll(Arb.string(0..40)) { text ->
             val scope = CaptureScope.decode(text)
             if (scope != null) assertEquals(scope, CaptureScope.decode(CaptureScope.encode(scope)))
+        }
+    }
+
+    // ---------------------------------------------------------------- 范围: 全部应用，除了指定的
+
+    @Test
+    fun `除了指定的应用 - 存成星号、减号，后面是排好序用逗号连起来的包名；读回来一样`() {
+        assertEquals("*-com.example.a", CaptureScope.encode(CaptureScope.AllExcept(setOf("com.example.a"))))
+        assertEquals(
+            "*-com.example.a,com.example.b,com.example.c",
+            CaptureScope.encode(CaptureScope.AllExcept(linkedSetOf("com.example.c", "com.example.a", "com.example.b"))),
+        )
+        assertEquals(CaptureScope.AllExcept(setOf("com.example.a")), CaptureScope.decode("*-com.example.a"))
+        assertEquals(CaptureScope.AllExcept(setOf("com.example.a", "com.example.b")), CaptureScope.decode("*-com.example.b,com.example.a"))
+        assertEquals(CaptureScope.AllExcept(setOf("com.example.a")), CaptureScope.decode("*-com.example.a,com.example.a"))
+    }
+
+    @Test
+    fun `除了指定的应用 - 至少一个，包名里不能有存不了的字符；读不懂的是 null`() {
+        assertThrows(IllegalArgumentException::class.java) { CaptureScope.AllExcept(emptySet()) }
+        for (name in listOf("", "com.example.a,com.example.b", "*", "com.example.*", "com example", "com.example.a\n")) {
+            assertThrows(IllegalArgumentException::class.java, { CaptureScope.AllExcept(setOf("com.example.ok", name)) }, name)
+        }
+        for (text in listOf("*-", "*-,", "*-com.example.a,", "*-,com.example.a", "*-com.example.a,,com.example.b", "*-*", "*-com.example.a,*", "*-com example", "**-com.example.a", "-*", "*- com.example.a")) {
+            assertNull(CaptureScope.decode(text), text)
+        }
+    }
+
+    @Test
+    fun `三种范围互不相等，存成的文字也互不相同`() {
+        val packages = setOf("com.example.a", "com.example.b")
+        val scopes = listOf(CaptureScope.All, CaptureScope.Selected(packages), CaptureScope.AllExcept(packages))
+        assertEquals(3, scopes.toSet().size)
+        assertEquals(3, scopes.map(CaptureScope::encode).toSet().size)
+    }
+
+    /** 加"除了指定的应用"之前的读法: 只有"全部"和选中的清单两种。库里已经存着的文字都是照它写的。 */
+    private fun decodeBefore(text: String): CaptureScope? {
+        if (text == "*") return CaptureScope.All
+        val names = text.split(',')
+        if (!names.all { name -> name.isNotEmpty() && name.none { it == ',' || it == '*' || it.isWhitespace() } }) return null
+        return CaptureScope.Selected(names.toSet())
+    }
+
+    @Test
+    fun `PT-64 库里已经存着的旧文字 - 读出来和以前一样`() {
+        assertEquals(CaptureScope.All, CaptureScope.decode("*"))
+        assertEquals(CaptureScope.Selected(setOf("com.example.a")), CaptureScope.decode("com.example.a"))
+        assertEquals(CaptureScope.Selected(setOf("com.example.a", "org.example.b_c")), CaptureScope.decode("com.example.a,org.example.b_c"))
+        // 带减号的名字以前就读得懂，现在还是选中的清单，不会被当成"除了"。
+        assertEquals(CaptureScope.Selected(setOf("-com.example.a")), CaptureScope.decode("-com.example.a"))
+        assertEquals(CaptureScope.Selected(setOf("a-b", "-")), CaptureScope.decode("a-b,-"))
+
+        // 以前存得出来的每一种文字（"全部"，或者任意几个包名的清单）。
+        val names = Arb.element("com.example.a", "com.example.b", "com.example.c_d", "org.example.e1", "example", "a-b", "-x")
+        PropTest.forAll(Arb.set(names, 0..6)) { packages ->
+            val stored = if (packages.isEmpty()) "*" else packages.sorted().joinToString(",")
+            val before = decodeBefore(stored)
+            assertEquals(if (packages.isEmpty()) CaptureScope.All else CaptureScope.Selected(packages), before)
+            assertEquals(before, CaptureScope.decode(stored))
+        }
+        // 任意文字: 以前读得懂的，现在读出来一样；现在多读懂的只有以"星号、减号"开头的。
+        val pieces = Arb.list(Arb.element("com.example.a", "b", ",", "*", "-", " ", "*-", "x.y"), 0..6)
+        PropTest.forAll(pieces) { parts ->
+            val text = parts.joinToString("")
+            val before = decodeBefore(text)
+            val now = CaptureScope.decode(text)
+            if (before != null) assertEquals(before, now, text)
+            if (before == null && now != null) {
+                assertTrue(text.startsWith("*-"), text)
+                assertTrue(now is CaptureScope.AllExcept, text)
+            }
         }
     }
 

@@ -11,6 +11,7 @@ import io.github.handsomevictor.accessmonitor.core.capture.ConnectionLine
 import io.github.handsomevictor.accessmonitor.core.capture.Endpoint
 import io.github.handsomevictor.accessmonitor.core.capture.SeenLine
 import io.github.handsomevictor.accessmonitor.core.capture.SessionLine
+import io.github.handsomevictor.accessmonitor.core.capture.SessionSort
 import io.github.handsomevictor.accessmonitor.core.capture.Traffic
 import io.github.handsomevictor.accessmonitor.core.net.HostSource
 import io.github.handsomevictor.accessmonitor.ui.charts.ChartText
@@ -57,14 +58,19 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
      * 选了哪些应用，两行: "已选 5 个应用"，下面是名称"甲、乙、丙，还有 2 个"。一个都没选时是"还没有选"。
      *
      * @param names 要写出来的那几个名称。比 [count] 少时，后面写还有几个。
+     * @param excluding 挑的是不抓的应用: 第一行写"不抓 5 个应用"。
      */
-    fun picked(count: Int, names: List<String>): String {
+    fun picked(count: Int, names: List<String>, excluding: Boolean = false): String {
         if (count <= 0) return text(R.string.capture_pick_none)
-        return lines(plural(R.plurals.capture_pick_count, count.toLong()), names(names, count))
+        return lines(pickedCount(count, excluding), names(names, count))
     }
 
-    /** "已选 5 个应用"。一个都没选时是"还没有选"。 */
-    fun pickedCount(count: Int): String = if (count <= 0) text(R.string.capture_pick_none) else plural(R.plurals.capture_pick_count, count.toLong())
+    /** "已选 5 个应用"；挑的是不抓的应用时是"不抓 5 个应用"。一个都没选时是"还没有选"。 */
+    fun pickedCount(count: Int, excluding: Boolean = false): String = when {
+        count <= 0 -> text(R.string.capture_pick_none)
+        excluding -> plural(R.plurals.capture_except_count, count.toLong())
+        else -> plural(R.plurals.capture_pick_count, count.toLong())
+    }
 
     /**
      * 几个名称连成一句: "甲、乙、丙"。一共有 [total] 个而只写出来一部分时: "甲、乙、丙，还有 2 个"。
@@ -87,6 +93,26 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
     /** 正在抓的这一次目前记到了什么。库里还没有它的记录、或者一条连接都还没有时是"还没有记到连接"。 */
     fun recorded(line: SessionLine?): String = if (line == null || line.empty) text(R.string.capture_recorded_none) else found(line)
 
+    /**
+     * 正在抓的这一次，页面上的数是什么时候的: "上次更新 12:01:05"。还没有写过库时是"还没有更新"。
+     *
+     * 写到秒: 记录隔几秒写一次，只写到分的话刷新前后看不出变化。只写时刻不写日期: 它只在正在抓的时候出现，说的总是刚才。
+     */
+    fun updated(lastWrittenAt: Long?): String =
+        if (lastWrittenAt == null) text(R.string.capture_updated_never) else text(R.string.capture_updated, whenText.clockSeconds(lastWrittenAt))
+
+    /** 结果页里一种排法的名字: "流量""名称""连接数"。 */
+    fun sortName(sort: SessionSort): String = text(
+        when (sort) {
+            SessionSort.TRAFFIC -> R.string.session_sort_traffic
+            SessionSort.NAME -> R.string.sort_name
+            SessionSort.CONNECTIONS -> R.string.session_sort_connections
+        },
+    )
+
+    /** 选排序的按钮上写的字: "排序：流量"。 */
+    fun sortLabel(sort: SessionSort): String = text(R.string.session_sort, sortName(sort))
+
     // ---------------------------------------------------------------- 一次抓包
 
     /** 什么时候开始的，单独成行: "今天 09:00"。 */
@@ -106,12 +132,24 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
      *
      * 只写个数的话，过几天回来看已经不记得选的是谁。名称按字母排，最多写 [SCOPE_NAMES] 个。
      *
-     * @param selected 选中的应用（包名）。null 是全部应用。
+     * 范围是"全部应用，除了指定的"时只写这一句，不在这里列名称: 没有抓的那几个另起一项写（[excluded]），
+     * 接在"除了"后面的话，"还有 2 个"读不出是抓了还是没抓。
+     *
+     * @param selected 选中的应用（包名）。null 是全部应用，或者全部应用里去掉几个。
      * @param names 包名对应的名称。里面查不到的（已经卸载的、没有名称的）写包名。
+     * @param excluded 没有抓的应用（包名）。null 是没有这回事。
      */
-    fun scope(selected: Set<String>?, names: Map<String, String> = emptyMap()): String {
-        if (selected == null) return text(R.string.capture_scope_all)
-        val shown = selected.map { names[it] ?: it }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+    fun scope(selected: Set<String>?, names: Map<String, String> = emptyMap(), excluded: Set<String>? = null): String {
+        if (selected == null) return text(if (excluded == null) R.string.capture_scope_all else R.string.capture_scope_all_except)
+        return named(selected, names)
+    }
+
+    /** 没有抓的是哪些应用: "甲、乙、丙，还有 2 个"。写法和选中的那几个一样。放在写着"没有抓的应用"的小标题下面。 */
+    fun excluded(excluded: Set<String>, names: Map<String, String> = emptyMap()): String = named(excluded, names)
+
+    /** 点了名的几个应用的名称，按字母排，最多写 [SCOPE_NAMES] 个；查不到名称的写包名。 */
+    private fun named(packages: Set<String>, names: Map<String, String>): String {
+        val shown = packages.map { names[it] ?: it }.sortedWith(String.CASE_INSENSITIVE_ORDER)
         return names(shown.take(SCOPE_NAMES), shown.size).orEmpty()
     }
 
@@ -132,16 +170,22 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
      * 列表里一次抓包的摘要: 第一行是多久、抓的范围，第二行是记到了什么，第三行是多少流量。
      *
      * 这里没有小标题，范围和有连接的应用数挨在一起，各自写明是哪一个。
-     * 范围是选中的几个应用时写出名称，单独一行: 名称接在时长后面一行放不下。
+     * 范围是选中的几个应用、或者全部应用里去掉几个时写出名称，单独一行: 名称接在时长后面一行放不下。
      * 流量单独一行: 接在第二行后面的话，字体大时它会被单独挤到下一行，前面留一个分隔点。
      *
      * @param names 包名对应的名称，见 [scope]。
      */
     fun sessionSummary(line: SessionLine, names: Map<String, String> = emptyMap()): String {
         val lasted = duration(line)?.let { text(R.string.capture_duration, it) } ?: text(R.string.capture_unfinished)
+        val selected = line.selected
+        val excluded = line.excluded
         return lines(
-            if (line.selected == null) joined(lasted, text(R.string.capture_row_scope_all)) else lasted,
-            if (line.selected == null) null else text(R.string.capture_row_scope_named, scope(line.selected, names)),
+            if (selected == null && excluded == null) joined(lasted, text(R.string.capture_row_scope_all)) else lasted,
+            when {
+                selected != null -> text(R.string.capture_row_scope_named, scope(selected, names))
+                excluded != null -> text(R.string.capture_row_scope_except, excluded(excluded, names))
+                else -> null
+            },
             found(line, R.plurals.capture_row_apps),
             if (line.empty) null else trafficLine(line.traffic),
         )
@@ -166,17 +210,23 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
      * @param sharedNames 这一组是几个应用共用一个身份的: 最前面写它们的名称，多了只写前几个。
      * @param unknown 这一组是"认不出是哪个应用"的，现在收着: 最前面加一行为什么认不出。
      *   这一组常常流量最大，只有数字的话像是有不明的东西在用网；展开以后下面有完整的说明，不用再写。
+     * @param connections 把连接次数也写出来。按连接数排的时候用: 不写的话，看不出为什么是这个顺序。
      */
     fun groupSummary(
         group: AppGroup,
         unnamed: Boolean = false,
         sharedNames: List<String> = emptyList(),
         unknown: Boolean = false,
+        connections: Boolean = false,
     ): String = lines(
         if (unnamed) text(R.string.session_unnamed_app) else null,
         if (unknown) text(R.string.session_unknown_brief) else null,
         names(sharedNames.take(SHARED_NAMES_IN_SUMMARY), sharedNames.size),
-        joined(hosts(group.hosts.size), addresses(group.addresses.size)).ifEmpty { null },
+        joined(
+            if (connections) plural(R.plurals.capture_count_connections, group.traffic.connections) else null,
+            hosts(group.hosts.size),
+            addresses(group.addresses.size),
+        ).ifEmpty { null },
         trafficLine(group.traffic),
     )
 

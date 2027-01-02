@@ -652,4 +652,146 @@ class CaptureViewsTest {
             assertEquals(trafficOf(counted), trafficOfParts(lines.map { it.traffic }))
         }
     }
+
+    // ---------------------------------------------------------------- 结果页的排序
+
+    private fun group(packageName: String?, bytes: Long, connections: Long, sharedUid: Int? = null) = AppGroup(
+        packageName = packageName,
+        traffic = Traffic(connections, bytesUp = bytes / 2, bytesDown = bytes - bytes / 2),
+        hosts = emptyList(),
+        addresses = emptyList(),
+        sharedUid = sharedUid,
+        sharedBy = if (sharedUid == null) emptyList() else listOf("com.example.s1", "com.example.s2"),
+    )
+
+    private fun List<AppGroup>.keys(): List<String> = map { it.packageName ?: it.sharedUid?.let { uid -> "uid:$uid" } ?: "?" }
+
+    @Test
+    fun `排序 - 按流量从大到小、按连接数从多到少；一样时按包名`() {
+        val groups = listOf(
+            group("com.example.b", bytes = 500, connections = 2),
+            group("com.example.a", bytes = 500, connections = 9),
+            group("com.example.c", bytes = 900, connections = 2),
+            group("com.example.d", bytes = 100, connections = 30),
+        )
+        assertEquals(
+            listOf("com.example.c", "com.example.a", "com.example.b", "com.example.d"),
+            CaptureViews.sortGroups(groups, SessionSort.TRAFFIC).keys(),
+        )
+        assertEquals(
+            listOf("com.example.d", "com.example.a", "com.example.b", "com.example.c"),
+            CaptureViews.sortGroups(groups, SessionSort.CONNECTIONS).keys(),
+        )
+    }
+
+    @Test
+    fun `排序 - 按名字，用显示的名称，不分大小写，没有名称的用包名；名称一样时按包名`() {
+        val groups = listOf(
+            group("com.example.zebra", bytes = 1, connections = 1),
+            group("com.example.apple", bytes = 2, connections = 1),
+            group("com.example.mango", bytes = 3, connections = 1),
+            group("com.example.same2", bytes = 4, connections = 1),
+            group("com.example.same1", bytes = 5, connections = 1),
+            group("com.example.unnamed", bytes = 6, connections = 1),
+        )
+        val names = mapOf(
+            "com.example.zebra" to "alpha",
+            "com.example.apple" to "Zulu",
+            "com.example.mango" to "Bravo",
+            "com.example.same1" to "Notes",
+            "com.example.same2" to "notes",
+        )
+        assertEquals(
+            // alpha、Bravo、com.example.unnamed（用包名排）、Notes 和 notes（名称不分大小写一样，按包名）、Zulu。
+            listOf("com.example.zebra", "com.example.mango", "com.example.unnamed", "com.example.same1", "com.example.same2", "com.example.apple"),
+            CaptureViews.sortGroups(groups, SessionSort.NAME, names).keys(),
+        )
+        // 不给名称时全部按包名。
+        assertEquals(
+            groups.map { it.packageName }.sortedBy { it },
+            CaptureViews.sortGroups(groups, SessionSort.NAME).map { it.packageName },
+        )
+    }
+
+    @Test
+    fun `排序 - 按名字用给的排序规则比名称`() {
+        val groups = listOf(group("com.example.a", 1, 1), group("com.example.b", 2, 1), group("com.example.c", 3, 1))
+        val names = mapOf("com.example.a" to "bb", "com.example.b" to "a", "com.example.c" to "ccc")
+        // 这里的规则是"短的在前"。
+        val byLength = compareBy<String> { it.length }
+        assertEquals(
+            listOf("com.example.b", "com.example.a", "com.example.c"),
+            CaptureViews.sortGroups(groups, SessionSort.NAME, names, byLength).keys(),
+        )
+    }
+
+    @Test
+    fun `排序 - 哪一种排法，都是认得出的应用在前，共用的在后，认不出的在最后`() {
+        val groups = listOf(
+            group(null, bytes = 9_000, connections = 90),
+            group(null, bytes = 8_000, connections = 80, sharedUid = 10_200),
+            group(null, bytes = 7_000, connections = 95, sharedUid = 10_100),
+            group("com.example.b", bytes = 10, connections = 1),
+            group("com.example.a", bytes = 20, connections = 2),
+        )
+        assertEquals(listOf("com.example.a", "com.example.b", "uid:10200", "uid:10100", "?"), CaptureViews.sortGroups(groups, SessionSort.TRAFFIC).keys())
+        assertEquals(listOf("com.example.a", "com.example.b", "uid:10100", "uid:10200", "?"), CaptureViews.sortGroups(groups, SessionSort.CONNECTIONS).keys())
+        // 共用的那些组没有一个名称可比: 按名字排时它们照流量排。
+        assertEquals(listOf("com.example.a", "com.example.b", "uid:10200", "uid:10100", "?"), CaptureViews.sortGroups(groups, SessionSort.NAME).keys())
+    }
+
+    @Test
+    fun `排序 - 按流量就是结果原来的顺序`() {
+        val flows = listOf(
+            flow(packageName = chat, up = 10, down = 10),
+            flow(packageName = maps, up = 500, down = 500),
+            flow(packageName = null, uid = -1, up = 9_000, down = 9_000),
+        )
+        val result = CaptureViews.result(session(), flows)
+        assertEquals(listOf(maps, chat, null), result.apps.map { it.packageName })
+        assertEquals(result.apps, CaptureViews.sortGroups(result.apps.reversed(), SessionSort.TRAFFIC))
+    }
+
+    private val anyNames: Arb<Map<String, String>> = arbitrary {
+        val labels = listOf("Chat", "chat", "Maps", "地图", "Zebra", "")
+        packages.filterNotNull().filter { Arb.boolean().bind() }.associateWith { Arb.element(labels).bind() }
+    }
+
+    @Test
+    fun `PT-65 结果页的排序 - 只换顺序不增不减；输入的顺序不影响结果；三段的先后不变；每一段里符合选的排法`() {
+        PropTest.forAll(anyFlows, anySharers, anyNames) { flows, sharers, names ->
+            val groups = CaptureViews.result(session(id = 1), flows, sharers).apps
+            fun rank(group: AppGroup) = if (group.packageName != null) 0 else if (group.sharedUid != null) 1 else 2
+            for (sort in SessionSort.entries) {
+                val sorted = CaptureViews.sortGroups(groups, sort, names)
+                assertEquals(groups.toSet(), sorted.toSet())
+                assertEquals(groups.size, sorted.size)
+                assertEquals(sorted, CaptureViews.sortGroups(groups.reversed(), sort, names))
+                assertEquals(sorted, CaptureViews.sortGroups(sorted, sort, names))
+                assertEquals(sorted.sortedBy(::rank), sorted)
+                val known = sorted.filter { it.packageName != null }
+                when (sort) {
+                    SessionSort.TRAFFIC -> assertEquals(known.map { it.traffic.bytes }.sortedDescending(), known.map { it.traffic.bytes })
+                    SessionSort.CONNECTIONS -> assertEquals(known.map { it.traffic.connections }.sortedDescending(), known.map { it.traffic.connections })
+                    SessionSort.NAME -> {
+                        val shown = known.map { group -> names[group.packageName]?.ifBlank { null } ?: group.packageName!! }
+                        assertEquals(shown.sortedWith(String.CASE_INSENSITIVE_ORDER), shown)
+                    }
+                }
+            }
+            // 按流量的排法和结果原来的顺序是同一个。
+            assertEquals(groups, CaptureViews.sortGroups(groups, SessionSort.TRAFFIC, names))
+        }
+    }
+
+    // ---------------------------------------------------------------- 范围: 全部应用，除了指定的
+
+    @Test
+    fun `范围 - 除了指定的应用，写出没有抓哪些；别的两种没有这一项`() {
+        val line = CaptureViews.sessionLine(session(scope = CaptureScope.AllExcept(setOf(chat, maps))), emptyList())
+        assertEquals(setOf(chat, maps), line.excluded)
+        assertNull(line.selected)
+        assertNull(CaptureViews.sessionLine(session(scope = CaptureScope.All), emptyList()).excluded)
+        assertNull(CaptureViews.sessionLine(session(scope = CaptureScope.Selected(setOf(chat))), emptyList()).excluded)
+    }
 }

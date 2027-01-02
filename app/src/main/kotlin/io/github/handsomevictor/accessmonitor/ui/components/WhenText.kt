@@ -37,6 +37,7 @@ class WhenText(private val resources: Resources, private val zone: ZoneId = Zone
 
     private val locale: Locale = resources.configuration.locales[0]
     private val clock: DateFormat = DateFormat.getTimeInstance(DateFormat.SHORT, locale).apply { timeZone = TimeZone.getTimeZone(zone) }
+    private val clockSeconds: DateFormat = DateFormat.getTimeInstance(DateFormat.MEDIUM, locale).apply { timeZone = TimeZone.getTimeZone(zone) }
     private val monthDay: DateTimeFormatter = DateTimeFormatter.ofPattern(monthDayPattern(locale), locale)
     private val fullDate: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
     private val weekdayDate: DateTimeFormatter = DateTimeFormatter.ofPattern(withoutYear(locale, FormatStyle.FULL), locale)
@@ -50,6 +51,9 @@ class WhenText(private val resources: Resources, private val zone: ZoneId = Zone
 
     /** 几点几分。 */
     fun clock(time: Long): String = clock.format(Date(time))
+
+    /** 几点几分几秒。和 [clock] 一样跟着系统的 12 / 24 小时制。 */
+    fun clockSeconds(time: Long): String = clockSeconds.format(Date(time))
 
     /** 几月几日，不带年份。 */
     fun monthDay(day: Long): String = monthDay.format(LocalDate.ofEpochDay(day))

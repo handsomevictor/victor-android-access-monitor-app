@@ -201,4 +201,36 @@ class CapturePickerScreenTest {
         composeRule.onNode(says("没有名称的系统部件，上面是它在系统里的内部名字", exact = true)).assertIsDisplayed()
         assertTrue("com.example.system.provider.downloads\n没有名称的系统部件，上面是它在系统里的内部名字" in spoken(unnamed.fetchSemanticsNode().config))
     }
+
+    // ---------------------------------------------------------------- 挑不抓的应用
+
+    @Test
+    fun `挑不抓的应用 - 标题、搜索框下面的一句话、选了几个都换成不抓的说法；勾选和全部取消照旧`() {
+        show(CaptureSamples.pickerExcept())
+        // 标题要短: 字放到最大时顶栏里放不下长的，会被截掉。
+        composeRule.onNode(says("Apps left out", exact = true)).assertIsDisplayed()
+        composeRule.onAllNodes(says("Choose apps", exact = true)).assertCountEquals(0)
+        composeRule.onNode(says("The apps you check here are left out. All other apps are captured.", exact = true)).assertIsDisplayed()
+        composeRule.onNode(says("2 apps left out", exact = true)).assertIsDisplayed()
+        composeRule.onAllNodes(says("2 apps chosen", exact = true)).assertCountEquals(0)
+        composeRule.onNode(app("Example Chat")).assertIsOn()
+        composeRule.onNode(app("Example Maps")).assertIsOff().performClick()
+        composeRule.onNode(says("Clear all", exact = true) and hasClickAction()).performClick()
+        assertEquals(listOf("toggle:${CaptureSamples.MAPS}", "clear"), events)
+    }
+
+    @Test
+    fun `挑要抓的应用 - 没有那句勾选的不抓`() {
+        show()
+        composeRule.onAllNodes(says("are left out")).assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 挑不抓的应用`() {
+        show(CaptureSamples.pickerExcept())
+        composeRule.onNode(says("选择不抓的应用", exact = true)).assertIsDisplayed()
+        composeRule.onNode(says("在这里勾选的应用不抓，其余的都抓。", exact = true)).assertIsDisplayed()
+        composeRule.onNode(says("不抓 2 个应用", exact = true)).assertIsDisplayed()
+    }
 }

@@ -92,8 +92,19 @@ sealed interface CaptureState {
         override val busy: Boolean get() = true
     }
 
-    /** 正在抓。[endsAt] 是到时间自动停止的时刻；不限时是 null。 */
-    data class Running(val sessionId: Long, val startedAt: Long, val endsAt: Long?, val scope: CaptureScope) : CaptureState {
+    /**
+     * 正在抓。[endsAt] 是到时间自动停止的时刻；不限时是 null。
+     *
+     * [lastWrittenAt] 是最近一次把记录写进库的时刻；这一次还没有写过是 null。
+     * 界面上看到的数是库里的，所以它就是"界面上的数是什么时候的"。
+     */
+    data class Running(
+        val sessionId: Long,
+        val startedAt: Long,
+        val endsAt: Long?,
+        val scope: CaptureScope,
+        val lastWrittenAt: Long? = null,
+    ) : CaptureState {
         override val busy: Boolean get() = true
     }
 

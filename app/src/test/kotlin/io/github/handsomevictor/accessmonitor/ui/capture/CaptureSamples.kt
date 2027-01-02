@@ -3,6 +3,7 @@ package io.github.handsomevictor.accessmonitor.ui.capture
 import io.github.handsomevictor.accessmonitor.capture.StopReason
 import io.github.handsomevictor.accessmonitor.core.capture.AppConnections
 import io.github.handsomevictor.accessmonitor.core.capture.CaptureViews
+import io.github.handsomevictor.accessmonitor.core.capture.SessionSort
 import io.github.handsomevictor.accessmonitor.core.net.CaptureFlow
 import io.github.handsomevictor.accessmonitor.core.net.CaptureScope
 import io.github.handsomevictor.accessmonitor.core.net.CaptureSession
@@ -64,6 +65,9 @@ internal object CaptureSamples {
     private const val UNFINISHED_START = NOW - DAY - 3 * HOUR
     const val LIVE_START: Long = NOW - 20 * MINUTE
     private const val LONG_RUN_START = NOW - 40 * DAY - 3 * HOUR
+
+    /** 正在进行的那一次最近一次把记录写进库的时刻: 今天 11:59:42。 */
+    const val LIVE_WRITTEN: Long = NOW - 18_000
 
     /** 开了很久的那一次里，例子里的记录从什么时候算起: 三天前。更早的当成已经被保留期清理删掉了。 */
     private const val LONG_RUN_RECENT = NOW - 3 * DAY
@@ -161,9 +165,18 @@ internal object CaptureSamples {
     /** 抓包页: 选了"只抓我选的应用"，挑了 [selected] 个。 */
     fun picked(selected: Int): CaptureUiState = ready().copy(
         setup = CaptureSetup(
-            selectedOnly = true,
+            mode = ScopeMode.ONLY,
             selected = selected,
             selectedNames = listOf("Example Chat", "Example Maps", "Suite Calendar").take(selected),
+        ),
+    )
+
+    /** 抓包页: 选了"全部应用，除了我选的"，挑了 [excluded] 个不抓的。 */
+    fun excepting(excluded: Int): CaptureUiState = ready().copy(
+        setup = CaptureSetup(
+            mode = ScopeMode.EXCEPT,
+            selected = excluded,
+            selectedNames = listOf("Example Chat", "Example Maps", "Suite Calendar").take(excluded),
         ),
     )
 
@@ -180,12 +193,25 @@ internal object CaptureSamples {
      *
      * @param endsAt 什么时候自己停。null 是不限时。
      * @param selected 只抓选中的这些应用（包名）。null 是全部应用。
-     * @param recorded 已经记到了连接。false 是刚开始，一条都还没有。
+     * @param recorded 已经记到了连接。false 是刚开始，一条都还没有，也还没有往库里写过。
+     * @param excluded 抓全部应用，只有这些（包名）不抓。null 是没有这回事。
      */
-    fun running(endsAt: Long? = LIVE_START + 30 * MINUTE, selected: Set<String>? = null, recorded: Boolean = true): CaptureUiState {
-        val scope = if (selected == null) CaptureScope.All else CaptureScope.Selected(selected)
+    fun running(
+        endsAt: Long? = LIVE_START + 30 * MINUTE,
+        selected: Set<String>? = null,
+        recorded: Boolean = true,
+        excluded: Set<String>? = null,
+    ): CaptureUiState {
+        val scope = when {
+            selected != null -> CaptureScope.Selected(selected)
+            excluded != null -> CaptureScope.AllExcept(excluded)
+            else -> CaptureScope.All
+        }
         val live = CaptureViews.sessionLines(listOf(CaptureSession(LIVE, LIVE_START, null, scope)), if (recorded) liveFlows else emptyList()).single()
-        return history().copy(phase = CapturePhase.Running(LIVE, LIVE_START, endsAt, selected), live = live)
+        return history().copy(
+            phase = CapturePhase.Running(LIVE, LIVE_START, endsAt, selected, excluded, lastWrittenAt = LIVE_WRITTEN.takeIf { recorded }),
+            live = live,
+        )
     }
 
     /** 选中的五个应用: 四个查得到名称，一个已经卸载（[OLD]，写包名）。写出来是前三个加"还有 2 个"。 */
@@ -202,6 +228,9 @@ internal object CaptureSamples {
             names = labels,
         )
     }
+
+    /** 挑不抓的应用的页面: 和 [picker] 是同一批应用，勾着的两个是不抓的。 */
+    fun pickerExcept(): PickerUiState = picker().copy(excluding = true)
 
     /** 挑应用的页面: 六个桌面上有图标的（两个同名），两个没有图标的（一个没有名称）。选了两个。 */
     fun picker(): PickerUiState {
@@ -226,11 +255,32 @@ internal object CaptureSamples {
         )
     }
 
-    /** 一次抓包的结果。 */
-    fun session(id: Long = RECENT, flows: List<CaptureFlow> = this.flows, live: Boolean = false): SessionUiState {
-        val session = if (id == LIVE) CaptureSession(LIVE, LIVE_START, null, CaptureScope.All) else sessions.single { it.id == id }
-        return result(session, if (id == LIVE) liveFlows else flows, live)
+    /**
+     * 一次抓包的结果。
+     *
+     * @param sort 应用照什么排。
+     * @param browsers 哪些应用是浏览器（包名）。
+     * @param excluded 这一次抓的是全部应用，只有这些（包名）没有抓。null 是照 [sessions] 里原来的范围。
+     */
+    fun session(
+        id: Long = RECENT,
+        flows: List<CaptureFlow> = this.flows,
+        live: Boolean = false,
+        sort: SessionSort = SessionSort.TRAFFIC,
+        browsers: Set<String> = emptySet(),
+        excluded: Set<String>? = null,
+    ): SessionUiState {
+        val stored = if (id == LIVE) CaptureSession(LIVE, LIVE_START, null, CaptureScope.All) else sessions.single { it.id == id }
+        val session = if (excluded == null) stored else stored.copy(scope = CaptureScope.AllExcept(excluded))
+        return result(session, if (id == LIVE) liveFlows else flows, live, sort = sort, browsers = browsers)
     }
+
+    /** 正在进行的那一次的结果，抓包开始以后还没有往库里写过: 一条记录都没有，写的是"还没有更新"。 */
+    fun liveUnwritten(): SessionUiState =
+        result(CaptureSession(LIVE, LIVE_START, null, CaptureScope.All), emptyList(), live = true).copy(lastWrittenAt = null)
+
+    /** 四个没有抓的应用: 三个查得到名称，一个已经卸载（[OLD]，写包名）。写出来是前三个加"还有 1 个"。 */
+    val FOUR_EXCLUDED: Set<String> = setOf(SUITE_MAIL, SUITE_CALENDAR, SUITE_TASKS, OLD)
 
     /**
      * 不限时、开了 40 天的那一次的结果。保留期是 30 天，所以概况里多一句说明；记录只有最近三天里的。
@@ -243,23 +293,35 @@ internal object CaptureSamples {
         return result(session, longRunFlows, live, pastRetention = period.takeIf { CaptureViews.outlastsRetention(session, NOW, it) })
     }
 
-    private fun result(session: CaptureSession, flows: List<CaptureFlow>, live: Boolean, pastRetention: RetentionPeriod? = null): SessionUiState {
+    private fun result(
+        session: CaptureSession,
+        flows: List<CaptureFlow>,
+        live: Boolean,
+        pastRetention: RetentionPeriod? = null,
+        sort: SessionSort = SessionSort.TRAFFIC,
+        browsers: Set<String> = emptySet(),
+    ): SessionUiState {
         val result = CaptureViews.result(session, flows, sharers)
         return SessionUiState(
             sessionId = session.id,
             loading = false,
             today = TODAY,
             session = result.session,
-            apps = result.apps.map { group ->
+            apps = CaptureViews.sortGroups(result.apps, sort, labels).map { group ->
                 val known = names[group.packageName]
                 SessionAppUi(
                     name = known?.first,
                     versionCode = known?.second ?: 0,
                     group = group,
                     sharedNames = group.sharedBy.map { names[it]?.first ?: it }.sorted(),
+                    browser = group.packageName?.let { it in browsers } == true,
                 )
             },
+            sort = sort,
             live = live,
+            // 还在进行的那一次是正在抓的: 可以刷新，记录是今天 11:59:42 写进库的。
+            refreshable = live,
+            lastWrittenAt = LIVE_WRITTEN.takeIf { live },
             names = labels,
             pastRetention = pastRetention,
         )

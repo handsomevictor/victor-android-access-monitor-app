@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.handsomevictor.accessmonitor.capture.CaptureDefaults
 import io.github.handsomevictor.accessmonitor.core.capture.SeenLine
 import io.github.handsomevictor.accessmonitor.core.capture.SessionLine
+import io.github.handsomevictor.accessmonitor.core.capture.SessionSort
 import io.github.handsomevictor.accessmonitor.core.capture.Traffic
 import io.github.handsomevictor.accessmonitor.core.net.HostSource
 import io.github.handsomevictor.accessmonitor.ui.capture.CaptureSamples.DAY
@@ -315,5 +316,82 @@ class CaptureTextTest {
         // 时间在一句的开头: 以"今天"开头时前面没有空格。
         assertEquals("今天 11:00 开始的这次抓包，记到的连接会全部删掉。删了就找不回来。", text.deleteDeleted(line(), TODAY).plain())
         assertEquals("域名是根据抓包期间的域名查询推断的，可能不准", text.source(HostSource.DNS))
+    }
+
+    // ---------------------------------------------------------------- 全部应用，除了选中的
+
+    @Test
+    fun `不抓的应用 - 挑了几个写不抓几个；范围只写一句，是哪几个另外写`() {
+        assertEquals("No apps chosen yet", text.picked(0, emptyList(), excluding = true))
+        assertEquals("1 app left out\nChat", text.picked(1, listOf("Chat"), excluding = true).plain())
+        assertEquals("4 apps left out\nChat, Maps, Notes and 1 more", text.picked(4, listOf("Chat", "Maps", "Notes"), excluding = true).plain())
+        assertEquals("No apps chosen yet", text.pickedCount(0, excluding = true))
+        assertEquals("5\u00A0apps left out", text.pickedCount(5, excluding = true))
+
+        // 范围那一项不列名称: 接在"除了"后面的话，"还有 2 个"读不出是抓了还是没抓。
+        assertEquals("All apps except the ones left out", text.scope(null, names, excluded = setOf(chat)))
+        // 是哪几个: 写法和选中的那几个一样，按名称排，最多三个，查不到名称的写包名。
+        assertEquals("Chat", text.excluded(setOf(chat), names))
+        assertEquals("Chat, Maps, notes and 1 more", text.excluded(setOf("com.example.zebra", "com.example.notes", maps, chat), names).plain())
+        assertEquals("Chat, com.example.gone", text.excluded(setOf("com.example.gone", chat), names))
+        assertEquals("com.example.chat", text.excluded(setOf(chat)))
+    }
+
+    @Test
+    fun `列表里一次抓包的摘要 - 除了几个应用的那种，写出没有抓的是谁，单独一行`() {
+        assertEquals(
+            "Lasted 30 min\nScope: all apps, leaving out Chat, Maps\n2 apps made connections · 3 domain names\nData: 3.0 KB",
+            text.sessionSummary(line().copy(excluded = setOf(maps, chat)), names).plain(),
+        )
+        assertEquals("Scope: all apps, leaving out com.example.chat", text.sessionSummary(line().copy(excluded = setOf(chat))).lines()[1])
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 不抓的应用`() {
+        assertEquals("不抓 4 个应用\n甲、乙、丙，还有 1 个", text.picked(4, listOf("甲", "乙", "丙"), excluding = true).plain())
+        assertEquals("不抓 1\u00A0个应用", text.pickedCount(1, excluding = true))
+        assertEquals("全部应用，除了不抓的", text.scope(null, names, excluded = setOf(chat)))
+        assertEquals("Chat、Maps", text.excluded(setOf(maps, chat), names))
+        assertEquals(
+            "持续 30 分钟\n范围：全部应用；没有抓：Chat、Maps\n2 个应用有连接 · 3 个域名\n流量：3.0 KB",
+            text.sessionSummary(line().copy(excluded = setOf(maps, chat)), names).plain(),
+        )
+    }
+
+    // ---------------------------------------------------------------- 上次更新、排序
+
+    @Test
+    fun `上次更新 - 写到秒；还没有写过库的写还没有更新`() {
+        // 11:59:42。只写到分的话，隔几秒刷新一次看不出变化。
+        assertEquals("Updated 11:59:42 AM", text.updated(CaptureSamples.LIVE_WRITTEN).plain())
+        assertEquals("Updated 12:00:00 PM", text.updated(NOW).plain())
+        assertEquals("Not updated yet", text.updated(null))
+    }
+
+    @Test
+    fun `一组的摘要 - 要的时候把连接次数写在最前面；平时不写`() {
+        val chatGroup = CaptureSamples.session().apps.single { it.packageName == CaptureSamples.CHAT }.group
+        assertEquals("3 domain names · 2 addresses without a domain name\nData: 8.9 MB", text.groupSummary(chatGroup).plain())
+        assertEquals(
+            "32 connections · 3 domain names · 2 addresses without a domain name\nData: 8.9 MB",
+            text.groupSummary(chatGroup, connections = true).plain(),
+        )
+        // 数字和后面的词不在中间断行。
+        assertTrue("32\u00A0connections" in text.groupSummary(chatGroup, connections = true))
+    }
+
+    @Test
+    fun `排序 - 三种排法的名字，和按钮上写的字`() {
+        assertEquals(listOf("Data", "Name", "Connections"), SessionSort.entries.map(text::sortName))
+        assertEquals(listOf("Sort: Data", "Sort: Name", "Sort: Connections"), SessionSort.entries.map(text::sortLabel))
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 上次更新、排序`() {
+        assertEquals("上次更新 11:59:42", text.updated(CaptureSamples.LIVE_WRITTEN).plain())
+        assertEquals("还没有更新", text.updated(null))
+        assertEquals(listOf("排序：流量", "排序：名称", "排序：连接数"), SessionSort.entries.map(text::sortLabel))
     }
 }

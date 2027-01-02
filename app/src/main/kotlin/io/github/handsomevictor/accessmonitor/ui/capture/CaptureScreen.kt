@@ -77,8 +77,8 @@ class CaptureActions(
     /** 选了一个时长（分钟；不限时是 [CaptureDefaults.UNLIMITED]）。 */
     val onDuration: (Int) -> Unit = {},
 
-    /** 选了范围。true 是只抓选中的应用。 */
-    val onSelectedOnly: (Boolean) -> Unit = {},
+    /** 选了范围: 全部应用、只抓选中的，还是全部应用除了选中的。 */
+    val onScope: (ScopeMode) -> Unit = {},
 
     /** 去挑应用。 */
     val onPickApps: () -> Unit = {},
@@ -97,6 +97,9 @@ class CaptureActions(
 
     /** 打开系统里本应用的"应用信息"页（联网权限在那里改）。 */
     val onOpenAppInfo: () -> Unit = {},
+
+    /** 正在抓的时候点了刷新: 把攒着的记录马上写进库。 */
+    val onRefresh: () -> Unit = {},
 )
 
 /**
@@ -113,7 +116,8 @@ data class CaptureExpansion(val limitsOpen: Boolean = false)
  * - 没有在抓时: 抓包是什么；选抓多久、抓哪些应用；开始以后手机上会有什么变化。"开始抓包"固定在页面底部，
  *   内容在它上面滚动。点了以后系统还没允许建 VPN 的话，先在页面最上面说明接下来系统会问什么，点了"继续"才弹系统的确认框。
  *   没能开始的原因也写在最上面。
- * - 正在抓时: 什么时候开始的、什么时候停、抓哪些应用、目前记到了什么；"停止抓包"。
+ * - 正在抓时: 什么时候开始的、什么时候停、抓哪些应用（有不抓的应用时写出是哪些）、目前记到了什么、
+ *   这些数是什么时候的（旁边是刷新按钮）；"停止抓包"。
  * - 上一次是怎么结束的（刚停下来时在最上面），可以直接去看结果。
  * - 抓包做不到的事（收着，点开看）。
  * - 以前的每一次抓包（新的在前），点一行看那一次的结果；下面写明这些记录会按保留期自动删除。
@@ -179,6 +183,7 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, initial: Captu
                 StartBar(
                     starting = phase == CapturePhase.Starting,
                     canStart = state.setup.canStart,
+                    excluding = state.setup.excluding,
                     onStart = {
                         // 点完以后的结果都出现在列表的最上面。同一个原因连着出现两次时上面的 topKey 没变，不会再滚，所以这里也滚一次。
                         scope.launch { listState.animateScrollToItem(0) }
@@ -269,7 +274,8 @@ private fun DurationChoice(setup: CaptureSetup, text: CaptureText, onDuration: (
 }
 
 /**
- * 抓哪些应用: 全部，还是只抓选中的。选了"只抓我选的应用"以后下面多一行去挑应用，写着选了几个、是哪几个。
+ * 抓哪些应用: 全部、只抓选中的，还是全部里去掉选中的。选了后两种以后下面多一行去挑应用，写着选了几个、是哪几个。
+ * 选了"全部应用，除了我选的"时再多一句: 不抓的应用会怎样。
  * 一个都没选时为什么不能开始，写在页面底部的开始按钮上面（见 [StartBar]）。
  */
 @Composable
@@ -278,27 +284,45 @@ private fun ScopeChoice(setup: CaptureSetup, text: CaptureText, actions: Capture
         Column(modifier = Modifier.selectableGroup()) {
             ChoiceRow(
                 title = stringResource(R.string.capture_scope_all),
-                selected = !setup.selectedOnly,
+                selected = setup.mode == ScopeMode.ALL,
                 position = GroupPosition.FIRST,
                 tag = TestTags.CAPTURE_SCOPE_ALL,
-                onClick = { actions.onSelectedOnly(false) },
+                onClick = { actions.onScope(ScopeMode.ALL) },
             )
             ChoiceRow(
                 title = stringResource(R.string.capture_scope_option_selected),
-                selected = setup.selectedOnly,
-                position = if (setup.selectedOnly) GroupPosition.MIDDLE else GroupPosition.LAST,
+                selected = setup.mode == ScopeMode.ONLY,
+                position = GroupPosition.MIDDLE,
                 tag = TestTags.CAPTURE_SCOPE_SELECTED,
-                onClick = { actions.onSelectedOnly(true) },
+                onClick = { actions.onScope(ScopeMode.ONLY) },
+            )
+            ChoiceRow(
+                title = stringResource(R.string.capture_scope_option_except),
+                selected = setup.mode == ScopeMode.EXCEPT,
+                position = if (setup.picks) GroupPosition.MIDDLE else GroupPosition.LAST,
+                tag = TestTags.CAPTURE_SCOPE_EXCEPT,
+                onClick = { actions.onScope(ScopeMode.EXCEPT) },
             )
         }
-        if (setup.selectedOnly) {
+        if (setup.picks) {
+            val excluding = setup.excluding
             ListRow(
-                title = stringResource(R.string.capture_pick_row),
+                title = stringResource(if (excluding) R.string.capture_pick_row_except else R.string.capture_pick_row),
                 position = GroupPosition.LAST,
                 modifier = Modifier.testTag(TestTags.CAPTURE_PICK),
-                summary = remember(setup.selected, setup.selectedNames, text) { text.picked(setup.selected, setup.selectedNames) },
+                summary = remember(setup.selected, setup.selectedNames, excluding, text) {
+                    text.picked(setup.selected, setup.selectedNames, excluding)
+                },
                 trailing = { Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 onClick = actions.onPickApps,
+            )
+        }
+        if (setup.excluding) {
+            Text(
+                stringResource(R.string.capture_except_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.pageWidth().padding(horizontal = Spacing.l).padding(top = Spacing.s),
             )
         }
     }
@@ -359,17 +383,18 @@ private fun AfterStart(notified: Boolean, unlimited: Boolean) {
  * 放在列表里的话，它在说明和两个选择的下面，字体大或者上面有别的说明时第一屏看不到，不知道从哪里开始。
  *
  * @param starting 已经点过了，VPN 还没建好: 这一小段不能再点。
- * @param canStart 现在能不能开始（只抓选中的应用时至少要选一个）。不能时按钮是灰的，原因写在它上面。
+ * @param canStart 现在能不能开始（要挑应用的两种范围至少要选一个）。不能时按钮是灰的，原因写在它上面。
+ * @param excluding 现在的范围是"全部应用，除了选中的": 不能开始时说的是还没有选不抓的应用。
  */
 @Composable
-private fun StartBar(starting: Boolean, canStart: Boolean, onStart: () -> Unit) {
+private fun StartBar(starting: Boolean, canStart: Boolean, excluding: Boolean, onStart: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     Column(modifier = Modifier.fillMaxWidth()) {
         // 一条细线: 看得出下面这一块不跟着内容滚动。
         HorizontalDivider()
         if (!canStart) {
             Text(
-                stringResource(R.string.capture_nothing_selected),
+                stringResource(if (excluding) R.string.capture_nothing_excluded else R.string.capture_nothing_selected),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.pageWidth().padding(horizontal = Spacing.l).padding(top = Spacing.s),
@@ -594,6 +619,7 @@ private fun LazyListScope.running(phase: CapturePhase.Running, state: CaptureUiS
             today = state.today,
             text = text,
             onStop = actions.onStop,
+            onRefresh = actions.onRefresh,
         )
     }
     item(key = "view-live", contentType = "link") {
@@ -613,9 +639,10 @@ private fun LazyListScope.running(phase: CapturePhase.Running, state: CaptureUiS
 /**
  * 正在抓的这一次: 什么时候开始的、什么时候停（不限时的写明要手动停）、抓哪些应用、目前记到了什么；下面是"停止抓包"。
  *
- * "目前记到"跟着数据库里新写进来的记录变，不是定时去查的。
+ * "目前记到"跟着数据库里新写进来的记录变，不是定时去查的。记录隔几秒才写一次，所以它下面写着这些数是什么时候的，
+ * 旁边的按钮让抓包马上写一次。
  *
- * @param names 选中的应用的名称（包名 → 名称），见 [CaptureUiState.names]。
+ * @param names 选中的（或者不抓的）应用的名称（包名 → 名称），见 [CaptureUiState.names]。
  * @param notified 通知栏里有那条带"停止"按钮的通知。没有时不提"通知上的停止"。
  */
 @Composable
@@ -627,8 +654,10 @@ private fun RunningCard(
     today: Long,
     text: CaptureText,
     onStop: () -> Unit,
+    onRefresh: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
+    val excluded = phase.excluded
     GroupBox(position = GroupPosition.ONLY, modifier = Modifier.testTag(TestTags.CAPTURE_RUNNING)) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.l),
@@ -641,8 +670,18 @@ private fun RunningCard(
             )
             Fact(stringResource(R.string.session_label_started), remember(phase.startedAt, today, text) { text.moment(phase.startedAt, today) })
             Fact(stringResource(R.string.capture_label_stops), remember(phase.endsAt, today, text) { text.stops(phase.endsAt, today) })
-            Fact(stringResource(R.string.capture_label_scope), remember(phase.selected, names, text) { text.scope(phase.selected, names) })
-            Fact(stringResource(R.string.capture_label_recorded), remember(live, text) { text.recorded(live) })
+            Fact(
+                stringResource(R.string.capture_label_scope),
+                remember(phase.selected, excluded, names, text) { text.scope(phase.selected, names, excluded) },
+            )
+            if (excluded != null) {
+                Fact(stringResource(R.string.capture_label_excluded), remember(excluded, names, text) { text.excluded(excluded, names) })
+            }
+            // 这两项挨在一起，中间不留平常的空: 下面那一行说的就是上面这些数是什么时候的。
+            Column {
+                Fact(stringResource(R.string.capture_label_recorded), remember(live, text) { text.recorded(live) })
+                UpdatedRow(lastWrittenAt = phase.lastWrittenAt, text = text, onRefresh = onRefresh)
+            }
             Text(
                 stringResource(R.string.capture_running_hint),
                 style = MaterialTheme.typography.bodyMedium,

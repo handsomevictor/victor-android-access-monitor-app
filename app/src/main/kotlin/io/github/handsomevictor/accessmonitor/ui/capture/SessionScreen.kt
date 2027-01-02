@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,11 +20,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,13 +53,16 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import io.github.handsomevictor.accessmonitor.R
 import io.github.handsomevictor.accessmonitor.core.capture.ConnectionLine
 import io.github.handsomevictor.accessmonitor.core.capture.Endpoint
 import io.github.handsomevictor.accessmonitor.core.capture.SessionLine
+import io.github.handsomevictor.accessmonitor.core.capture.SessionSort
 import io.github.handsomevictor.accessmonitor.core.time.RetentionPeriod
 import io.github.handsomevictor.accessmonitor.ui.TestTags
 import io.github.handsomevictor.accessmonitor.ui.components.EmptyPage
@@ -64,6 +75,7 @@ import io.github.handsomevictor.accessmonitor.ui.components.SectionTitle
 import io.github.handsomevictor.accessmonitor.ui.components.SkeletonList
 import io.github.handsomevictor.accessmonitor.ui.components.isLargeText
 import io.github.handsomevictor.accessmonitor.ui.components.pageWidth
+import io.github.handsomevictor.accessmonitor.ui.components.scaledIconSize
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIconImage
 import io.github.handsomevictor.accessmonitor.ui.icons.AppIcons
 import io.github.handsomevictor.accessmonitor.ui.theme.Spacing
@@ -80,6 +92,12 @@ class SessionActions(
 
     /** 用户在确认框里点了"删除": 删掉这一次抓包的记录。 */
     val onDelete: () -> Unit = {},
+
+    /** 选了应用照什么排。 */
+    val onSort: (SessionSort) -> Unit = {},
+
+    /** 下拉，或者点了刷新按钮: 让正在进行的抓包把攒着的记录马上写进库。只在这一次正在抓的时候有。 */
+    val onRefresh: () -> Unit = {},
 )
 
 /**
@@ -89,6 +107,7 @@ class SessionActions(
  * @param apps 展开的应用（包名）。"认不出是哪个应用"的那一组用 [UNKNOWN_APP]，几个应用共用一个身份的组用 [sharedKey]。
  * @param lines 展开的域名或地址，写法见 [lineKey]。
  * @param deleting 删除的确认框开着。
+ * @param sorting 选排序的菜单开着。
  * @param focus 打开时把这个应用（写法同 [apps]）那一行滚到列表的最上面。这次抓包里没有它时不滚。
  */
 @Immutable
@@ -97,6 +116,7 @@ data class SessionExpansion(
     val lines: Set<String> = emptySet(),
     val deleting: Boolean = false,
     val focus: String? = null,
+    val sorting: Boolean = false,
 ) {
     companion object {
         /** "认不出是哪个应用"那一组的名字。包名不会是空的，所以不会和真的应用撞上。 */
@@ -116,13 +136,15 @@ data class SessionExpansion(
 }
 
 /**
- * 一次抓包的结果: 顶上是概况（什么时候、多久、抓了哪些应用、多少流量），下面按应用分组，流量多的在前。
+ * 一次抓包的结果: 顶上是概况（什么时候、多久、抓了哪些应用、多少流量），下面按应用分组。
+ * 应用默认流量多的在前，列表上面可以改成按名称或者按连接数排。
  *
  * - 点一个应用展开它连过的域名；点一个域名展开它具体连了哪些地址和端口。不知道域名的连接单独列在一起，写明为什么。
  * - 列表可能有几百行: 每个应用、每个域名、每个地址各是列表里的一项，只画屏幕上看得到的。
  * - 只显示和删除这一次的记录，别的什么都不改。
  * - 这一次还在进行时也能看: 内容跟着新记到的连接变，标题写"目前记到的连接"（还不是最后的结果），
- *   "持续多久"写"还在进行"，不能删除（先停止抓包）。
+ *   "持续多久"写"还在进行"，不能删除（先停止抓包）。概况最上面写着这些数是什么时候的，旁边是刷新按钮；
+ *   也可以下拉刷新。已经结束的那些没有这一行，也拉不动: 它们不会再变。
  * - 这一次开得比保留期还久时（[SessionUiState.pastRetention]），概况里在合计的上面多一句:
  *   更早的连接记录会按保留期删除，合计里没有已经删掉的。
  *
@@ -179,8 +201,43 @@ private fun MutableState<Set<String>>.toggle(key: String) {
     value = if (key in value) value - key else value + key
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SessionList(state: SessionUiState, session: SessionLine, actions: SessionActions, initial: SessionExpansion, padding: PaddingValues) {
+    // 转圈由页面自己开: 手一松（或者点了按钮）就转。"马上写"常常几毫秒就做完，只看做没做完的话，
+    // 开始和结束会落在同一帧里，转圈等不到"结束了"那一下，会一直停在那里。
+    // 所以收起来不看"现在还在不在刷新"，看"做完的次数变了没有": 次数只增不减，合在一起送到也看得出变了。
+    var refreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(state.refreshes, state.refreshable) { refreshing = false }
+    val refresh = {
+        refreshing = true
+        actions.onRefresh()
+    }
+    val pull = rememberPullToRefreshState()
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            // 只有正在抓的这一次拉得动。用同一个容器、只是关掉手势: 抓包一结束列表还停在原来的位置。
+            .pullToRefresh(isRefreshing = refreshing, state = pull, enabled = state.refreshable, onRefresh = refresh),
+    ) {
+        SessionItems(state = state, session = session, actions = actions, initial = initial, padding = padding, onRefresh = refresh)
+        PullToRefreshDefaults.Indicator(
+            state = pull,
+            isRefreshing = refreshing,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()),
+        )
+    }
+}
+
+@Composable
+private fun SessionItems(
+    state: SessionUiState,
+    session: SessionLine,
+    actions: SessionActions,
+    initial: SessionExpansion,
+    padding: PaddingValues,
+    onRefresh: () -> Unit,
+) {
     val resources = LocalResources.current
     val stacked = isLargeText()
     val text = remember(resources, stacked) { CaptureText(resources, stacked = stacked) }
@@ -198,7 +255,17 @@ private fun SessionList(state: SessionUiState, session: SessionLine, actions: Se
     }
     LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.SESSION_LIST), state = listState, contentPadding = padding) {
         item(key = "overview", contentType = "overview") {
-            Overview(session = session, names = state.names, live = state.live, pastRetention = state.pastRetention, today = state.today, text = text)
+            Overview(
+                session = session,
+                names = state.names,
+                live = state.live,
+                pastRetention = state.pastRetention,
+                today = state.today,
+                text = text,
+                refreshable = state.refreshable,
+                lastWrittenAt = state.lastWrittenAt,
+                onRefresh = onRefresh,
+            )
         }
 
         // 一条连接都没有记到时，概况里已经写明了，下面不再放"按应用看"。
@@ -206,11 +273,15 @@ private fun SessionList(state: SessionUiState, session: SessionLine, actions: Se
         if (state.apps.isNotEmpty()) {
             item(key = "h-apps", contentType = "heading") { SectionTitle(stringResource(R.string.session_apps_title)) }
             item(key = "apps-note", contentType = "note") { Note(stringResource(R.string.session_apps_note)) }
+            item(key = "apps-sort", contentType = "sort") {
+                SortChoice(current = state.sort, text = text, initiallyOpen = initial.sorting, onSort = actions.onSort)
+            }
             for (app in state.apps) {
                 val appKey = app.key
                 val open = appKey in openApps.value
                 item(key = "app:$appKey", contentType = "app") {
-                    AppRow(app = app, open = open, text = text, onToggle = { openApps.toggle(appKey) })
+                    // 按连接数排的时候，每一组写出它有几次连接: 顺序是照它排的。
+                    AppRow(app = app, open = open, counted = state.sort == SessionSort.CONNECTIONS, text = text, onToggle = { openApps.toggle(appKey) })
                 }
                 if (open) {
                     appPieces(
@@ -238,8 +309,8 @@ private fun SessionList(state: SessionUiState, session: SessionLine, actions: Se
     }
 }
 
-/** 列表里排在第一个应用前面的有几项: 概况、"按应用看"的标题、它下面的说明。 */
-private const val ITEMS_ABOVE_APPS = 3
+/** 列表里排在第一个应用前面的有几项: 概况、"按应用看"的标题、它下面的说明、选排序的那一行。 */
+private const val ITEMS_ABOVE_APPS = 4
 
 private const val NOT_LISTED = -1
 
@@ -266,6 +337,11 @@ private sealed interface Piece {
     /** "查看这个应用的详情"。 */
     data class OpenApp(val packageName: String) : Piece {
         override val key: String get() = "open:$packageName"
+    }
+
+    /** 这个应用是浏览器: 别的应用借它显示的网页，连接也记在这里。[owner] 是这一块属于哪个应用。 */
+    data class BrowserNote(val owner: String) : Piece {
+        override val key: String get() = "browser-note:$owner"
     }
 
     /** "认不出是哪个应用"那一组的说明。 */
@@ -309,6 +385,8 @@ private fun pieces(app: SessionAppUi, openLines: Set<String>): List<Piece> {
         app.shared -> Piece.SharedNote(app.key, app.sharedNames)
         else -> Piece.UnknownNote
     }
+    // 紧接着说明这一组里为什么会有别的应用的连接: 先知道这一点，再看下面的域名。
+    if (app.browser) pieces += Piece.BrowserNote(app.key)
     fun add(lines: List<ConnectionLine>, addressOnly: Boolean) {
         for (line in lines) {
             val id = SessionExpansion.lineKey(app.key, line.name, addressOnly)
@@ -342,6 +420,14 @@ private fun LazyListScope.appPieces(
                 trailing = { Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 onClick = { onOpenApp(piece.packageName) },
             )
+            is Piece.BrowserNote -> GroupBox(position = position) {
+                Text(
+                    stringResource(R.string.session_browser_note),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(TestTags.SESSION_BROWSER_NOTE).padding(horizontal = Spacing.l, vertical = Spacing.m),
+                )
+            }
             Piece.UnknownNote -> GroupBox(position = position) {
                 Text(
                     stringResource(R.string.session_unknown_note),
@@ -394,14 +480,28 @@ private fun LazyListScope.appPieces(
  * 顶上的概况: 一项一项地写，每一项上面是它叫什么，下面是内容。读屏时每一项读成一句。
  *
  * @param pastRetention 这一次开得比这个保留期还久。不是 null 时在合计的上面写一句说明。
+ * @param refreshable 这一次正在抓: 最上面写这些数是什么时候的（[lastWrittenAt]；还没写过库是 null），旁边是刷新按钮。
+ *   已经结束的不画这一行。
  */
 @Composable
-private fun Overview(session: SessionLine, names: Map<String, String>, live: Boolean, pastRetention: RetentionPeriod?, today: Long, text: CaptureText) {
+private fun Overview(
+    session: SessionLine,
+    names: Map<String, String>,
+    live: Boolean,
+    pastRetention: RetentionPeriod?,
+    today: Long,
+    text: CaptureText,
+    refreshable: Boolean,
+    lastWrittenAt: Long?,
+    onRefresh: () -> Unit,
+) {
+    val excluded = session.excluded
     GroupBox(position = GroupPosition.ONLY, modifier = Modifier.testTag(TestTags.SESSION_OVERVIEW)) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m),
             verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
+            if (refreshable) UpdatedRow(lastWrittenAt = lastWrittenAt, text = text, onRefresh = onRefresh)
             Fact(stringResource(R.string.session_label_started), remember(session.startedAt, today, text) { text.started(session, today) })
             Fact(
                 stringResource(R.string.session_label_duration),
@@ -409,7 +509,13 @@ private fun Overview(session: SessionLine, names: Map<String, String>, live: Boo
                 remember(session, text) { text.duration(session) }
                     ?: stringResource(if (live) R.string.session_duration_live else R.string.session_duration_unknown),
             )
-            Fact(stringResource(R.string.session_label_scope), remember(session.selected, names, text) { text.scope(session.selected, names) })
+            Fact(
+                stringResource(R.string.session_label_scope),
+                remember(session.selected, excluded, names, text) { text.scope(session.selected, names, excluded) },
+            )
+            if (excluded != null) {
+                Fact(stringResource(R.string.session_label_excluded), remember(excluded, names, text) { text.excluded(excluded, names) })
+            }
             if (pastRetention != null) {
                 // 放在合计的上面: 先知道下面的数不是从开始算起的全部，再看数。保留期的写法和设置页一样。
                 Text(
@@ -424,7 +530,10 @@ private fun Overview(session: SessionLine, names: Map<String, String>, live: Boo
             }
             if (session.empty) {
                 // 没有记到连接: 流量那一项只会是三个零，不放；这一项写成完整的一句。
-                Fact(stringResource(R.string.session_label_found), stringResource(R.string.session_empty))
+                Fact(
+                    stringResource(R.string.session_label_found),
+                    stringResource(if (live) R.string.session_empty_live else R.string.session_empty),
+                )
             } else {
                 Fact(stringResource(R.string.session_label_traffic), remember(session, text) { text.trafficValue(session.traffic) })
                 Fact(stringResource(R.string.session_label_found), remember(session, text) { text.found(session) })
@@ -442,6 +551,65 @@ internal fun Fact(label: String, value: String) {
 }
 
 /**
+ * 正在抓的这一次，页面上的数是什么时候的: "上次更新 12:01:05"，右边是刷新按钮。抓包页和结果页都用它。
+ *
+ * 按钮一直看得到: 只能下拉的话，不知道这个手势的人没有办法刷新。字很大时字自己换行，按钮的大小不变。
+ */
+@Composable
+internal fun UpdatedRow(lastWrittenAt: Long?, text: CaptureText, onRefresh: () -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            remember(lastWrittenAt, text) { text.updated(lastWrittenAt) },
+            style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).testTag(TestTags.CAPTURE_UPDATED),
+        )
+        IconButton(onClick = onRefresh, modifier = Modifier.testTag(TestTags.CAPTURE_REFRESH)) {
+            Icon(AppIcons.Refresh, contentDescription = stringResource(R.string.action_refresh))
+        }
+    }
+}
+
+/**
+ * 应用照什么排: 一个写着现在排法的按钮（"排序：流量"），点开是三个选项，现在用的那个前面有一个勾。
+ *
+ * 用一个按钮加菜单，不把三个选项并排摆出来: 字放到最大时三个并排放不下，会从词的中间断开。
+ */
+@Composable
+private fun SortChoice(current: SessionSort, text: CaptureText, initiallyOpen: Boolean, onSort: (SessionSort) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(initiallyOpen) }
+    Box(modifier = Modifier.pageWidth().padding(horizontal = Spacing.xs)) {
+        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = Spacing.touch).testTag(TestTags.SESSION_SORT)) {
+            Icon(AppIcons.Sort, contentDescription = null, modifier = Modifier.size(scaledIconSize(SORT_ICON)))
+            Spacer(Modifier.size(Spacing.s))
+            Text(remember(current, text) { text.sortLabel(current) })
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (sort in SessionSort.entries) {
+                val checked = sort == current
+                DropdownMenuItem(
+                    text = { Text(remember(sort, text) { text.sortName(sort) }) },
+                    onClick = {
+                        open = false
+                        onSort(sort)
+                    },
+                    modifier = Modifier.testTag(TestTags.SESSION_SORT_OPTION + sort.name).semantics { selected = checked },
+                    leadingIcon = {
+                        if (checked) {
+                            Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(scaledIconSize(SORT_ICON)))
+                        } else {
+                            Box(Modifier.size(scaledIconSize(SORT_ICON)))
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+private val SORT_ICON = 18.dp
+
+/**
  * 一个应用: 图标、名称、连了几个域名和多少流量。点一下展开或收起。每个应用自己是一张卡片。
  *
  * 应用列表里查不到名称的（比如已经卸载）: 标题写包名，用等宽字，下面先写一行"查不到名称"。
@@ -449,13 +617,15 @@ internal fun Fact(label: String, value: String) {
  * "认不出是哪个应用"的那一组收着的时候: 下面先写一行为什么认不出（展开以后有完整的说明）。
  */
 @Composable
-private fun AppRow(app: SessionAppUi, open: Boolean, text: CaptureText, onToggle: () -> Unit) {
+private fun AppRow(app: SessionAppUi, open: Boolean, counted: Boolean, text: CaptureText, onToggle: () -> Unit) {
     val state = stringResource(if (open) R.string.detail_state_expanded else R.string.detail_state_collapsed)
     val packageName = app.packageName
     val name = app.name
     val unnamed = packageName != null && name == null
     val unknown = packageName == null && !app.shared && !open
-    val summary = remember(app.group, unnamed, app.sharedNames, unknown, text) { text.groupSummary(app.group, unnamed, app.sharedNames, unknown) }
+    val summary = remember(app.group, unnamed, app.sharedNames, unknown, counted, text) {
+        text.groupSummary(app.group, unnamed, app.sharedNames, unknown, connections = counted)
+    }
     ListRow(
         title = when {
             app.shared -> stringResource(R.string.session_shared_title)

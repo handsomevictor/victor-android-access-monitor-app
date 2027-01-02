@@ -10,6 +10,9 @@ import coil3.ImageLoader
 import io.github.handsomevictor.accessmonitor.capture.CaptureSessions
 import io.github.handsomevictor.accessmonitor.capture.CaptureVpnService
 import io.github.handsomevictor.accessmonitor.capture.RepositoryCaptureStore
+import io.github.handsomevictor.accessmonitor.core.capture.WebBrowsers
+import io.github.handsomevictor.accessmonitor.core.capture.WebLinkHandlers
+import io.github.handsomevictor.accessmonitor.core.model.Reading
 import io.github.handsomevictor.accessmonitor.core.update.UpdateClient
 import io.github.handsomevictor.accessmonitor.core.update.UpdateDownloader
 import io.github.handsomevictor.accessmonitor.core.update.UpdateSource
@@ -27,6 +30,7 @@ import io.github.handsomevictor.accessmonitor.data.gateway.SystemNetStatsGateway
 import io.github.handsomevictor.accessmonitor.data.gateway.SystemPackageGateway
 import io.github.handsomevictor.accessmonitor.data.gateway.SystemSpecialAccessGateway
 import io.github.handsomevictor.accessmonitor.data.gateway.SystemUsageGateway
+import io.github.handsomevictor.accessmonitor.data.gateway.SystemWebLinkGateway
 import io.github.handsomevictor.accessmonitor.data.job.SnapshotRunner
 import io.github.handsomevictor.accessmonitor.data.job.SnapshotSchedule
 import io.github.handsomevictor.accessmonitor.data.job.SnapshotWork
@@ -87,6 +91,7 @@ class AppContainer(context: Context) {
     private val appOps by lazy { SystemAppOpsGateway(appContext) }
     private val net by lazy { SystemNetStatsGateway(appContext) }
     private val usage by lazy { SystemUsageGateway(appContext) }
+    private val webLinks by lazy { SystemWebLinkGateway(appContext) }
 
     val pipeline: RefreshPipeline by lazy { RefreshPipeline(database, packages, special, appOps, net, usage) }
 
@@ -106,6 +111,14 @@ class AppContainer(context: Context) {
         val manager = appContext.getSystemService(NotificationManager::class.java) ?: return@withContext null
         val channel = manager.getNotificationChannel(CaptureVpnService.CHANNEL_ID) ?: return@withContext true
         channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    /**
+     * 手机上哪些应用是浏览器（包名）。抓包的结果页用它在浏览器那一组里加一句说明。
+     * 要问系统，在后台线程做。问不到时是空的: 拿不准就不加那句说明。
+     */
+    suspend fun webBrowsers(): Set<String> = withContext(Dispatchers.IO) {
+        WebBrowsers.of((webLinks.handlers() as? Reading.Ok)?.value ?: WebLinkHandlers.UNKNOWN)
     }
 
     /** 抓包的服务开始、结束会话和写记录用的那一个。和下面的"给上一次收尾"共用一把锁，所以整个 App 只能有一个。 */
