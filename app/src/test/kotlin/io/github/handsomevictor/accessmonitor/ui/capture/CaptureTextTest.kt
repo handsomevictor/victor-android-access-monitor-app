@@ -142,6 +142,22 @@ class CaptureTextTest {
     }
 
     @Test
+    fun `开了很多天的 - 超过 48 小时写几天几小时，48 小时以内照旧；数字和单位不在中间断行`() {
+        assertEquals("48 h", text.duration(line(durationMs = 48 * HOUR))?.plain())
+        assertEquals("2 d", text.duration(line(durationMs = 48 * HOUR + MINUTE))?.plain())
+        assertEquals("40\u00A0d 2\u00A0h", text.duration(line(durationMs = 40 * DAY + 2 * HOUR)))
+        assertEquals("Lasted 40 d 2 h · Scope: all apps", text.sessionSummary(line(durationMs = 40 * DAY + 2 * HOUR)).plain().lines().first())
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 开了很多天的`() {
+        assertEquals("40\u00A0天 2\u00A0小时", text.duration(line(durationMs = 40 * DAY + 2 * HOUR)))
+        assertEquals("持续 40 天 2 小时 · 范围：全部应用", text.sessionSummary(line(durationMs = 40 * DAY + 2 * HOUR)).plain().lines().first())
+        assertEquals("持续 7 天 · 范围：全部应用", text.sessionSummary(line(durationMs = 7 * DAY)).plain().lines().first())
+    }
+
+    @Test
     fun `记到了什么 - 数量是 1 时用单数；一个认得出的应用都没有时不写 0 个应用`() {
         assertEquals("1 app · 1 domain name · 1 address without a domain name", text.found(line(apps = 1, hosts = 1, bareAddresses = 1)).plain())
         assertEquals("2 apps · 3 domain names", text.found(line()).plain())

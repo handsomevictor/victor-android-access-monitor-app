@@ -893,6 +893,8 @@
     <string name="chart_duration_hm">%1$d\u00A0h %2$d\u00A0min</string>
     <string name="chart_duration_h">%1$d\u00A0h</string>
     <string name="chart_duration_m">%1$d\u00A0min</string>
+    <string name="chart_duration_dh">%1$d\u00A0d %2$d\u00A0h</string>
+    <string name="chart_duration_d">%1$d\u00A0d</string>
     <string name="chart_duration_under_minute">under 1\u00A0min</string>
 
     <!-- App details: timeline, data usage, time in use, connections -->

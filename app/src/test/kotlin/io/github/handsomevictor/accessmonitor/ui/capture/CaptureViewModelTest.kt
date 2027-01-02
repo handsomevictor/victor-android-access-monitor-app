@@ -34,11 +34,15 @@ import io.github.handsomevictor.accessmonitor.data.repo.CaptureRepository
 import io.github.handsomevictor.accessmonitor.data.repo.MonitorRepository
 import io.github.handsomevictor.accessmonitor.stopAndWait
 import java.time.ZoneId
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -73,6 +77,7 @@ class CaptureViewModelTest {
     private lateinit var repository: MonitorRepository
     private lateinit var captures: CaptureRepository
     private lateinit var viewModel: CaptureViewModel
+    private val stepped = ArrayList<CaptureViewModel>()
     private val control = FakeCaptureControl()
     private val grants = MutableStateFlow<Grants?>(null)
     private var channelOn: Boolean? = null
@@ -106,6 +111,7 @@ class CaptureViewModelTest {
     fun close() {
         // 先等协程都停了再关数据库，见 stopAndWait 的说明。
         viewModel.stopAndWait()
+        stepped.forEach { it.stopAndWait() }
         scope.stopAndWait()
         db.close()
     }
@@ -126,6 +132,42 @@ class CaptureViewModelTest {
     private fun picker(what: String, done: (PickerUiState) -> Boolean) = await(what, { viewModel.picker.value }, done)
 
     private fun session(what: String, done: (SessionUiState) -> Boolean) = await(what, { viewModel.session.value }, done)
+
+    /**
+     * 另建一个页面状态，算页面内容的那一步不换线程，并记下它发出来的每一个状态。
+     *
+     * 不换线程时，每改一样东西（抓包的状态、页面自己记的事），页面的新内容在那一行返回之前就发出来了:
+     * 先后改两样，中间那一刻的内容一定会发出来、被记下。换了线程的话那一刻常常被合并掉，碰不碰得上靠运气。
+     */
+    private fun stepByStep(through: CaptureControl = control): Pair<CaptureViewModel, List<CaptureUiState>> {
+        val inline = CaptureViewModel(
+            captures, repository, through, grants,
+            retention = retention, clock = { now }, zone = { zone }, compute = Dispatchers.Unconfined, started = SharingStarted.Eagerly,
+        )
+        stepped += inline
+        val emitted = CopyOnWriteArrayList<CaptureUiState>()
+        scope.launch(Dispatchers.Unconfined) { inline.page.collect { emitted += it } }
+        // 等数据库的第一批结果都到了再开始: 之后没有别的线程在往里送东西。
+        val _ = await("第一批结果", { inline.page.value to inline.picker.value }) { (page, picker) -> !page.loading && !picker.loading }
+        return inline to emitted
+    }
+
+    /**
+     * 值马上变、通知晚到的状态: 读 [value] 是新的，订阅它的人要等 [deliver] 才收到。
+     * 模拟"状态已经变了，但别的线程还没来得及把新状态送到算页面内容的地方"。
+     */
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    private class LateState(private val now: StateFlow<CaptureState>) : StateFlow<CaptureState> {
+        private val delivered = MutableStateFlow(now.value)
+
+        fun deliver() {
+            delivered.value = now.value
+        }
+
+        override val value: CaptureState get() = now.value
+        override val replayCache: List<CaptureState> get() = delivered.replayCache
+        override suspend fun collect(collector: FlowCollector<CaptureState>): Nothing = delivered.collect(collector)
+    }
 
     private fun app(name: String, uid: Int, label: String, version: Long, launcher: Boolean = true) = AppState(
         AppRecord(name, uid, label, version, "1", isSystem = !launcher, hasLauncher = launcher, installer = null, signingSha256 = setOf("aa11"), targetSdk = 35, firstInstall = 1, lastUpdate = 1),
@@ -672,9 +714,20 @@ class CaptureViewModelTest {
         viewModel.start()
         running(sessionId = 41)
         control.current.value = CaptureState.Stopped(StopReason.USER, 41)
-        // 等的是第二次的那一条。点开始的那一下"已经关掉"先不算数了、状态还没来得及变，
-        // 上一次的说明可能再出现一瞬；只等"有说明"的话，偶尔会等到它。
         assertEquals(CaptureEnded(StopReason.USER, 41), history("第二次停了") { it.ended?.sessionId == 41L }.ended)
+    }
+
+    @Test
+    fun `关掉以后，下一次的结果和上一次一模一样 - 照样显示`() {
+        control.current.value = CaptureState.Stopped(StopReason.START_FAILED, null)
+        val _ = history("没建起来") { it.ended != null }
+        viewModel.dismiss()
+        val _ = history("关掉了") { it.ended == null }
+
+        viewModel.start()
+        val _ = history("正在开始") { it.phase == CapturePhase.Starting }
+        control.current.value = CaptureState.Stopped(StopReason.START_FAILED, null)
+        assertEquals(CaptureEnded(StopReason.START_FAILED, null), history("又没建起来") { it.ended != null }.ended)
     }
 
     @Test
@@ -684,6 +737,63 @@ class CaptureViewModelTest {
         viewModel.start()
         val state = history("正在开始") { it.phase == CapturePhase.Starting }
         assertNull(state.ended)
+    }
+
+    @Test
+    fun `关掉结束的说明以后再点开始 - 发出来的每一个状态都不带上一次的说明`() {
+        val (inline, emitted) = stepByStep()
+        val back = ArrayList<CaptureEnded>()
+        // 连着几次，每一次都是: 停了、关掉说明、再点开始。
+        for (id in 40L..44L) {
+            control.current.value = CaptureState.Stopped(StopReason.TIME_UP, id)
+            assertEquals(CaptureEnded(StopReason.TIME_UP, id), inline.page.value.ended)
+            inline.dismiss()
+            assertNull(inline.page.value.ended)
+
+            val before = emitted.size
+            inline.start()
+            val after = emitted.drop(before)
+            assertEquals("点开始以后发出来的最后一个状态", CapturePhase.Starting, after.last().phase)
+            back += after.mapNotNull { it.ended }
+        }
+        assertEquals("点了开始以后，已经关掉的说明又出现了", emptyList<CaptureEnded>(), back)
+    }
+
+    @Test
+    fun `在系统的确认框里同意以后 - 从说明直接到正在开始，中间不回到可以开始`() {
+        val (inline, emitted) = stepByStep()
+        control.answer = StartResult.NeedsConsent
+        inline.start()
+        assertEquals(CapturePhase.Consent, inline.page.value.phase)
+
+        control.answer = StartResult.Started
+        val before = emitted.size
+        inline.onConsentResult(granted = true)
+        assertEquals(listOf<CapturePhase>(CapturePhase.Starting), emitted.drop(before).map { it.phase }.distinct())
+    }
+
+    @Test
+    fun `新状态的通知晚到 - 点了开始以后不拿还没换掉的旧状态去配，上一次的说明不会再出现`() {
+        val late = LateState(control.current)
+        val (inline, emitted) = stepByStep(object : CaptureControl by control {
+            override val state: StateFlow<CaptureState> get() = late
+        })
+        control.current.value = CaptureState.Stopped(StopReason.TIME_UP, 40)
+        late.deliver()
+        assertEquals(CaptureEnded(StopReason.TIME_UP, 40), inline.page.value.ended)
+        inline.dismiss()
+        assertNull(inline.page.value.ended)
+
+        // 状态已经是"正在开始"，通知还没送到: 这时页面自己记的事先变了。
+        val before = emitted.size
+        inline.start()
+        assertEquals(CaptureState.Starting(CaptureScope.All), late.value)
+        assertEquals(emptyList<CaptureEnded>(), emitted.drop(before).mapNotNull { it.ended })
+        assertNull(inline.page.value.ended)
+
+        late.deliver()
+        assertEquals(CapturePhase.Starting, inline.page.value.phase)
+        assertEquals(emptyList<CaptureEnded>(), emitted.drop(before).mapNotNull { it.ended })
     }
 
     // ---------------------------------------------------------------- 正在进行的那一次

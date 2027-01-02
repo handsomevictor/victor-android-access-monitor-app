@@ -853,6 +853,8 @@
     <string name="chart_duration_hm">%1$d\u00A0小时 %2$d\u00A0分钟</string>
     <string name="chart_duration_h">%1$d\u00A0小时</string>
     <string name="chart_duration_m">%1$d\u00A0分钟</string>
+    <string name="chart_duration_dh">%1$d\u00A0天 %2$d\u00A0小时</string>
+    <string name="chart_duration_d">%1$d\u00A0天</string>
     <string name="chart_duration_under_minute">不到 1\u00A0分钟</string>
 
     <!-- 应用详情：访问时间线、流量、使用时长、连接记录 -->

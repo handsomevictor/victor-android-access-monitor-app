@@ -300,6 +300,7 @@ class CaptureViewModel(
      * @param problem 上一次点开始，当场就知道没成的原因。
      * @param awaitingConsent 正在等用户看完说明、去系统的确认框里点同意。
      * @param dismissed 用户已经看过、关掉了的那个状态（一次拒绝，或者一次结束）: 还是它的话不再显示。
+     *   要让它不算数，得等抓包的状态已经不是它了再改（见 [start]）: 下一次的结果可以和它一模一样，只靠比较分不出来。
      */
     private data class Local(val problem: StartProblem? = null, val awaitingConsent: Boolean = false, val dismissed: CaptureState? = null)
 
@@ -326,8 +327,12 @@ class CaptureViewModel(
         emitAll(combine(captures.sessions, captures.allFlows) { sessions, flows -> CaptureViews.sessionLines(sessions, flows) })
     }
 
-    private val front: Flow<Front> = combine(control.state, choice, local, grants, channel) { state, choice, local, grants, channel ->
-        Front(state, choice, local, notification(grants, channel))
+    private val front: Flow<Front> = combine(control.state, choice, local, grants, channel) { _, choice, _, grants, channel ->
+        // 抓包的状态和页面自己记的事在这里现读，不用 combine 送来的那一对: 两样是各自送到的，可能一新一旧。
+        // 拿已经不算"关掉了"的新记录去配还没送到的旧状态，关掉的那段说明会再出现一下。
+        // 先读记录、再读状态: [start] 等状态变了才改记录，所以读到新记录时，读到的状态一定也是新的。
+        val mine = local.value
+        Front(control.state.value, choice, mine, notification(grants, channel))
     }
 
     /** 抓包页: 开始区（或者正在抓的样子），和以前的每一次抓包。 */
@@ -431,11 +436,13 @@ class CaptureViewModel(
             CaptureScope.All
         }
         // 新的一次尝试: 上一次的原因和已经关掉的说明都不算数了。
-        local.value = Local()
-        when (val result = control.start(CaptureRequest(scope, chosen.durationMinutes))) {
-            StartResult.Started -> Unit
-            StartResult.NeedsConsent -> local.value = Local(awaitingConsent = true)
-            is StartResult.Refused -> local.value = Local(problem = StartProblem.of(result.reason))
+        // 先去开始，回来以后再一次改完: 这时抓包的状态已经不是上一次的结果了。先改的话，
+        // 状态还是上一次的结果、"已经关掉"却不算数了，关掉的那段说明会再出现一下。
+        val result = control.start(CaptureRequest(scope, chosen.durationMinutes))
+        local.value = when (result) {
+            StartResult.Started -> Local()
+            StartResult.NeedsConsent -> Local(awaitingConsent = true)
+            is StartResult.Refused -> Local(problem = StartProblem.of(result.reason))
         }
     }
 

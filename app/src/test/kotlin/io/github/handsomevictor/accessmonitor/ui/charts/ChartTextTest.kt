@@ -101,6 +101,46 @@ class ChartTextTest {
     }
 
     @Test
+    fun `可能有好几天的时长 - 48 小时以内和平常一样；超过了写几天几小时，整天的不写 0 小时`() {
+        val text = text()
+        assertEquals("0\u00a0min", text.longDuration(0))
+        assertEquals("under 1\u00a0min", text.longDuration(1))
+        assertEquals("2\u00a0h 5\u00a0min", text.longDuration(2 * HOUR + 5 * MINUTE))
+        assertEquals("30\u00a0h", text.longDuration(30 * HOUR))
+        assertEquals("47\u00a0h 59\u00a0min", text.longDuration(48 * HOUR - MINUTE))
+        // 正好 48 小时，和四舍五入以后还是 48 小时的: 不算超过。
+        assertEquals("48\u00a0h", text.longDuration(48 * HOUR))
+        assertEquals("48\u00a0h", text.longDuration(48 * HOUR + 29_999))
+        // 多 1 分钟就算超过；按小时四舍五入，整天的只写几天。
+        assertEquals("2\u00a0d", text.longDuration(48 * HOUR + 30_000))
+        assertEquals("2\u00a0d", text.longDuration(48 * HOUR + MINUTE))
+        assertEquals("2\u00a0d", text.longDuration(48 * HOUR + 29 * MINUTE))
+        assertEquals("2\u00a0d 1\u00a0h", text.longDuration(48 * HOUR + 30 * MINUTE))
+        assertEquals("2\u00a0d 23\u00a0h", text.longDuration(3 * DAY - 31 * MINUTE))
+        // 差不到半小时满一天的进成整天，不写成"2 天 24 小时"。
+        assertEquals("3\u00a0d", text.longDuration(3 * DAY - 30 * MINUTE))
+        assertEquals("3\u00a0d", text.longDuration(3 * DAY))
+        assertEquals("40\u00a0d 2\u00a0h", text.longDuration(40 * DAY + 2 * HOUR))
+        assertEquals("365\u00a0d", text.longDuration(365 * DAY))
+        // 很大的数照样算得对，不会溢出成别的数。
+        assertEquals("106751991167\u00a0d 7\u00a0h", text.longDuration(Long.MAX_VALUE))
+        assertEquals("2562047788015\u00a0h 13\u00a0min", text.duration(Long.MAX_VALUE))
+        assertEquals("0\u00a0min", text.longDuration(-5))
+        // 平常的时长不变: 不写成几天。
+        assertEquals("962\u00a0h", text.duration(40 * DAY + 2 * HOUR))
+    }
+
+    @Test
+    @Config(qualifiers = "+zh-rCN")
+    fun `中文 - 可能有好几天的时长`() {
+        val text = text()
+        assertEquals("48\u00a0小时", text.longDuration(48 * HOUR))
+        assertEquals("2\u00a0天", text.longDuration(48 * HOUR + MINUTE))
+        assertEquals("40\u00a0天 2\u00a0小时", text.longDuration(40 * DAY + 2 * HOUR))
+        assertEquals("2\u00a0小时 5\u00a0分钟", text.longDuration(2 * HOUR + 5 * MINUTE))
+    }
+
+    @Test
     fun `竖轴上的字 - 0 不带单位，整数不带小数`() {
         val text = text()
         assertEquals("0", text.axis(ValueUnit.BYTES, 0))

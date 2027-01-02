@@ -73,7 +73,7 @@ class ChartText(private val resources: Resources, private val zone: ZoneId = Zon
     fun duration(ms: Long): String {
         val value = ms.coerceAtLeast(0)
         if (value in 1 until TimeBuckets.MINUTE) return text(R.string.chart_duration_under_minute)
-        val minutes = (value + TimeBuckets.MINUTE / 2) / TimeBuckets.MINUTE
+        val minutes = rounded(value, TimeBuckets.MINUTE)
         val hours = minutes / MINUTES_PER_HOUR
         val rest = (minutes % MINUTES_PER_HOUR).toInt()
         return when {
@@ -82,6 +82,23 @@ class ChartText(private val resources: Resources, private val zone: ZoneId = Zon
             else -> text(R.string.chart_duration_hm, hours, rest)
         }
     }
+
+    /**
+     * 可能有好几天的时长（不限时的抓包可以开几十天）: 超过 48 小时的写成"40 天 2 小时"，按小时四舍五入，
+     * 整天的不写"0 小时"。48 小时以内的和 [duration] 一样: 这么短的写成小时更好读，也不丢分钟。
+     */
+    fun longDuration(ms: Long): String {
+        val value = ms.coerceAtLeast(0)
+        // 按分钟四舍五入以后不超过 48 小时的，[duration] 会写成"48 小时"或者更短: 照它写。
+        if (rounded(value, TimeBuckets.MINUTE) <= DAYS_ABOVE_HOURS * MINUTES_PER_HOUR) return duration(value)
+        val hours = rounded(value, TimeBuckets.HOUR)
+        val days = hours / HOURS_PER_DAY
+        val rest = (hours % HOURS_PER_DAY).toInt()
+        return if (rest == 0) text(R.string.chart_duration_d, days) else text(R.string.chart_duration_dh, days, rest)
+    }
+
+    /** 四舍五入到整数个 [unit]。不是先加半个 [unit] 再除: 数很大时那样加会溢出。 */
+    private fun rounded(value: Long, unit: Long): Long = value / unit + if (value % unit >= unit / 2) 1 else 0
 
     fun value(unit: ValueUnit, value: Long): String = when (unit) {
         ValueUnit.BYTES -> bytes(value)
@@ -161,6 +178,10 @@ class ChartText(private val resources: Resources, private val zone: ZoneId = Zon
 
     internal companion object {
         const val MINUTES_PER_HOUR = 60L
+        const val HOURS_PER_DAY = 24L
+
+        /** [longDuration] 里超过这么多小时的才写成几天几小时。 */
+        const val DAYS_ABOVE_HOURS = 48L
 
         /** 当前语言里"几月几日"的写法（见 [WhenText.monthDayPattern]）。 */
         fun monthDayPattern(locale: Locale): String = WhenText.monthDayPattern(locale)

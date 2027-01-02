@@ -96,10 +96,10 @@ class CaptureText(private val resources: Resources, zone: ZoneId = ZoneId.system
     fun startedInline(startedAt: Long, today: Long): String = whenText.moment(startedAt, today)
 
     /**
-     * 持续了多久: "30 分钟"。没有正常结束的不知道，是 null。
+     * 持续了多久: "30 分钟"；不限时的可以开很多天，超过 48 小时的写成"40 天 2 小时"。没有正常结束的不知道，是 null。
      * 开始和结束在同一刻的写"不到 1 分钟"，不写成 0。
      */
-    fun duration(line: SessionLine): String? = line.durationMs?.let { chartText.duration(it.coerceAtLeast(1)) }
+    fun duration(line: SessionLine): String? = line.durationMs?.let { chartText.longDuration(it.coerceAtLeast(1)) }
 
     /**
      * 抓了哪些应用: "全部应用"，或者选中的那几个的名称"甲、乙、丙，还有 2 个"。放在写着"抓了哪些应用"的小标题下面。
